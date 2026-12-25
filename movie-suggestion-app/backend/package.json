@@ -1,7 +1,7 @@
 {
-  "name": "roulette-movie-club-backend",
+  "name": "reel-society-backend",
   "version": "1.0.0",
-  "description": "API for Roulette Movie Club",
+  "description": "API for Reel Society",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

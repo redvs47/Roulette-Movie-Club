@@ -211,7 +211,7 @@ function createApp() {
   });
 
   // ---------- health ----------
-  app.get('/', (req, res) => res.json({ message: 'Roulette Movie Club API', version: '2.0.0' }));
+  app.get('/', (req, res) => res.json({ message: 'Reel Society API', version: '2.0.0' }));
   app.get('/api/health', (req, res) => res.json({ ok: true, tmdbConfigured: tmdbService.isConfigured() }));
 
   // ---------- signed media and calendar links (no login header) ----------

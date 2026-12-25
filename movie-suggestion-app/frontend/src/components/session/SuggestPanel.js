@@ -72,7 +72,7 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
 
       <section aria-labelledby="pool-title">
         <div className="section-title">
-          <h2 id="pool-title">In the roulette ({suggestions.length})</h2>
+          <h2 id="pool-title">In the wheel ({suggestions.length})</h2>
           <span className="subtle">{Math.max(0, 2 - suggestions.length) > 0 ? `${2 - suggestions.length} more to spin` : 'Ready to spin'}</span>
         </div>
         {suggestions.length === 0 ? (
@@ -94,9 +94,9 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
 
       <div className="center">
         <button type="button" className="btn btn-primary btn-lg" disabled={!canSpin(session, suggestions) || spinning} onClick={spin}>
-          {spinning ? 'Spinning…' : 'Spin the roulette'}
+          {spinning ? 'Spinning…' : 'Spin the wheel'}
         </button>
-        {suggestions.length < 2 && <p className="subtle" style={{ marginTop: 8 }}>The roulette needs at least 2 suggestions.</p>}
+        {suggestions.length < 2 && <p className="subtle" style={{ marginTop: 8 }}>The wheel needs at least 2 suggestions.</p>}
       </div>
     </div>
   );

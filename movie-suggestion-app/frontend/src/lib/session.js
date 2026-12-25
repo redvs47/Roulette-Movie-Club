@@ -192,18 +192,12 @@ export function clubArt(name) {
   return { from, to, letters: (letters || '?').toUpperCase() };
 }
 
-export function greeting(now = new Date()) {
-  const h = now.getHours();
-  if (h < 5) return 'Good evening';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
-}
-
-// The movie night to keep in the bottom bar: a picked movie you haven't watched yet first
-export function nowWatching(active) {
-  const picked = (active || []).filter(a => a.movie_title && a.status !== 'collecting_suggestions');
-  return picked.find(a => !a.me_watched) || picked[0] || null;
+// The movie night for the home banner: a picked movie you still need to watch,
+// then any picked movie, then a wheel that's waiting to spin
+export function featuredNight(active) {
+  const list = active || [];
+  const picked = list.filter(a => a.movie_title && a.status !== 'collecting_suggestions');
+  return picked.find(a => !a.me_watched) || picked[0] || list[0] || null;
 }
 
 export function homeLine(night, now = new Date()) {

@@ -64,7 +64,7 @@ class _MovieClubAppState extends State<MovieClubApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Roulette Movie Club',
+      title: 'Reel Society',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
       darkTheme: AppTheme.dark(),

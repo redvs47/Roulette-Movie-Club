@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Roulette Movie Club</string>
+	<string>Reel Society</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -48,22 +48,22 @@
 
 	<!-- Camera and Microphone Permissions -->
 	<key>NSCameraUsageDescription</key>
-	<string>Roulette Movie Club uses the camera to record your video reviews.</string>
+	<string>Reel Society uses the camera to record your video reviews.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Roulette Movie Club records sound with your video reviews.</string>
+	<string>Reel Society records sound with your video reviews.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Roulette Movie Club lets you pick a video from your library to post as a review.</string>
+	<string>Reel Society lets you pick a video from your library to post as a review.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>This app needs permission to save videos to your photo library</string>
-	<!-- Invite links: rouletteclub://join/CODE -->
+	<!-- Invite links: reelsociety://join/CODE -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>club.roulette.invite</string>
+			<string>club.reelsociety.invite</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>rouletteclub</string>
+				<string>reelsociety</string>
 			</array>
 		</dict>
 	</array>

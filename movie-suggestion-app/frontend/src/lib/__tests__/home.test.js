@@ -1,4 +1,4 @@
-import { clubArt, CLUB_ART, greeting, nowWatching, homeLine } from '../session';
+import { clubArt, CLUB_ART, featuredNight, homeLine } from '../session';
 
 test('club art is stable for a name and uses two-letter initials', () => {
   const a = clubArt('Friday Night Picks');
@@ -8,21 +8,17 @@ test('club art is stable for a name and uses two-letter initials', () => {
   expect(clubArt('Anime').letters).toBe('AN');
 });
 
-test('greeting follows the clock', () => {
-  expect(greeting(new Date(2026, 0, 1, 9))).toBe('Good morning');
-  expect(greeting(new Date(2026, 0, 1, 14))).toBe('Good afternoon');
-  expect(greeting(new Date(2026, 0, 1, 20))).toBe('Good evening');
-});
-
-test('the bottom bar shows a picked movie you still need to watch', () => {
+test('the home banner features a picked movie you still need to watch', () => {
   const active = [
     { session_id: 1, status: 'collecting_suggestions', movie_title: null },
     { session_id: 2, status: 'watching', movie_title: 'Heat', me_watched: true },
     { session_id: 3, status: 'watching', movie_title: 'Alien', me_watched: false },
   ];
-  expect(nowWatching(active).session_id).toBe(3);
-  expect(nowWatching([active[0]])).toBeNull();
-  expect(nowWatching([active[1]]).session_id).toBe(2);
+  expect(featuredNight(active).session_id).toBe(3);
+  expect(featuredNight([active[1]]).session_id).toBe(2);
+  // With nothing picked yet, the wheel that's waiting gets the banner
+  expect(featuredNight([active[0]]).session_id).toBe(1);
+  expect(featuredNight([])).toBeNull();
 });
 
 test('home lines say where each movie night stands', () => {

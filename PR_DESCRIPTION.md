@@ -1,4 +1,4 @@
-# Roulette Movie Club: secure backend, working flow, new dark design
+# Reel Society (was Roulette Movie Club): secure backend, working flow, new design
 
 Before: anyone logged in could read any group's invite code, members' emails and
 suggestions, and trigger its movie pick. Review videos were public. Solo Mode got stuck
@@ -10,10 +10,10 @@ videos and calendar feeds use signed links, and the flow works end to end in the
 and web: join, suggest, spin with a reveal, Solo or Party Mode, watched board, 3-minute
 video reviews that unlock the chat, notifications, calendar export and leader controls
 (including a re-spin before the first review). The mobile app has the same flow. Both
-apps share one dark theme in Ruber+ blue (#027ac3) and a layout inspired by music
-streaming apps: a club library on the left (bottom tabs on phones), big color headers,
-poster shelves ("Tonight in your clubs", "Recently watched together") and a bar that keeps
-your current movie night one tap away.
+apps share one dark theme in Ruber+ blue (#027ac3). The home screen leads with your current
+movie night as a big banner (poster, status, and the spin or "open" button), with poster
+rows under it: other movie nights, past picks and your clubs. The app is renamed Reel
+Society, and invite links are now `reelsociety://join/CODE`.
 
 ## How
 
@@ -26,13 +26,13 @@ your current movie night one tap away.
 - **Re-spin:** leader only, picks from the other suggestions, resets watch dates and
   "watched" marks, and is blocked once any review is posted.
 - **Home view:** `GET /api/home` returns your running movie nights and recent picks, only
-  from clubs you're in. Web and mobile build the home shelves and the now-watching bar from it.
-- **Web:** components rebuilt on CSS variables in `index.css`; the shell (`Layout.js`) has
-  the club library sidebar and the now-watching bar, and collapses to a top bar under 900px.
+  from clubs you're in. Web and mobile build the home banner and poster rows from it.
+- **Web:** components rebuilt on CSS variables in `index.css`; a top nav sits over a
+  full-width banner on the home and movie night pages.
   Flow logic in `src/lib/session.js` with unit tests.
 - **Mobile:** screens rebuilt on `lib/theme/app_theme.dart`; the home screen has Home, Clubs
-  and Alerts tabs, club art tiles, poster shelves and a now-watching bar; API calls in one service with
-  request-shape tests; invite links via `rouletteclub://join/CODE`.
+  and Alerts tabs, the movie night banner and poster rows; API calls in one service with
+  request-shape tests; invite links via `reelsociety://join/CODE`.
 - **History:** the parallel `claude/finish-app-rXfU6` front-end work was merged first. The
   old `backend/.env` and TMDB values were removed from both branches' history
   (force-pushed); `main` was not touched.
@@ -41,7 +41,7 @@ your current movie night one tap away.
 
 - `backend`: `npm test` passes, 31 of 31 (node:test, throwaway database): security checks,
   one test per core-flow bug, member time slots and the leader re-spin.
-- `frontend`: `npm test` passes, 20 of 20; `CI=true npm run build` compiles with no warnings.
+- `frontend`: `npm test` passes, 19 of 19; `CI=true npm run build` compiles with no warnings.
 
 ## Not tested yet
 

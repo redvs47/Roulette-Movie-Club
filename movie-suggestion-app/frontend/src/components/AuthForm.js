@@ -32,7 +32,7 @@ export function AuthForm({ mode, user, onLogin }) {
   return (
     <div className="auth-shell">
       <div className="card auth-card">
-        <div className="brand"><BrandMark /> Roulette Movie Club</div>
+        <div className="brand"><BrandMark /> Reel Society</div>
         <h1 className="center">{isRegister ? 'Create your account' : 'Welcome back'}</h1>
         <p className="muted center">{isRegister ? 'Start a club, spin for a movie, trade video reviews.' : 'Log in to see what your club is watching.'}</p>
         {error && <div className="alert alert-error" role="alert">{error}</div>}

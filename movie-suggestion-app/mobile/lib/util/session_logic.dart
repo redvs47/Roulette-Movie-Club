@@ -162,7 +162,7 @@ String initials(String name) => name.isEmpty ? '?' : name.substring(0, name.leng
 String posterUrl(String? path, {String size = 'w342'}) =>
     path == null || path.isEmpty ? '' : 'https://image.tmdb.org/t/p/$size$path';
 
-/// Pulls an invite code out of rouletteclub://join/CODE or https://host/join/CODE
+/// Pulls an invite code out of reelsociety://join/CODE or https://host/join/CODE
 String? inviteCodeFromUri(Uri uri) {
   final segments = [if (uri.host.isNotEmpty && uri.scheme != 'http' && uri.scheme != 'https') uri.host, ...uri.pathSegments];
   final i = segments.indexOf('join');
@@ -194,18 +194,12 @@ const List<List<int>> clubArtPalette = [
   return (from: colors[0], to: colors[1], letters: letters.toUpperCase());
 }
 
-String greeting([DateTime? now]) {
-  final h = (now ?? DateTime.now()).hour;
-  if (h < 5) return 'Good evening';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
-}
-
-/// The movie night for the bottom bar: a picked movie you haven't watched first
-HomeNight? nowWatching(List<HomeNight> active) {
+/// The movie night for the home banner: a picked movie you still need to watch,
+/// then any picked movie, then a wheel that's waiting to spin
+HomeNight? featuredNight(List<HomeNight> active) {
+  if (active.isEmpty) return null;
   final picked = active.where((a) => a.picked).toList();
-  if (picked.isEmpty) return null;
+  if (picked.isEmpty) return active.first;
   return picked.firstWhere((a) => !a.meWatched, orElse: () => picked.first);
 }
 

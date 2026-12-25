@@ -58,7 +58,7 @@ class LeaderControls extends StatelessWidget {
                   context: context,
                   builder: (ctx) => AlertDialog(
                     title: const Text('Spin again?'),
-                    content: const Text("The roulette picks a different movie. Everyone's watch dates and \"watched\" marks reset."),
+                    content: const Text("The wheel picks a different movie. Everyone's watch dates and \"watched\" marks reset."),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep this movie')),
                       TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Re-spin')),

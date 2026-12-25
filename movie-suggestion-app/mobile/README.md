@@ -1,4 +1,4 @@
-# Roulette Movie Club: mobile app (Flutter)
+# Reel Society: mobile app (Flutter)
 
 iOS and Android app with the same flow and dark theme as the web app.
 
@@ -37,5 +37,5 @@ handoff), and `test/api_service_test.dart` checks the exact requests sent to the
 
 ## Invite links
 
-`rouletteclub://join/CODE` opens the app and sends a join request. The scheme is set
+`reelsociety://join/CODE` opens the app and sends a join request. The scheme is set
 up in `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist`.

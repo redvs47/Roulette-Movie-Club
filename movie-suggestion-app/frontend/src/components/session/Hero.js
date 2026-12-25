@@ -8,7 +8,7 @@ function Poster({ path, title, size = 'w500', className = 'poster' }) {
 
 export { Poster };
 
-function Hero({ session, details }) {
+function Hero({ session, details, children }) {
   const picked = Boolean(session.selected_movie_id);
   const backdrop = details && details.backdrop_url;
 
@@ -18,11 +18,11 @@ function Hero({ session, details }) {
       <div className="hero-content">
         {picked && <Poster path={session.poster_path} title={session.selected_movie_title} />}
         <div className="grow">
-          <p className="eyebrow">{session.group_name}</p>
+          <p className="banner-eyebrow">{session.group_name}</p>
           {picked ? (
             <>
               <h1>{session.selected_movie_title}</h1>
-              <p className="muted" style={{ marginBottom: 0 }}>
+              <p className="banner-meta">
                 {[session.release_year, details && details.runtime ? `${details.runtime} min` : null,
                   details && details.genres ? details.genres.slice(0, 3).map(g => g.name).join(', ') : null]
                   .filter(Boolean).join(' · ')}
@@ -31,9 +31,10 @@ function Hero({ session, details }) {
           ) : (
             <>
               <h1>What are we watching?</h1>
-              <p className="muted" style={{ marginBottom: 0 }}>Everyone suggests one movie. Then the roulette picks.</p>
+              <p className="banner-meta">Everyone suggests one movie. Then the wheel picks one.</p>
             </>
           )}
+          {children}
         </div>
       </div>
     </section>

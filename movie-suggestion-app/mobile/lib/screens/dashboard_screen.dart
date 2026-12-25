@@ -12,6 +12,7 @@ import '../services/pending_invite.dart';
 import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import '../widgets/club_art.dart';
+import 'auth_screen.dart' show BrandMark;
 import '../widgets/common.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -31,7 +32,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   PendingInvite? _invite;
   HomeData _home = const HomeData();
   int _tab = 0;
-  String _filter = 'all';
 
   ApiService get _api => context.read<ApiService>();
 
@@ -281,136 +281,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _homeTab(String username) {
     final groups = _groups ?? const <Group>[];
-    final shown = groups.where((g) {
-      final a = _activeFor(g);
-      if (_filter == 'watching') return a != null && a.picked;
-      if (_filter == 'suggesting') return a != null && a.status == 'collecting_suggestions';
-      return true;
-    }).toList();
-    final tiles = <Widget>[
-      ...shown.map((g) {
-        final a = _activeFor(g);
-        return _QuickTile(
-          leading: ClubArt(g.name, size: 56, radius: 0),
-          label: g.name,
-          semantics: a == null ? '${g.name}, no movie night yet' : '${g.name}, ${homeLine(a)}',
-          onTap: g.activeSessionId != null ? () => _openSession(g.activeSessionId!) : () => setState(() => _tab = 1),
-        );
-      }),
-      if (_filter == 'all')
-        _QuickTile(
-          leading: const SizedBox(width: 44, child: Icon(Icons.add, color: AppColors.text)),
-          label: 'Start or join',
-          semantics: 'Start or join a club',
-          onTap: () => setState(() => _tab = 1),
-        ),
-    ];
-    final rows = <Widget>[];
-    for (var i = 0; i < tiles.length; i += 2) {
-      rows.add(Padding(
-        padding: const EdgeInsets.only(bottom: AppSpace.sm),
-        child: Row(children: [
-          Expanded(child: tiles[i]),
-          const SizedBox(width: AppSpace.sm),
-          Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox.shrink()),
-        ]),
-      ));
-    }
+    final featured = featuredNight(_home.active);
+    final others = _home.active.where((a) => featured == null || a.sessionId != featured.sessionId).toList();
     final pending = _pendingTiles();
 
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.only(bottom: AppSpace.xl),
+        padding: EdgeInsets.zero,
         children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x80027AC3), AppColors.bg]),
-            ),
-            padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, AppSpace.sm),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Semantics(
-                  label: 'Signed in as $username',
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: AppColors.warning,
-                    child: Text(username.isEmpty ? '?' : username[0].toUpperCase(),
-                        style: const TextStyle(color: AppColors.bg, fontWeight: FontWeight.w800, fontSize: 14)),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(children: [
-                      for (final f in const [('all', 'All'), ('watching', 'Watching'), ('suggesting', 'Suggesting')])
-                        Padding(
-                          padding: const EdgeInsets.only(right: AppSpace.sm),
-                          child: ChoiceChip(
-                            label: Text(f.$2),
-                            selected: _filter == f.$1,
-                            showCheckmark: false,
-                            selectedColor: AppColors.accent,
-                            backgroundColor: AppColors.surface3,
-                            side: BorderSide.none,
-                            shape: const StadiumBorder(),
-                            labelStyle: TextStyle(color: _filter == f.$1 ? Colors.white : AppColors.text, fontWeight: FontWeight.w600),
-                            onSelected: (_) => setState(() => _filter = f.$1),
-                          ),
-                        ),
-                    ]),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Account',
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: (v) {
-                    if (v == 'logout') context.read<AuthService>().logout();
-                  },
-                  itemBuilder: (_) => const [PopupMenuItem(value: 'logout', child: Text('Log out'))],
-                ),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              Text('${greeting()}, $username',
-                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppColors.text)),
-              const SizedBox(height: AppSpace.md),
-              if (_error != null) ...[ErrorBanner(_error!, onRetry: _load), const SizedBox(height: AppSpace.md)],
-              if (_groups == null && _error == null)
-                const Padding(padding: EdgeInsets.all(AppSpace.xxl), child: Center(child: CircularProgressIndicator()))
-              else
-                ...rows,
-            ]),
+          _Banner(
+            night: featured,
+            username: username,
+            hasClubs: groups.isNotEmpty,
+            onOpen: featured == null ? null : () => _openSession(featured.sessionId),
+            onStart: () => setState(() => _tab = 1),
+            onLogout: () => context.read<AuthService>().logout(),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (_error != null) ...[ErrorBanner(_error!, onRetry: _load), const SizedBox(height: AppSpace.md)],
+              if (_groups == null && _error == null)
+                const Padding(padding: EdgeInsets.all(AppSpace.xxl), child: Center(child: CircularProgressIndicator())),
+              ...others.where((n) => !n.picked).map((n) => _SpinPrompt(night: n, onTap: () => _openSession(n.sessionId))),
               if (pending.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.lg),
+                const SizedBox(height: AppSpace.sm),
                 const _ShelfTitle('Waiting for your OK'),
                 ...pending,
               ],
-              if (_groups != null && _groups!.isEmpty) ...[
-                const SizedBox(height: AppSpace.lg),
-                EmptyState(
-                  icon: Icons.movie_outlined,
-                  title: 'No clubs yet',
-                  message: 'Start one, or ask a friend for their invite code.',
-                  action: OutlinedButton(onPressed: _showJoin, child: const Text('Join with a code')),
-                ),
+              if (groups.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.md),
+                const _ShelfTitle('Your clubs'),
               ],
             ]),
           ),
-          if (_home.active.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.xl),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Tonight in your clubs')),
-            _Shelf(items: _home.active, onTap: (n) => _openSession(n.sessionId), subtitle: (n) => n.picked ? n.movieTitle! : homeLine(n)),
+          if (groups.isNotEmpty)
+            SizedBox(
+              height: 112,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                children: [
+                  ...groups.map((g) => _ClubBubble(
+                        name: g.name,
+                        art: ClubArt(g.name, size: 64, radius: 32),
+                        onTap: g.activeSessionId != null ? () => _openSession(g.activeSessionId!) : () => setState(() => _tab = 1),
+                      )),
+                  _ClubBubble(
+                    name: 'New club',
+                    art: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.text3)),
+                      child: const Icon(Icons.add, color: AppColors.text2),
+                    ),
+                    onTap: _showCreate,
+                  ),
+                ],
+              ),
+            ),
+          if (others.where((n) => n.picked).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.md),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Other movie nights')),
+            _Shelf(items: others.where((n) => n.picked).toList(), onTap: (n) => _openSession(n.sessionId), subtitle: (n) => n.groupName, titleIsMovie: true),
           ],
           if (_home.recent.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.lg),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Recently watched together')),
+            const SizedBox(height: AppSpace.md),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Past picks')),
             _Shelf(items: _home.recent, titleIsMovie: true, subtitle: (n) => n.groupName),
           ],
+          const SizedBox(height: AppSpace.xl),
         ],
       ),
     );
@@ -462,13 +403,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthService>().user;
-    final night = nowWatching(_home.active);
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(index: _tab, children: [_homeTab(user?.username ?? ''), _clubsTab()]),
-      ),
+      body: IndexedStack(index: _tab, children: [_homeTab(user?.username ?? ''), SafeArea(bottom: false, child: _clubsTab())]),
       floatingActionButton: _tab == 1
           ? FloatingActionButton.extended(
               onPressed: _showCreate,
@@ -478,11 +415,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               label: const Text('New club', style: TextStyle(fontWeight: FontWeight.w700)),
             )
           : null,
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (night != null) _NowBar(night: night, onOpen: () => _openSession(night.sessionId)),
-          NavigationBar(
+      bottomNavigationBar: NavigationBar(
             backgroundColor: AppColors.bg,
             indicatorColor: AppColors.surface3,
             height: 64,
@@ -509,48 +442,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickTile extends StatelessWidget {
-  final Widget leading;
-  final String label;
-  final String semantics;
-  final VoidCallback onTap;
-
-  const _QuickTile({required this.leading, required this.label, required this.semantics, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: semantics,
-      excludeSemantics: true,
-      child: Material(
-        color: AppColors.surface3,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 56,
-            child: Row(children: [
-              leading,
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: Text(label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, height: 1.2, color: AppColors.text)),
-              ),
-              const SizedBox(width: AppSpace.sm),
-            ]),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -626,68 +517,178 @@ class _Shelf extends StatelessWidget {
   }
 }
 
-/// Keeps the movie night you're in the middle of one tap away
-class _NowBar extends StatelessWidget {
-  final HomeNight night;
-  final VoidCallback onOpen;
+/// The current movie night, big, with the poster and the next step
+class _Banner extends StatelessWidget {
+  final HomeNight? night;
+  final String username;
+  final bool hasClubs;
+  final VoidCallback? onOpen;
+  final VoidCallback onStart;
+  final VoidCallback onLogout;
 
-  const _NowBar({required this.night, required this.onOpen});
+  const _Banner({required this.night, required this.username, required this.hasClubs, required this.onOpen, required this.onStart, required this.onLogout});
 
   @override
   Widget build(BuildContext context) {
-    final progress = night.memberCount == 0 ? 0.0 : night.watchedCount / night.memberCount;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpace.sm, 0, AppSpace.sm, AppSpace.xs),
-      child: Semantics(
-        button: true,
-        label: 'Now watching ${night.movieTitle}, ${night.groupName}, ${homeLine(night)}. Open movie night',
-        excludeSemantics: true,
-        child: Material(
-          color: const Color(0xFF1D4F78),
-          borderRadius: BorderRadius.circular(8),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onOpen,
-            child: SizedBox(
-              height: 58,
-              child: Stack(children: [
-                Row(children: [
-                  const SizedBox(width: AppSpace.sm),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: SizedBox(
-                      width: 42,
-                      height: 42,
-                      child: night.posterPath == null
-                          ? ClubArt(night.groupName, size: 42, radius: 4)
-                          : Image.network(posterUrl(night.posterPath, size: 'w92'), fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => ClubArt(night.groupName, size: 42, radius: 4)),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.md),
-                  Expanded(
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(night.movieTitle ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      Text('${night.groupName} · ${homeLine(night).replaceFirst('Watching · ', '')}',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFCFE3F2), fontSize: 12)),
-                    ]),
-                  ),
-                  const Padding(padding: EdgeInsets.all(AppSpace.md), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28)),
-                ]),
-                Positioned(
-                  left: AppSpace.sm,
-                  right: AppSpace.sm,
-                  bottom: 0,
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 2,
-                    backgroundColor: const Color(0x40FFFFFF),
-                    color: Colors.white,
-                  ),
-                ),
-              ]),
+    final n = night;
+    final picked = n != null && n.picked;
+    final top = MediaQuery.of(context).padding.top;
+
+    Widget art;
+    if (picked) {
+      art = DecoratedBox(
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.md), boxShadow: const [
+          BoxShadow(color: AppColors.accentGlow, blurRadius: 60),
+          BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 16)),
+        ]),
+        child: Poster(path: n.posterPath, title: n.movieTitle!, width: 150, size: 'w500'),
+      );
+    } else {
+      art = Container(
+        width: 150,
+        height: 150,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: SweepGradient(colors: [Color(0xFF6B4A12), Color(0xFF5C1F22), Color(0xFF2F3A6B), Color(0xFF4A4A52), Color(0xFF6B4A12)]),
+          boxShadow: [BoxShadow(color: AppColors.accentGlow, blurRadius: 60)],
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.bg, border: Border.all(color: AppColors.accent, width: 3)),
+        ),
+      );
+    }
+
+    final eyebrow = n == null ? (hasClubs ? 'No movie night running' : 'Welcome') : n.groupName;
+    final title = n == null ? (hasClubs ? 'Start the next movie night' : 'Start a movie club') : (picked ? n.movieTitle! : 'What are we watching?');
+    final meta = n == null
+        ? 'Everyone suggests one movie, the wheel picks it, and the club watches and reviews it.'
+        : picked
+            ? '${timeLeft(n.deadline).isEmpty ? 'Watching' : timeLeft(n.deadline)} · ${n.watchedCount} of ${n.memberCount} watched'
+            : '${n.suggestionCount} of ${n.memberCount} suggested. The wheel picks one.';
+    final action = n == null ? (hasClubs ? 'Pick a club to start' : 'Create a club') : (picked ? 'Open movie night' : (n.suggestionCount > 0 ? 'Go to the wheel' : 'Suggest a movie'));
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1B3A5C), Color(0xFF0B1B2B), AppColors.bg],
+          stops: [0, 0.6, 1],
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(AppSpace.lg, top + AppSpace.sm, AppSpace.lg, AppSpace.xl),
+      child: Column(children: [
+        Row(children: [
+          const BrandMark(size: 24),
+          const SizedBox(width: AppSpace.sm),
+          const Expanded(child: Text('Reel Society', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+          PopupMenuButton<String>(
+            tooltip: 'Account',
+            onSelected: (v) {
+              if (v == 'logout') onLogout();
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(enabled: false, child: Text(username)),
+              const PopupMenuItem(value: 'logout', child: Text('Log out')),
+            ],
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: AppColors.warning,
+              child: Text(username.isEmpty ? '?' : username[0].toUpperCase(),
+                  style: const TextStyle(color: AppColors.bg, fontWeight: FontWeight.w800, fontSize: 14)),
             ),
           ),
+        ]),
+        const SizedBox(height: AppSpace.xl),
+        art,
+        const SizedBox(height: AppSpace.lg),
+        Text(eyebrow.toUpperCase(),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.accentText, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
+        const SizedBox(height: AppSpace.xs),
+        Semantics(
+          header: true,
+          child: Text(title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, height: 1.05, color: AppColors.text)),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        Text(meta, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD4D4DC), fontSize: 13)),
+        const SizedBox(height: AppSpace.lg),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: onOpen ?? onStart,
+            icon: Icon(n == null ? Icons.add : Icons.play_arrow_rounded),
+            label: Text(action),
+            style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A club whose wheel is waiting, as a one-line prompt under the banner
+class _SpinPrompt extends StatelessWidget {
+  final HomeNight night;
+  final VoidCallback onTap;
+
+  const _SpinPrompt({required this.night, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = night.suggestionCount >= 2;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(color: AppColors.surface2, borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        ClubArt(night.groupName, size: 40, radius: 20),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(night.groupName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            Text(homeLine(night), style: const TextStyle(color: AppColors.text2, fontSize: 12)),
+          ]),
+        ),
+        FilledButton(
+          onPressed: onTap,
+          style: FilledButton.styleFrom(backgroundColor: AppColors.text, foregroundColor: AppColors.bg, minimumSize: const Size(64, 44)),
+          child: Text(ready ? 'Spin' : 'Suggest'),
+        ),
+      ]),
+    );
+  }
+}
+
+class _ClubBubble extends StatelessWidget {
+  final String name;
+  final Widget art;
+  final VoidCallback onTap;
+
+  const _ClubBubble({required this.name, required this.art, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: name,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: SizedBox(
+          width: 84,
+          child: Column(children: [
+            art,
+            const SizedBox(height: 6),
+            Text(name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)),
+          ]),
         ),
       ),
     );

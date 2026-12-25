@@ -121,7 +121,7 @@ void main() {
     });
 
     test('invite codes come out of app links and web links', () {
-      expect(inviteCodeFromUri(Uri.parse('rouletteclub://join/ab12cd34')), 'AB12CD34');
+      expect(inviteCodeFromUri(Uri.parse('reelsociety://join/ab12cd34')), 'AB12CD34');
       expect(inviteCodeFromUri(Uri.parse('https://club.example.com/join/AB12CD34')), 'AB12CD34');
       expect(inviteCodeFromUri(Uri.parse('https://club.example.com/session/4')), isNull);
     });
@@ -149,13 +149,14 @@ void main() {
       expect(clubArtPalette.map((c) => c[0]), contains(a.from));
     });
 
-    test('the bottom bar picks a movie you still need to watch', () {
+    test('the home banner features a movie you still need to watch', () {
       HomeNight n(int id, String status, String? title, bool watched) =>
           HomeNight(sessionId: id, groupId: 1, groupName: 'Club', status: status, movieTitle: title, meWatched: watched);
       final active = [n(1, 'collecting_suggestions', null, false), n(2, 'watching', 'Heat', true), n(3, 'watching', 'Alien', false)];
-      expect(nowWatching(active)!.sessionId, 3);
-      expect(nowWatching([active[0]]), isNull);
-      expect(nowWatching([active[1]])!.sessionId, 2);
+      expect(featuredNight(active)!.sessionId, 3);
+      expect(featuredNight([active[1]])!.sessionId, 2);
+      expect(featuredNight([active[0]])!.sessionId, 1, reason: 'a wheel waiting to spin gets the banner');
+      expect(featuredNight([]), isNull);
     });
 
     test('home lines say where each movie night stands', () {

@@ -95,16 +95,14 @@ function MovieSession({ user }) {
 
   return (
     <div className="page">
-      <Link to="/dashboard" className="btn btn-ghost" style={{ marginBottom: 'var(--sp-3)', paddingLeft: 0 }}>← Your clubs</Link>
-
-      <Hero session={session} details={details} />
-
-      <div className="row" style={{ marginTop: 'calc(-1 * var(--sp-4))', marginBottom: 'var(--sp-5)' }}>
-        <span className="pill accent">{STATUS_LABELS[session.status] || session.status}</span>
-        <span className="pill">{session.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}</span>
-        {session.deadline_date && session.status !== 'closed' && <span className="pill warning">{timeLeft(session.deadline_date)}</span>}
-        <span className="subtle">{session.member_count} members</span>
-      </div>
+      <Hero session={session} details={details}>
+        <div className="banner-status">
+          <span className="pill accent">{STATUS_LABELS[session.status] || session.status}</span>
+          <span className="pill">{session.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}</span>
+          {session.deadline_date && session.status !== 'closed' && <span className="pill warning">{timeLeft(session.deadline_date)}</span>}
+          <span>{session.member_count} members</span>
+        </div>
+      </Hero>
 
       {error && <div className="alert alert-error" role="alert">{error}</div>}
 

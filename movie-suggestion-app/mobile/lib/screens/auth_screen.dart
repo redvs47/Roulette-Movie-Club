@@ -77,7 +77,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     children: [
                       const Center(child: BrandMark(size: 56)),
                       const SizedBox(height: AppSpace.lg),
-                      Text('Roulette Movie Club', textAlign: TextAlign.center, style: t.titleLarge),
+                      Text('Reel Society', textAlign: TextAlign.center, style: t.titleLarge),
                       const SizedBox(height: AppSpace.xl),
                       Text(_register ? 'Create your account' : 'Welcome back', textAlign: TextAlign.center, style: t.headlineSmall),
                       const SizedBox(height: AppSpace.xs),
@@ -163,7 +163,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// The roulette-wheel mark: alternating accent and dark wedges
+/// The wheel mark: alternating accent and dark wedges
 class BrandMark extends StatelessWidget {
   final double size;
 

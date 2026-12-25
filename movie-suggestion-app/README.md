@@ -1,7 +1,7 @@
-# Roulette Movie Club
+# Reel Society
 
 A movie club for friends, on the web and on iOS and Android. Everyone suggests a
-movie, a roulette picks one, the club watches it (on their own or together), and
+movie, a wheel picks one, the club watches it (on their own or together), and
 each member posts a short video review. Posting your review unlocks everyone
 else's reviews and the group chat.
 

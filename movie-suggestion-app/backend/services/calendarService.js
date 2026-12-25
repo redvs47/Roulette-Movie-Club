@@ -57,7 +57,7 @@ class CalendarService {
     const dtStamp = formatDate(new Date());
 
     // Stable UID so re-importing updates the same event
-    const uid = `session-${sessionId}@roulette-movie-club`;
+    const uid = `session-${sessionId}@reel-society`;
 
     // Build description with movie details and links
     let description = `Join your group "${groupName}" to watch ${movieTitle}!\n\n`;

@@ -19,6 +19,6 @@ class AppConfig {
 
   static String get baseUrl => '$apiOrigin/api';
 
-  /// Custom scheme for invite links: rouletteclub://join/CODE
-  static const String linkScheme = 'rouletteclub';
+  /// Custom scheme for invite links: reelsociety://join/CODE
+  static const String linkScheme = 'reelsociety';
 }

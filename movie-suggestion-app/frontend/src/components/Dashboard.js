@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
-import { groupsWithPendingRequests, pendingActionPath, inviteLink, initials, STATUS_LABELS, greeting, homeLine, formatDate } from '../lib/session';
+import { groupsWithPendingRequests, pendingActionPath, inviteLink, initials, STATUS_LABELS, homeLine, formatDate, featuredNight, timeLeft } from '../lib/session';
 import GroupCard from './GroupCard';
 import ClubArt from './ClubArt';
 import Icon from './Icons';
@@ -11,6 +11,70 @@ const STATUS_PILL = {
   voting: ['accent', 'Voting'],
   watching: ['accent', 'Watching'],
 };
+
+function Banner({ night, groups, onStartFirst }) {
+  if (!night) {
+    return (
+      <section className="banner banner-empty" aria-label="Your next movie night">
+        <div className="banner-shade" />
+        <div className="banner-inner">
+          <div className="banner-text">
+            <p className="banner-eyebrow">{groups && groups.length ? 'No movie night running' : 'Welcome'}</p>
+            <h1 className="banner-title">{groups && groups.length ? 'Start the next movie night' : 'Start a movie club'}</h1>
+            <p className="banner-meta">Everyone suggests one movie, the wheel picks it, and the club watches and reviews it together.</p>
+            <div className="banner-actions">
+              <button type="button" className="btn btn-primary btn-lg" onClick={onStartFirst}>
+                {groups && groups.length ? 'Pick a club to start' : 'Create a club'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const picked = night.movie_title && night.status !== 'collecting_suggestions';
+  const backdrop = picked ? posterUrl(night.poster_path, 'w780') : null;
+  const left = timeLeft(night.deadline_date);
+  const done = Number(night.watched_count) || 0;
+  const total = Number(night.member_count) || 0;
+  const [tone, label] = STATUS_PILL[night.status] || ['', STATUS_LABELS[night.status] || night.status];
+
+  return (
+    <section className={`banner${picked ? '' : ' banner-spin'}`} aria-label="Your movie night">
+      {backdrop && <div className="banner-backdrop" style={{ backgroundImage: `url(${backdrop})` }} />}
+      <div className="banner-shade" />
+      <div className="banner-inner">
+        <div className="banner-text">
+          <p className="banner-eyebrow">{night.group_name} · {night.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}</p>
+          <h1 className="banner-title">{picked ? night.movie_title : 'What are we watching?'}</h1>
+          <p className="banner-meta">
+            {picked
+              ? [night.release_year, 'Picked by the wheel'].filter(Boolean).join(' · ')
+              : `${night.suggestion_count} of ${total} suggested. The wheel picks one, and nobody can change it after.`}
+          </p>
+          <div className="banner-status">
+            <span className={`pill ${tone}`}>{label}</span>
+            {picked && left && <span className="row" style={{ gap: 6 }}><Icon name="clock" size={16} /> {left}</span>}
+            {picked && total > 0 && <span>{done} of {total} watched</span>}
+          </div>
+          <div className="banner-actions">
+            <Link className="btn btn-primary btn-lg" to={`/session/${night.session_id}`}>
+              <Icon name="play" size={20} /> {picked ? 'Open movie night' : night.suggestion_count > 0 ? 'Go to the wheel' : 'Suggest a movie'}
+            </Link>
+          </div>
+        </div>
+        {picked ? (
+          night.poster_path
+            ? <img className="banner-poster" src={posterUrl(night.poster_path, 'w500')} alt={`${night.movie_title} poster`} />
+            : <div className="banner-poster poster-fallback">{night.movie_title}</div>
+        ) : (
+          <div className="banner-wheel" aria-hidden="true"><span /></div>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function ShelfPoster({ item }) {
   if (item.poster_path) return <img className="poster" src={posterUrl(item.poster_path, 'w342')} alt={`${item.movie_title} poster`} loading="lazy" />;
@@ -116,41 +180,40 @@ function Dashboard({ user }) {
 
   const pendingEntries = Object.entries(pending).filter(([, list]) => list.length);
 
+  const featured = featuredNight(home.active);
+  const others = home.active.filter(a => !featured || a.session_id !== featured.session_id);
   const activeByGroup = Object.fromEntries(home.active.map(a => [a.group_id, a]));
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  const goToClubs = () => {
+    const el = document.getElementById(groups && groups.length ? 'clubs' : 'start');
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
     <div className="home">
-      <section className="section">
-        <p className="home-date">{today}</p>
-        <h1 className="home-title">{greeting()}, {user.username}</h1>
+      <Banner night={featured} groups={groups} onStartFirst={goToClubs} />
+
+      <div className="home-body">
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
 
-        {groups === null ? (
-          <div className="quick-grid">{[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 64 }} />)}</div>
-        ) : groups.length > 0 && (
-          <div className="quick-grid">
+        {groups && groups.length > 0 && (
+          <nav className="club-chips section" aria-label="Your clubs">
             {groups.map(g => {
               const a = activeByGroup[g.id];
+              const current = featured && featured.group_id === g.id;
               const to = g.active_session_id ? `/session/${g.active_session_id}` : `#club-${g.id}`;
               const body = (
                 <>
-                  <ClubArt name={g.name} size={64} radius={0} />
-                  <span className="grow quick-text">
-                    <span className="quick-name">{g.name}</span>
-                    <span className="quick-sub">{a ? homeLine(a) : 'Start a movie night'}</span>
-                  </span>
-                  {a && <span className="play-btn" aria-hidden="true"><Icon name="play" size={18} /></span>}
+                  <ClubArt name={g.name} size={32} radius={16} />
+                  <span>{g.name}<span className="chip-sub"> · {a ? homeLine(a).split(' · ')[0] : 'No movie night'}</span></span>
                 </>
               );
               return g.active_session_id
-                ? <Link key={g.id} to={to} className="quick-tile">{body}</Link>
-                : <a key={g.id} href={to} className="quick-tile">{body}</a>;
+                ? <Link key={g.id} to={to} className={`club-chip${current ? ' current' : ''}`}>{body}</Link>
+                : <a key={g.id} href={to} className="club-chip">{body}</a>;
             })}
-          </div>
+          </nav>
         )}
-      </section>
 
       {pendingEntries.length > 0 && (
         <section className="section" aria-labelledby="pending-title">
@@ -175,11 +238,11 @@ function Dashboard({ user }) {
         </section>
       )}
 
-      {home.active.length > 0 && (
+      {others.length > 0 && (
         <section className="section" aria-labelledby="tonight-title">
-          <h2 id="tonight-title" className="shelf-title">Tonight in your clubs</h2>
+          <h2 id="tonight-title" className="shelf-title">Other movie nights</h2>
           <div className="shelf">
-            {home.active.map(a => {
+            {others.map(a => {
               const [tone, label] = STATUS_PILL[a.status] || ['', STATUS_LABELS[a.status] || a.status];
               return (
                 <Link key={a.session_id} to={`/session/${a.session_id}`} className="shelf-card">
@@ -196,7 +259,7 @@ function Dashboard({ user }) {
 
       {home.recent.length > 0 && (
         <section className="section" aria-labelledby="recent-title">
-          <h2 id="recent-title" className="shelf-title">Recently watched together</h2>
+          <h2 id="recent-title" className="shelf-title">Past picks</h2>
           <div className="shelf">
             {home.recent.map(r => (
               <div key={r.session_id} className="shelf-card static">
@@ -209,7 +272,7 @@ function Dashboard({ user }) {
         </section>
       )}
 
-      <section className="section" aria-labelledby="clubs-title">
+      <section id="clubs" className="section" aria-labelledby="clubs-title">
         <h2 id="clubs-title" className="shelf-title">Your clubs</h2>
         {groups === null ? (
           <div className="group-grid">{[1, 2].map(i => <div key={i} className="skeleton" style={{ height: 180 }} />)}</div>
@@ -261,6 +324,7 @@ function Dashboard({ user }) {
           <button type="submit" className="btn btn-secondary" disabled={code.trim().length < 4}>Request to join</button>
         </form>
       </section>
+      </div>
     </div>
   );
 }

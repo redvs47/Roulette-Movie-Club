@@ -257,7 +257,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         ),
         const SizedBox(height: AppSpace.xl),
         Row(children: [
-          Expanded(child: Text('In the roulette (${_suggestions.length})', style: t.titleLarge)),
+          Expanded(child: Text('In the wheel (${_suggestions.length})', style: t.titleLarge)),
           Text(_suggestions.length >= 2 ? 'Ready to spin' : '${2 - _suggestions.length} more to spin', style: const TextStyle(color: AppColors.text2)),
         ]),
         const SizedBox(height: AppSpace.md),
@@ -284,12 +284,12 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         ElevatedButton(
           onPressed: canSpin(s, _suggestions) && !_spinning ? () => _spin() : null,
           style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-          child: Text(_spinning ? 'Spinning…' : 'Spin the roulette'),
+          child: Text(_spinning ? 'Spinning…' : 'Spin the wheel'),
         ),
         if (_suggestions.length < 2)
           const Padding(
             padding: EdgeInsets.only(top: AppSpace.sm),
-            child: Text('The roulette needs at least 2 suggestions.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
+            child: Text('The wheel needs at least 2 suggestions.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
           ),
       ],
     );
@@ -350,7 +350,7 @@ class _Hero extends StatelessWidget {
                       ? [session.releaseYear, if (runtime is int && runtime > 0) '$runtime min', if (genres != null && genres.isNotEmpty) genres]
                           .whereType<String>()
                           .join(' · ')
-                      : 'Everyone suggests one movie. Then the roulette picks.',
+                      : 'Everyone suggests one movie. Then the wheel picks one.',
                   style: const TextStyle(color: AppColors.text2),
                 ),
               ]),

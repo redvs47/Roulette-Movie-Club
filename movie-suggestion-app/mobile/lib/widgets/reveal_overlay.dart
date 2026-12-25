@@ -8,7 +8,7 @@ import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import 'common.dart';
 
-/// Full-screen roulette: posters cycle fast, slow down and land on the pick
+/// Full-screen spin: posters cycle fast, slow down and land on the pick
 class RevealOverlay extends StatefulWidget {
   final PickResult result;
 
