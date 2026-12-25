@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/auth_service.dart';
 import '../services/api_service.dart';
 import '../models/movie_session.dart';
@@ -8,6 +9,7 @@ import '../models/movie_suggestion.dart';
 import '../models/video_review.dart';
 import '../widgets/video_recorder_widget.dart';
 import '../widgets/video_player_widget.dart';
+import 'chat_screen.dart';
 
 class MovieSessionScreen extends StatefulWidget {
   final int sessionId;
@@ -26,6 +28,11 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
   String? _errorMessage;
 
   final _movieTitleController = TextEditingController();
+
+  // TMDB search state
+  List<Map<String, dynamic>> _movieSearchResults = [];
+  bool _isSearching = false;
+  Map<String, dynamic>? _selectedTmdbMovie;
 
   @override
   void initState() {
@@ -110,20 +117,76 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
     }
   }
 
+  Future<void> _searchMovies(String query) async {
+    if (query.length < 2) {
+      setState(() {
+        _movieSearchResults = [];
+        _isSearching = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isSearching = true;
+    });
+
+    try {
+      final apiService = context.read<ApiService>();
+      final results = await apiService.searchMovies(query);
+
+      setState(() {
+        _movieSearchResults = results;
+        _isSearching = false;
+      });
+    } catch (e) {
+      setState(() {
+        _movieSearchResults = [];
+        _isSearching = false;
+      });
+    }
+  }
+
+  void _selectTmdbMovie(Map<String, dynamic> movie) {
+    setState(() {
+      _selectedTmdbMovie = movie;
+      _movieTitleController.text = movie['title'];
+      _movieSearchResults = [];
+    });
+  }
+
   Future<void> _submitSuggestion() async {
-    if (_movieTitleController.text.isEmpty) return;
+    if (_selectedTmdbMovie == null && _movieTitleController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select or enter a movie')),
+      );
+      return;
+    }
 
     try {
       final authService = context.read<AuthService>();
       final apiService = context.read<ApiService>();
 
-      await apiService.submitSuggestion(
-        authService.token!,
-        widget.sessionId,
-        _movieTitleController.text,
-      );
+      // If TMDB movie selected, use tmdb_id
+      if (_selectedTmdbMovie != null) {
+        await apiService.submitSuggestion(
+          authService.token!,
+          widget.sessionId,
+          _selectedTmdbMovie!['title'],
+        );
+      } else {
+        // Manual entry fallback
+        await apiService.submitSuggestion(
+          authService.token!,
+          widget.sessionId,
+          _movieTitleController.text,
+        );
+      }
 
       _movieTitleController.clear();
+      setState(() {
+        _selectedTmdbMovie = null;
+        _movieSearchResults = [];
+      });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -166,12 +229,12 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
     }
   }
 
-  Future<void> _setWatchDate() async {
+  Future<void> _markWatched() async {
     final date = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now(),
     );
 
     if (date == null) return;
@@ -183,7 +246,7 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
     try {
       final dateStr = DateFormat('yyyy-MM-dd').format(date);
 
-      await apiService.setWatchDate(
+      await apiService.markWatched(
         authService.token!,
         widget.sessionId,
         dateStr,
@@ -191,7 +254,7 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Watch date set!')),
+          const SnackBar(content: Text('Marked as watched!')),
         );
         _loadSession();
       }
@@ -226,6 +289,20 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Movie Session'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.chat),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ChatScreen(sessionId: widget.sessionId),
+                ),
+              );
+            },
+            tooltip: 'Group Chat',
+          ),
+        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -330,13 +407,110 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
                                   ),
                                   const SizedBox(height: 16),
                                   if (!userHasSuggested)
-                                    TextField(
-                                      controller: _movieTitleController,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Movie Title',
-                                        hintText: 'Enter a movie title',
-                                      ),
-                                      onSubmitted: (_) => _submitSuggestion(),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        TextField(
+                                          controller: _movieTitleController,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Search Movie',
+                                            hintText: 'Type to search...',
+                                            prefixIcon: Icon(Icons.search),
+                                          ),
+                                          onChanged: _searchMovies,
+                                        ),
+                                        if (_isSearching)
+                                          const Padding(
+                                            padding: EdgeInsets.all(8.0),
+                                            child: Center(child: CircularProgressIndicator()),
+                                          ),
+                                        if (_selectedTmdbMovie != null)
+                                          Container(
+                                            margin: const EdgeInsets.only(top: 8),
+                                            padding: const EdgeInsets.all(8),
+                                            decoration: BoxDecoration(
+                                              color: Colors.green.shade50,
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(color: Colors.green.shade200),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                if (_selectedTmdbMovie!['poster_url'] != null)
+                                                  ClipRRect(
+                                                    borderRadius: BorderRadius.circular(4),
+                                                    child: Image.network(
+                                                      _selectedTmdbMovie!['poster_url'],
+                                                      width: 40,
+                                                      height: 60,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (context, error, stackTrace) =>
+                                                          const Icon(Icons.movie, size: 40),
+                                                    ),
+                                                  ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        _selectedTmdbMovie!['title'],
+                                                        style: const TextStyle(fontWeight: FontWeight.bold),
+                                                      ),
+                                                      Text(
+                                                        '${_selectedTmdbMovie!['release_year']} • ⭐ ${_selectedTmdbMovie!['vote_average']?.toStringAsFixed(1) ?? 'N/A'}',
+                                                        style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                IconButton(
+                                                  icon: const Icon(Icons.close),
+                                                  onPressed: () {
+                                                    setState(() {
+                                                      _selectedTmdbMovie = null;
+                                                      _movieTitleController.clear();
+                                                    });
+                                                  },
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        if (_movieSearchResults.isNotEmpty)
+                                          Container(
+                                            margin: const EdgeInsets.only(top: 8),
+                                            constraints: const BoxConstraints(maxHeight: 300),
+                                            decoration: BoxDecoration(
+                                              border: Border.all(color: Colors.grey.shade300),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: ListView.builder(
+                                              shrinkWrap: true,
+                                              itemCount: _movieSearchResults.length,
+                                              itemBuilder: (context, index) {
+                                                final movie = _movieSearchResults[index];
+                                                return ListTile(
+                                                  leading: movie['poster_url'] != null
+                                                      ? ClipRRect(
+                                                          borderRadius: BorderRadius.circular(4),
+                                                          child: Image.network(
+                                                            movie['poster_url'],
+                                                            width: 40,
+                                                            fit: BoxFit.cover,
+                                                            errorBuilder: (context, error, stackTrace) =>
+                                                                const Icon(Icons.movie),
+                                                          ),
+                                                        )
+                                                      : const Icon(Icons.movie),
+                                                  title: Text(movie['title']),
+                                                  subtitle: Text(
+                                                    '${movie['release_year']} • ⭐ ${movie['vote_average']?.toStringAsFixed(1) ?? 'N/A'}',
+                                                  ),
+                                                  onTap: () => _selectTmdbMovie(movie),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                      ],
                                     )
                                   else
                                     Container(
@@ -400,7 +574,7 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
                           ),
                         ],
 
-                        // Step 2: Set Watch Date
+                        // Step 2: Mark as Watched
                         if (_session?.status == 'movie_selected' && _session?.watchDate == null) ...[
                           Card(
                             child: Padding(
@@ -409,19 +583,19 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Text(
-                                    'Set Watch Date',
+                                    'Mark as Watched',
                                     style: Theme.of(context).textTheme.titleLarge,
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'When will you watch "${_session?.selectedMovieTitle}"?',
+                                    'When did you watch "${_session?.selectedMovieTitle}"?',
                                     style: TextStyle(color: Colors.grey[600]),
                                   ),
                                   const SizedBox(height: 16),
                                   ElevatedButton.icon(
-                                    onPressed: _setWatchDate,
-                                    icon: const Icon(Icons.calendar_today),
-                                    label: const Text('Select Watch Date'),
+                                    onPressed: _markWatched,
+                                    icon: const Icon(Icons.check_circle),
+                                    label: const Text('Mark as Watched'),
                                   ),
                                 ],
                               ),
@@ -528,11 +702,125 @@ class _MovieSessionScreenState extends State<MovieSessionScreen> {
                                     ],
                                   ),
                                 )),
+
+                          // Calendar Export Section
+                          if (_session?.selectedMovieTitle != null) ...[
+                            const SizedBox(height: 24),
+                            Text(
+                              'Add to Calendar',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 8),
+                            Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Export your watch party to your calendar',
+                                      style: TextStyle(color: Colors.grey[600]),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    ElevatedButton.icon(
+                                      onPressed: () => _exportToGoogleCalendar(),
+                                      icon: const Icon(Icons.calendar_today),
+                                      label: const Text('Google Calendar'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.blue,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ElevatedButton.icon(
+                                      onPressed: () => _exportToAppleCalendar(),
+                                      icon: const Icon(Icons.apple),
+                                      label: const Text('Apple Calendar'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.black87,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ElevatedButton.icon(
+                                      onPressed: () => _downloadICS(),
+                                      icon: const Icon(Icons.download),
+                                      label: const Text('Download ICS File'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.green,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ],
                     ),
                   ),
                 ),
     );
+  }
+
+  Future<void> _exportToGoogleCalendar() async {
+    try {
+      final apiService = context.read<ApiService>();
+
+      final url = apiService.getGoogleCalendarUrl(widget.sessionId);
+
+      if (await canLaunchUrl(Uri.parse(url))) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      } else {
+        throw Exception('Could not launch calendar URL');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to export: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _exportToAppleCalendar() async {
+    try {
+      final apiService = context.read<ApiService>();
+
+      final url = apiService.getAppleCalendarUrl(widget.sessionId);
+
+      if (await canLaunchUrl(Uri.parse(url))) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      } else {
+        throw Exception('Could not launch calendar URL');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to export: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _downloadICS() async {
+    try {
+      final apiService = context.read<ApiService>();
+
+      final url = apiService.getIcsUrl(widget.sessionId);
+
+      if (await canLaunchUrl(Uri.parse(url))) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      } else {
+        throw Exception('Could not launch download URL');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to download: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
   }
 }

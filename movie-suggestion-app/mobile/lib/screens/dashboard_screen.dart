@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
@@ -16,19 +17,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _isLoading = true;
   String? _errorMessage;
   final _groupNameController = TextEditingController();
-  final _joinGroupIdController = TextEditingController();
+  final _joinInviteCodeController = TextEditingController();
+  int _unreadCount = 0;
+  Timer? _notificationTimer;
 
   @override
   void initState() {
     super.initState();
     _loadGroups();
+    _loadUnreadCount();
+    // Poll for notifications every 10 seconds
+    _notificationTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      _loadUnreadCount();
+    });
   }
 
   @override
   void dispose() {
     _groupNameController.dispose();
-    _joinGroupIdController.dispose();
+    _joinInviteCodeController.dispose();
+    _notificationTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final authService = context.read<AuthService>();
+      final apiService = context.read<ApiService>();
+
+      if (authService.token == null) return;
+
+      final count = await apiService.getUnreadCount(authService.token!);
+
+      if (mounted) {
+        setState(() {
+          _unreadCount = count;
+        });
+      }
+    } catch (e) {
+      // Silently fail for unread count polling
+      // Don't show error messages for background polling
+    }
   }
 
   Future<void> _loadGroups() async {
@@ -85,18 +114,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (name == null || name.isEmpty) return;
 
-    if (!mounted) return;
-    final authService = context.read<AuthService>();
-    final apiService = context.read<ApiService>();
-
     try {
-      await apiService.createGroup(authService.token!, name);
+      final authService = context.read<AuthService>();
+      final apiService = context.read<ApiService>();
+
+      final group = await apiService.createGroup(authService.token!, name);
 
       _groupNameController.clear();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Group created successfully!')),
+          SnackBar(
+            content: Text('Group created! Invite code: ${group.inviteCode ?? "N/A"}'),
+            duration: const Duration(seconds: 5),
+          ),
         );
         _loadGroups();
       }
@@ -110,17 +141,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _joinGroup() async {
-    final groupIdStr = await showDialog<String>(
+    final inviteCode = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Join Existing Group'),
         content: TextField(
-          controller: _joinGroupIdController,
+          controller: _joinInviteCodeController,
           decoration: const InputDecoration(
-            labelText: 'Group ID',
-            hintText: 'Enter group ID',
+            labelText: 'Invite Code',
+            hintText: 'Enter 8-character invite code',
           ),
-          keyboardType: TextInputType.number,
+          textCapitalization: TextCapitalization.characters,
+          maxLength: 8,
           autofocus: true,
         ),
         actions: [
@@ -130,7 +162,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(context, _joinGroupIdController.text);
+              Navigator.pop(context, _joinInviteCodeController.text);
             },
             child: const Text('Join'),
           ),
@@ -138,29 +170,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
 
-    if (groupIdStr == null || groupIdStr.isEmpty) return;
+    if (inviteCode == null || inviteCode.isEmpty) return;
 
-    final groupId = int.tryParse(groupIdStr);
-    if (groupId == null) {
-      if (!mounted) return;
+    if (inviteCode.length != 8) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid group ID')),
+        const SnackBar(content: Text('Invite code must be 8 characters')),
       );
       return;
     }
 
-    if (!mounted) return;
-    final authService = context.read<AuthService>();
-    final apiService = context.read<ApiService>();
-
     try {
-      await apiService.joinGroup(authService.token!, groupId);
+      final authService = context.read<AuthService>();
+      final apiService = context.read<ApiService>();
 
-      _joinGroupIdController.clear();
+      await apiService.joinGroup(authService.token!, inviteCode.toUpperCase());
+
+      _joinInviteCodeController.clear();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Joined group successfully!')),
+          const SnackBar(content: Text('Join request sent! Waiting for approval.')),
         );
         _loadGroups();
       }
@@ -180,7 +209,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
       var session = await apiService.getActiveSession(authService.token!, group.id);
 
-      session ??= await apiService.createSession(authService.token!, group.id);
+      if (session == null) {
+        session = await apiService.createSession(authService.token!, group.id);
+      }
 
       if (mounted) {
         Navigator.of(context).pushNamed('/session/${session.id}');
@@ -202,6 +233,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: Text('Welcome, ${authService.user?.username ?? "User"}!'),
         actions: [
+          // Notification bell with badge
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications),
+                onPressed: () async {
+                  await Navigator.of(context).pushNamed('/notifications');
+                  // Reload unread count after returning from notifications screen
+                  _loadUnreadCount();
+                },
+              ),
+              if (_unreadCount > 0)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 20,
+                      minHeight: 20,
+                    ),
+                    child: Text(
+                      _unreadCount > 99 ? '99+' : _unreadCount.toString(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+            ],
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
@@ -274,7 +344,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              subtitle: Text('Group ID: ${group.id}'),
+                              subtitle: Text(
+                                'Invite Code: ${group.inviteCode ?? "N/A"}\n${group.memberCount ?? 0} member(s)',
+                              ),
                               trailing: const Icon(Icons.arrow_forward_ios),
                               onTap: () => _openGroup(group),
                             ),
