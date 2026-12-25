@@ -1,0 +1,370 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+/// A pretend server for the web demo (build with --dart-define=DEMO=true).
+/// Everything is sample data held in memory: nothing is saved or sent anywhere,
+/// and a reload starts over. Movies and people are made up, and so are their
+/// posters, which the web build ships in web/posters/.
+class DemoBackend {
+  static const meId = 1;
+  final _rand = Random();
+  final _now = DateTime.now().toUtc();
+
+  late final Map<int, String> users = {1: 'ruben', 2: 'devon', 3: 'maya', 4: 'priya', 5: 'jordan', 6: 'sam'};
+
+  late final List<Map<String, dynamic>> groups = [
+    {'id': 1, 'name': 'Friday Night Picks', 'created_by': 1, 'invite_code': 'FRIDAY24', 'default_watch_model': 'solo', 'members': [1, 2, 3, 4, 5]},
+    {'id': 2, 'name': 'Anime Nation Watch Club', 'created_by': 3, 'invite_code': 'ANIME777', 'default_watch_model': 'party', 'members': [1, 2, 3, 4]},
+    {'id': 3, 'name': 'Family Movie Sundays', 'created_by': 1, 'invite_code': 'SUNDAY01', 'default_watch_model': 'solo', 'members': [1, 5]},
+  ];
+
+  late final Map<int, Map<String, dynamic>> sessions = {
+    101: {'id': 101, 'group_id': 1, 'status': 'watching', 'watch_model': 'solo', 'deadline_duration': 7,
+      'deadline_date': _iso(_now.add(const Duration(days: 5, hours: 3))), 'scheduled_watch_time': null, 'selected_movie_id': 1001, 'created_at': _iso(_now.subtract(const Duration(days: 2)))},
+    102: {'id': 102, 'group_id': 2, 'status': 'collecting_suggestions', 'watch_model': 'party', 'deadline_duration': 7,
+      'deadline_date': null, 'scheduled_watch_time': null, 'selected_movie_id': null, 'created_at': _iso(_now.subtract(const Duration(hours: 20)))},
+    103: {'id': 103, 'group_id': 3, 'status': 'closed', 'watch_model': 'solo', 'deadline_duration': 7,
+      'deadline_date': _iso(_now.subtract(const Duration(days: 9))), 'scheduled_watch_time': null, 'selected_movie_id': 1010, 'created_at': _iso(_now.subtract(const Duration(days: 16)))},
+  };
+
+  late final Map<int, List<Map<String, dynamic>>> suggestions = {
+    101: [
+      _sug(1001, 4, 'Midnight Ferry', 2024, 91001),
+      _sug(1002, 2, 'The Last Orchard', 2023, 91002),
+      _sug(1003, 3, 'Low Tide', 2022, 91003),
+      _sug(1004, 1, 'Hollow Creek', 2021, 91004),
+    ],
+    102: [
+      _sug(1005, 3, 'Paper Lanterns', 2024, 91005),
+      _sug(1006, 2, 'Signal Lost', 2023, 91006),
+      _sug(1007, 4, 'Glass Garden', 2022, 91007),
+    ],
+    103: [_sug(1010, 5, 'Northbound', 2020, 91010)],
+  };
+
+  late final Map<int, Map<int, Map<String, dynamic>>> watch = {
+    101: {
+      1: {'has_watched': 1, 'personal_watch_date': _iso(_now.subtract(const Duration(hours: 30)))},
+      2: {'has_watched': 1, 'personal_watch_date': _iso(_now.subtract(const Duration(days: 2)))},
+      3: {'has_watched': 1, 'personal_watch_date': _iso(_now.subtract(const Duration(days: 1)))},
+      4: {'has_watched': 0, 'personal_watch_date': _iso(_now.add(const Duration(days: 1, hours: 4)))},
+      5: {'has_watched': 0, 'personal_watch_date': null},
+    },
+  };
+
+  late final Map<int, Set<int>> reviewed = {101: {1, 2, 3}};
+
+  late final Map<int, List<Map<String, dynamic>>> chat = {
+    101: [
+      _msg(1, 3, 'Okay, that last scene on the dock. I did not see it coming.', 26),
+      _msg(2, 2, 'Same! I rewatched the first ten minutes right after.', 25),
+      _msg(3, 1, 'Next pick is mine, so get ready.', 20),
+      _msg(4, 3, 'Priya, no spoilers until you watch it tomorrow!', 3),
+    ],
+  };
+
+  final List<Map<String, dynamic>> slots = [];
+  int _nextId = 5000;
+
+  late final List<Map<String, dynamic>> notifications = [
+    {'id': 1, 'type': 'review_submitted', 'title': 'New video review', 'message': 'maya posted a review of Midnight Ferry.', 'session_id': 101, 'group_id': 1, 'is_read': 0, 'created_at': _iso(_now.subtract(const Duration(hours: 26)))},
+    {'id': 2, 'type': 'pending_member', 'title': 'Join request', 'message': 'sam wants to join Family Movie Sundays.', 'session_id': null, 'group_id': 3, 'is_read': 0, 'created_at': _iso(_now.subtract(const Duration(hours: 5)))},
+    {'id': 3, 'type': 'movie_selected', 'title': 'The wheel picked a movie', 'message': 'Friday Night Picks is watching Midnight Ferry.', 'session_id': 101, 'group_id': 1, 'is_read': 1, 'created_at': _iso(_now.subtract(const Duration(days: 2)))},
+  ];
+
+  final List<Map<String, dynamic>> pending = [
+    {'id': 1, 'group_id': 3, 'user_id': 6, 'username': 'sam'},
+  ];
+
+  static const _searchPool = [
+    ['Starlight Diner', 2019], ['The Quiet Valley', 2021], ['Copper Kites', 2018], ['Rainbound', 2024], ['Night Market', 2022], ['Old Harbor Lights', 2017],
+  ];
+
+  static String _poster(String title) => '/demo/${title.toLowerCase().replaceAll(' ', '_')}.jpg';
+
+  static String posterUrlFor(String title) => 'posters/${title.toLowerCase().replaceAll(' ', '_')}.jpg';
+
+  static String _iso(DateTime d) => d.toUtc().toIso8601String();
+
+  Map<String, dynamic> _sug(int id, int userId, String title, int year, int tmdb) =>
+      {'id': id, 'user_id': userId, 'username': users[userId], 'movie_title': title, 'release_year': '$year', 'tmdb_id': tmdb, 'poster_path': _poster(title)};
+
+  Map<String, dynamic> _msg(int id, int userId, String text, int hoursAgo) => {
+        'id': id, 'user_id': userId, 'username': users[userId], 'message_type': 'text', 'content': text, 'video_url': null, 'is_review': 0,
+        'created_at': _iso(_now.subtract(Duration(hours: hoursAgo))),
+      };
+
+  Map<String, dynamic> _group(int id) => groups.firstWhere((g) => g['id'] == id);
+
+  Map<String, dynamic>? _activeFor(int groupId) {
+    for (final s in sessions.values) {
+      if (s['group_id'] == groupId && s['status'] != 'closed') return s;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? _selected(Map<String, dynamic> s) {
+    final id = s['selected_movie_id'];
+    if (id == null) return null;
+    return suggestions[s['id']]!.firstWhere((x) => x['id'] == id);
+  }
+
+  Map<String, dynamic> _sessionJson(Map<String, dynamic> s) {
+    final g = _group(s['group_id'] as int);
+    final pick = _selected(s);
+    final id = s['id'] as int;
+    final mine = watch[id]?[meId];
+    final reviews = reviewed[id] ?? <int>{};
+    return {
+      ...s,
+      'group_name': g['name'],
+      'selected_movie_title': pick?['movie_title'],
+      'poster_path': pick?['poster_path'],
+      'tmdb_id': pick?['tmdb_id'],
+      'release_year': pick?['release_year'],
+      'overview': pick == null ? null : _overview(pick['movie_title'] as String),
+      'is_leader': g['created_by'] == meId ? 1 : 0,
+      'member_count': (g['members'] as List).length,
+      'review_count': reviews.length,
+      'can_respin': g['created_by'] == meId && reviews.isEmpty && (s['status'] == 'watching' || s['status'] == 'voting'),
+      'me': {
+        'has_suggested': suggestions[id]!.any((x) => x['user_id'] == meId),
+        'has_watched': (mine?['has_watched'] ?? 0) == 1,
+        'personal_watch_date': mine?['personal_watch_date'],
+        'has_reviewed': reviews.contains(meId),
+      },
+    };
+  }
+
+  String _overview(String title) =>
+      'A made-up film for this demo. $title follows a small group of strangers whose plans change over one long night, and nobody agrees on what really happened.';
+
+  http.Client client() => MockClient((req) async {
+        await Future<void>.delayed(Duration(milliseconds: 120 + _rand.nextInt(160)));
+        try {
+          final body = req.body.isEmpty ? <String, dynamic>{} : (json.decode(req.body) as Map).cast<String, dynamic>();
+          final out = _route(req.method, req.url.path.replaceFirst(RegExp(r'^.*?/api'), ''), req.url.queryParameters, body);
+          return http.Response(json.encode(out), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+        } on _DemoError catch (e) {
+          return http.Response(json.encode({'error': e.message}), e.status, headers: {'content-type': 'application/json'});
+        }
+      });
+
+  dynamic _route(String method, String path, Map<String, String> q, Map<String, dynamic> body) {
+    final seg = path.split('/').where((s) => s.isNotEmpty).toList();
+    int n(int i) => int.parse(seg[i]);
+
+    if (path == '/home') {
+      final active = sessions.values.where((s) => s['status'] != 'closed').map((s) {
+        final j = _sessionJson(s);
+        final w = watch[s['id']] ?? {};
+        return {
+          'session_id': s['id'], 'group_id': s['group_id'], 'group_name': j['group_name'], 'status': s['status'], 'watch_model': s['watch_model'],
+          'deadline_date': s['deadline_date'], 'movie_title': j['selected_movie_title'], 'poster_path': j['poster_path'], 'release_year': j['release_year'],
+          'member_count': j['member_count'], 'watched_count': w.values.where((v) => v['has_watched'] == 1).length,
+          'suggestion_count': suggestions[s['id']]!.length, 'me_watched': (w[meId]?['has_watched'] ?? 0) == 1,
+        };
+      }).toList();
+      final recent = sessions.values.where((s) => s['status'] == 'closed').map((s) {
+        final j = _sessionJson(s);
+        return {'session_id': s['id'], 'group_id': s['group_id'], 'group_name': j['group_name'], 'status': 'closed', 'movie_title': j['selected_movie_title'], 'poster_path': j['poster_path'], 'created_at': s['created_at']};
+      }).toList();
+      return {'active': active, 'recent': recent};
+    }
+
+    if (seg.isNotEmpty && seg[0] == 'groups') {
+      if (seg.length == 1 && method == 'GET') {
+        return groups.map((g) {
+          final a = _activeFor(g['id'] as int);
+          return {
+            ...g, 'members': null, 'is_leader': g['created_by'] == meId ? 1 : 0, 'member_count': (g['members'] as List).length,
+            'pending_count': pending.where((p) => p['group_id'] == g['id']).length, 'active_session_id': a?['id'],
+          };
+        }).toList();
+      }
+      if (seg.length == 1 && method == 'POST') {
+        final id = groups.length + 1;
+        groups.add({'id': id, 'name': body['name'] ?? 'New club', 'created_by': meId, 'invite_code': 'DEMO${1000 + id}', 'default_watch_model': body['watchModel'] ?? 'solo', 'members': [meId]});
+        return {'id': id};
+      }
+      if (seg.length >= 2 && seg[1] == 'join') throw _DemoError(404, 'In the demo, invite codes only work for the sample clubs you already belong to.');
+      final gid = n(1);
+      if (seg.length == 3 && seg[2] == 'pending') return pending.where((p) => p['group_id'] == gid).toList();
+      if (seg.length == 5 && seg[2] == 'pending') {
+        final p = pending.firstWhere((x) => x['id'] == n(3));
+        pending.remove(p);
+        if (seg[4] == 'approve') (_group(gid)['members'] as List).add(p['user_id']);
+        return {'ok': true};
+      }
+      if (seg.length == 3 && seg[2] == 'mute') return {'muted': 0};
+    }
+
+    if (seg.isNotEmpty && seg[0] == 'sessions') {
+      if (seg.length == 1 && method == 'POST') {
+        final gid = body['groupId'] as int;
+        if (_activeFor(gid) != null) throw _DemoError(409, 'This club already has a movie night running.');
+        if ((_group(gid)['members'] as List).length < 2) throw _DemoError(400, 'A movie night needs at least 2 members.');
+        final id = 200 + sessions.length;
+        sessions[id] = {'id': id, 'group_id': gid, 'status': 'collecting_suggestions', 'watch_model': body['watchModel'] ?? _group(gid)['default_watch_model'],
+          'deadline_duration': body['deadlineDuration'] ?? 7, 'deadline_date': null, 'scheduled_watch_time': null, 'selected_movie_id': null, 'created_at': _iso(DateTime.now())};
+        suggestions[id] = [];
+        return {'id': id};
+      }
+      final sid = n(1);
+      final s = sessions[sid] ?? (throw _DemoError(404, 'Movie night not found'));
+      final action = seg.length > 2 ? seg.sublist(2).join('/') : '';
+      switch (action) {
+        case '':
+          return _sessionJson(s);
+        case 'watch-mode':
+          s['watch_model'] = body['watchModel'];
+          return {'ok': true};
+        case 'suggestions':
+          if (method == 'GET') return suggestions[sid];
+          if (suggestions[sid]!.any((x) => x['user_id'] == meId)) throw _DemoError(409, 'You already suggested a movie.');
+          final m = _sug(_nextId++, meId, body['movieTitle'] as String, int.tryParse('${body['releaseYear']}') ?? 2024, body['tmdbId'] as int);
+          suggestions[sid]!.add(m);
+          return m;
+        case 'select-movie':
+        case 'respin':
+          final list = suggestions[sid]!;
+          if (list.length < 2) throw _DemoError(400, 'The wheel needs at least 2 suggestions.');
+          final pool = action == 'respin' ? list.where((x) => x['id'] != s['selected_movie_id']).toList() : list;
+          final pick = pool[_rand.nextInt(pool.length)];
+          s['selected_movie_id'] = pick['id'];
+          if (s['watch_model'] == 'party') {
+            s['status'] = 'voting';
+          } else {
+            s['status'] = 'watching';
+            s['deadline_date'] = _iso(DateTime.now().add(Duration(days: s['deadline_duration'] as int)));
+          }
+          watch[sid] = {for (final u in _group(s['group_id'] as int)['members'] as List) u as int: {'has_watched': 0, 'personal_watch_date': null}};
+          return {'selectedMovie': pick, 'candidates': list};
+        case 'watch-status':
+          final g = _group(s['group_id'] as int);
+          return (g['members'] as List).map((u) {
+            final w = watch[sid]?[u] ?? {};
+            return {'user_id': u, 'username': users[u], 'has_watched': w['has_watched'] ?? 0, 'personal_watch_date': w['personal_watch_date'], 'has_reviewed': (reviewed[sid] ?? {}).contains(u) ? 1 : 0};
+          }).toList();
+        case 'watch-date':
+          (watch[sid] ??= {})[meId] = {...?watch[sid]?[meId], 'personal_watch_date': body['watchDate']};
+          return {'ok': true};
+        case 'mark-watched':
+          (watch[sid] ??= {})[meId] = {...?watch[sid]?[meId], 'has_watched': 1};
+          return {'ok': true};
+        case 'vote-slots':
+          if (method == 'POST') {
+            for (final t in body['proposedTimes'] as List) {
+              slots.add({'id': _nextId++, 'session_id': sid, 'proposed_time': t, 'votes': <int>{}});
+            }
+            return {'ok': true};
+          }
+          return slots.where((x) => x['session_id'] == sid).map((x) {
+            final v = x['votes'] as Set<int>;
+            return {'id': x['id'], 'proposed_time': x['proposed_time'], 'vote_count': v.length, 'my_vote': v.contains(meId) ? 1 : 0, 'voters': v.map((u) => users[u]).toList()};
+          }).toList();
+        case 'vote':
+          final ids = (body['slotIds'] as List).cast<int>();
+          for (final x in slots.where((x) => x['session_id'] == sid)) {
+            final v = x['votes'] as Set<int>;
+            ids.contains(x['id']) ? v.add(meId) : v.remove(meId);
+          }
+          return {'ok': true};
+        case 'finalize-vote':
+          final mine = slots.where((x) => x['session_id'] == sid).toList();
+          if (mine.isEmpty) throw _DemoError(400, 'Add a time first.');
+          mine.sort((a, b) => (b['votes'] as Set).length.compareTo((a['votes'] as Set).length));
+          s['scheduled_watch_time'] = mine.first['proposed_time'];
+          s['status'] = 'watching';
+          return {'ok': true};
+        case 'reviews':
+          if (method == 'POST') throw _DemoError(400, 'Video reviews are turned off in the demo.');
+          final done = reviewed[sid] ?? {};
+          return {'locked': !done.contains(meId), 'reviews': <Map>[], 'review_count': done.length};
+        case 'chat':
+          final done = (reviewed[sid] ?? {}).contains(meId);
+          if (method == 'POST') {
+            if (!done) throw _DemoError(403, 'Post your review to open the chat.');
+            final m = {..._msg(_nextId++, meId, '${body['content'] ?? ''}', 0), 'created_at': _iso(DateTime.now())};
+            (chat[sid] ??= []).add(m);
+            return {'data': m};
+          }
+          final after = int.tryParse(q['after'] ?? '0') ?? 0;
+          return {'locked': !done, 'messages': done ? (chat[sid] ?? []).where((m) => (m['id'] as int) > after).toList() : []};
+        case 'extend-deadline':
+          final d = DateTime.parse(s['deadline_date'] as String).add(Duration(days: body['days'] as int));
+          s['deadline_date'] = _iso(d);
+          return {'deadline_date': s['deadline_date']};
+        case 'close':
+          s['status'] = 'closed';
+          return {'ok': true};
+        case 'calendar/google-url':
+          return {'url': 'https://calendar.google.com/calendar/render'};
+        case 'calendar/apple-url':
+          return {'url': 'https://calendar.google.com/calendar/render', 'icsUrl': 'https://calendar.google.com/calendar/render'};
+      }
+    }
+
+    if (seg.isNotEmpty && seg[0] == 'tmdb') {
+      if (seg.length == 2 && seg[1] == 'search') {
+        final term = (q['query'] ?? '').toLowerCase();
+        final hits = _searchPool.where((m) => term.isEmpty || (m[0] as String).toLowerCase().contains(term)).toList();
+        final list = hits.isEmpty ? _searchPool : hits;
+        return [
+          for (var i = 0; i < list.length; i++)
+            {'id': 92000 + i, 'title': list[i][0], 'release_year': '${list[i][1]}', 'poster_path': _poster(list[i][0] as String), 'vote_average': 6.5 + i * 0.3, 'overview': _overview(list[i][0] as String)},
+        ];
+      }
+      if (seg.length == 3) {
+        final title = suggestions.values.expand((l) => l).firstWhere((x) => x['tmdb_id'] == n(2), orElse: () => {'movie_title': 'This movie'})['movie_title'];
+        return {
+          'backdrop_url': suggestions.values.any((l) => l.any((x) => x['tmdb_id'] == n(2))) ? posterUrlFor(title) : null,
+          'tagline': 'Some nights do not end where they started.',
+          'overview': _overview(title as String),
+          'runtime': 118, 'vote_average': 7.4, 'release_date': '2024-03-08',
+          'genres': [{'name': 'Thriller'}, {'name': 'Mystery'}],
+          'cast': [
+            {'name': 'Ava Moreno', 'character': 'June', 'profile_path': null},
+            {'name': 'Theo Lindqvist', 'character': 'The ferryman', 'profile_path': null},
+            {'name': 'Priya Raman', 'character': 'Detective Hale', 'profile_path': null},
+          ],
+          'crew': [{'name': 'Lena Ortiz', 'job': 'Director'}, {'name': 'Sam Okafor', 'job': 'Writer'}],
+          'trailer': null,
+        };
+      }
+      if (seg.length == 4) return null;
+    }
+
+    if (seg.isNotEmpty && seg[0] == 'notifications') {
+      if (seg.length == 1) return notifications;
+      if (seg.length == 2 && seg[1] == 'unread-count') return {'count': notifications.where((x) => x['is_read'] == 0).length};
+      if (seg.length == 2 && seg[1] == 'read-all') {
+        for (final x in notifications) {
+          x['is_read'] = 1;
+        }
+        return {'ok': true};
+      }
+      if (seg.length == 3) {
+        notifications.firstWhere((x) => x['id'] == n(1))['is_read'] = 1;
+        return {'ok': true};
+      }
+    }
+    if (path == '/notification-preferences') {
+      if (method == 'POST') return {'ok': true};
+      return [
+        for (final t in ['movie_selected', 'user_watched', 'review_submitted', 'chat_message', 'deadline_warning', 'missing_review', 'voting_opened', 'watch_time_selected'])
+          {'notification_type': t, 'enabled': 1},
+      ];
+    }
+    throw _DemoError(404, 'Not in the demo');
+  }
+}
+
+class _DemoError implements Exception {
+  final int status;
+  final String message;
+  _DemoError(this.status, this.message);
+}

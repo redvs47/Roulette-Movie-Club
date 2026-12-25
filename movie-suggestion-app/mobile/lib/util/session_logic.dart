@@ -159,8 +159,12 @@ String formatSeconds(num total) {
 
 String initials(String name) => name.isEmpty ? '?' : name.substring(0, name.length < 2 ? name.length : 2).toUpperCase();
 
-String posterUrl(String? path, {String size = 'w342'}) =>
-    path == null || path.isEmpty ? '' : 'https://image.tmdb.org/t/p/$size$path';
+String posterUrl(String? path, {String size = 'w342'}) {
+  if (path == null || path.isEmpty) return '';
+  // The web demo ships its own made-up posters next to the page.
+  if (path.startsWith('/demo/')) return 'posters/${path.substring(6)}';
+  return 'https://image.tmdb.org/t/p/$size$path';
+}
 
 /// Pulls an invite code out of reelsociety://join/CODE or https://host/join/CODE
 String? inviteCodeFromUri(Uri uri) {

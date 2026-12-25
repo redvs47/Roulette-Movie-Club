@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:movie_suggestion_app/models/models.dart';
+import 'package:movie_suggestion_app/demo/demo_backend.dart';
 import 'package:movie_suggestion_app/services/api_service.dart';
 
 void main() {
@@ -100,5 +101,18 @@ void main() {
   test('signed video paths become absolute URLs', () {
     expect(ApiService.mediaUrl('/media/videos/a.mp4?t=x', origin: 'http://10.0.2.2:3001'), 'http://10.0.2.2:3001/media/videos/a.mp4?t=x');
     expect(ApiService.mediaUrl('https://cdn/x.mp4'), 'https://cdn/x.mp4');
+  });
+
+  test('the web demo serves sample data and the spin picks one of the suggestions', () async {
+    final demo = DemoBackend();
+    final api = ApiService(client: demo.client(), baseUrl: 'https://demo.invalid/api', tokenProvider: () => 'demo');
+    final home = await api.getHome();
+    expect(home.active.length, 2);
+    final night = await api.getSession(101);
+    expect(night.selectedMovieTitle, 'Midnight Ferry');
+    final before = await api.getSuggestions(102);
+    final pick = await api.spin(102);
+    expect(before.map((s) => s.id), contains(pick.selected.id));
+    expect((await api.getSession(102)).status, 'voting');
   });
 }

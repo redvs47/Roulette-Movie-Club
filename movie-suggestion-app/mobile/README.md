@@ -18,6 +18,20 @@ The app talks to the backend at `http://10.0.2.2:3001` on the Android emulator a
 LAN address with `--dart-define=API_URL=...`, and set `PUBLIC_API_URL` in
 `backend/.env` to the same address so videos and calendar links work.
 
+## Demo with sample data
+
+`--dart-define=DEMO=true` runs the app on a pretend server in memory
+(`lib/demo/demo_backend.dart`): no backend, no TMDB key, already signed in as a sample
+user, and a strip at the top says it is a demo. The clubs, people and movies are made up,
+and so are the posters in `demo/posters/` (`make_posters.py` draws them). Nothing is saved.
+
+```bash
+flutter run -d chrome --dart-define=DEMO=true
+# or a web build to host anywhere:
+flutter build web --release --dart-define=DEMO=true --no-web-resources-cdn
+cp demo/posters/*.jpg build/web/posters/   # mkdir build/web/posters first
+```
+
 ## Tests
 
 ```bash
