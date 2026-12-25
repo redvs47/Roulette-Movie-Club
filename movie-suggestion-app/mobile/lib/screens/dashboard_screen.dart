@@ -376,7 +376,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               icon: Icons.movie_outlined,
               title: 'No clubs yet',
               message: 'Start one, or ask a friend for an invite link.',
-              action: OutlinedButton(onPressed: _showJoin, child: const Text('Join with a link')),
+              action: _ClubActions(onNew: _showCreate, onJoin: _showJoin),
             ),
           ...?_groups?.map((g) => Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.lg),
@@ -398,8 +398,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   },
                 ),
               )),
-          if (_groups != null && _groups!.isNotEmpty)
-            OutlinedButton.icon(onPressed: _showJoin, icon: const Icon(Icons.group_add_outlined), label: const Text('Join another club')),
+          if (_groups != null && _groups!.isNotEmpty) _ClubActions(onNew: _showCreate, onJoin: _showJoin),
+          const SizedBox(height: AppSpace.lg),
         ],
       ),
     );
@@ -411,15 +411,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       body: IndexedStack(index: _tab, children: [_homeTab(user?.username ?? ''), SafeArea(bottom: false, child: _clubsTab())]),
-      floatingActionButton: _tab == 1
-          ? FloatingActionButton.extended(
-              onPressed: _showCreate,
-              backgroundColor: AppColors.accent,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add),
-              label: const Text('New club', style: TextStyle(fontWeight: FontWeight.w700)),
-            )
-          : null,
       bottomNavigationBar: NavigationBar(
             backgroundColor: AppColors.bg,
             indicatorColor: AppColors.surface3,
@@ -784,6 +775,37 @@ class ModePicker extends StatelessWidget {
         foregroundColor: AppColors.text2,
       ),
     );
+  }
+}
+
+/// New club and Join a club, side by side at the end of the Clubs list
+class _ClubActions extends StatelessWidget {
+  final VoidCallback onNew;
+  final VoidCallback onJoin;
+
+  const _ClubActions({required this.onNew, required this.onJoin});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      Expanded(
+        child: ElevatedButton.icon(
+          onPressed: onNew,
+          style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          icon: const Icon(Icons.add, size: 20),
+          label: const Text('New club'),
+        ),
+      ),
+      const SizedBox(width: AppSpace.md),
+      Expanded(
+        child: OutlinedButton.icon(
+          onPressed: onJoin,
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          icon: const Icon(Icons.link, size: 20),
+          label: const Text('Join a club'),
+        ),
+      ),
+    ]);
   }
 }
 
