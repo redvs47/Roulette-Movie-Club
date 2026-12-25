@@ -6,7 +6,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 
 const config = require('./config');
 const db = require('./database');
@@ -115,9 +115,9 @@ function checkVideoLength(file, reportedSeconds) {
 // ==================== ACCESS CHECKS ====================
 
 async function loadMembership(groupId, userId) {
-  const group = await db.get('SELECT * FROM groups WHERE id = ?', [groupId]);
+  const group = await db.getAsync('SELECT * FROM groups WHERE id = ?', [groupId]);
   if (!group) throw new HttpError(404, 'Group not found');
-  const member = await db.get('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [groupId, userId]);
+  const member = await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [groupId, userId]);
   if (!member) throw new HttpError(403, 'Not a member of this group');
   return { group, isLeader: group.created_by === userId };
 }
@@ -134,7 +134,7 @@ const requireGroupMember = ah(async (req, res, next) => {
 // Requires :sessionId and membership of its group; sets req.movieSession too
 const requireSessionMember = ah(async (req, res, next) => {
   const sessionId = toId(req.params.sessionId, 'session id');
-  const session = await db.get('SELECT * FROM movie_sessions WHERE id = ?', [sessionId]);
+  const session = await db.getAsync('SELECT * FROM movie_sessions WHERE id = ?', [sessionId]);
   if (!session) throw new HttpError(404, 'Session not found');
   const { group, isLeader } = await loadMembership(session.group_id, req.user.id);
   req.movieSession = session;
@@ -230,7 +230,7 @@ function createApp() {
     const sessionId = toId(req.params.sessionId, 'session id');
     const token = links.verifyCalendar(sessionId, String(req.query.t || ''));
     if (!token) throw new HttpError(403, 'This calendar link is invalid or has expired');
-    const session = await db.get('SELECT * FROM movie_sessions WHERE id = ?', [sessionId]);
+    const session = await db.getAsync('SELECT * FROM movie_sessions WHERE id = ?', [sessionId]);
     if (!session) throw new HttpError(404, 'Session not found');
     await loadMembership(session.group_id, token.u);
     const eventData = await calendarService.prepareEventData(session, token.u);
@@ -253,7 +253,7 @@ function createApp() {
     const hash = await bcrypt.hash(password, 10);
     let result;
     try {
-      result = await db.run('INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)', [username, email, hash]);
+      result = await db.runAsync('INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)', [username, email, hash]);
     } catch (err) {
       if (/UNIQUE/.test(err.message)) throw new HttpError(400, 'Username or email already exists');
       throw err;
@@ -267,7 +267,7 @@ function createApp() {
     const { password } = req.body;
     if (!username || !password) throw new HttpError(400, 'Username and password are required');
 
-    const user = await db.get('SELECT * FROM users WHERE username = ? OR email = ?', [username, username.toLowerCase()]);
+    const user = await db.getAsync('SELECT * FROM users WHERE username = ? OR email = ?', [username, username.toLowerCase()]);
     const ok = user && (await bcrypt.compare(String(password), user.password_hash));
     if (!ok) throw new HttpError(401, 'Invalid username or password');
 
@@ -276,7 +276,7 @@ function createApp() {
   }));
 
   app.get('/api/auth/me', authenticateToken, ah(async (req, res) => {
-    const user = await db.get('SELECT id, username, email FROM users WHERE id = ?', [req.user.id]);
+    const user = await db.getAsync('SELECT id, username, email FROM users WHERE id = ?', [req.user.id]);
     if (!user) throw new HttpError(401, 'Account not found');
     res.json(user);
   }));
@@ -309,13 +309,13 @@ function createApp() {
       let inviteCode;
       for (let i = 0; i < 5; i++) {
         inviteCode = generateInviteCode();
-        if (!(await db.get('SELECT 1 FROM groups WHERE invite_code = ?', [inviteCode]))) break;
+        if (!(await db.getAsync('SELECT 1 FROM groups WHERE invite_code = ?', [inviteCode]))) break;
       }
-      const { lastID } = await db.run(
+      const { lastID } = await db.runAsync(
         'INSERT INTO groups (name, created_by, invite_code, default_watch_model) VALUES (?, ?, ?, ?)',
         [name, req.user.id, inviteCode, watchModel]
       );
-      await db.run('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)', [lastID, req.user.id]);
+      await db.runAsync('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)', [lastID, req.user.id]);
       return { id: lastID, name, invite_code: inviteCode, default_watch_model: watchModel };
     });
 
@@ -323,7 +323,7 @@ function createApp() {
   }));
 
   app.get('/api/groups', authenticateToken, ah(async (req, res) => {
-    const groups = await db.all(
+    const groups = await db.allAsync(
       `SELECT g.*,
               (g.created_by = @me) AS is_leader,
               (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS member_count,
@@ -342,20 +342,20 @@ function createApp() {
   }));
 
   app.get('/api/groups/:groupId', authenticateToken, requireGroupMember, ah(async (req, res) => {
-    const { count } = await db.get('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [req.group.id]);
+    const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [req.group.id]);
     res.json({ ...req.group, is_leader: req.isLeader ? 1 : 0, member_count: count });
   }));
 
   app.post('/api/groups/join/:inviteCode', authenticateToken, ah(async (req, res) => {
     const code = String(req.params.inviteCode || '').trim().toUpperCase();
-    const group = await db.get('SELECT * FROM groups WHERE invite_code = ?', [code]);
+    const group = await db.getAsync('SELECT * FROM groups WHERE invite_code = ?', [code]);
     if (!group) throw new HttpError(404, 'Invalid invite code');
 
-    if (await db.get('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [group.id, req.user.id])) {
+    if (await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [group.id, req.user.id])) {
       throw new HttpError(400, 'Already a member of this group');
     }
     try {
-      await db.run('INSERT INTO pending_members (group_id, user_id, status) VALUES (?, ?, ?)', [group.id, req.user.id, 'pending']);
+      await db.runAsync('INSERT INTO pending_members (group_id, user_id, status) VALUES (?, ?, ?)', [group.id, req.user.id, 'pending']);
     } catch (err) {
       if (/UNIQUE/.test(err.message)) throw new HttpError(409, 'Your request is already waiting for approval');
       throw err;
@@ -365,7 +365,7 @@ function createApp() {
   }));
 
   app.get('/api/groups/:groupId/members', authenticateToken, requireGroupMember, ah(async (req, res) => {
-    const members = await db.all(
+    const members = await db.allAsync(
       `SELECT u.id, u.username, u.email, gm.joined_at, (g.created_by = u.id) AS is_leader
          FROM group_members gm
          JOIN users u ON u.id = gm.user_id
@@ -379,7 +379,7 @@ function createApp() {
   }));
 
   app.get('/api/groups/:groupId/pending', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
-    const pending = await db.all(
+    const pending = await db.allAsync(
       `SELECT pm.id, pm.status, pm.created_at, u.id AS user_id, u.username, u.email
          FROM pending_members pm
          JOIN users u ON u.id = pm.user_id
@@ -392,7 +392,7 @@ function createApp() {
 
   async function loadPending(req) {
     const pendingId = toId(req.params.pendingId, 'request id');
-    const pending = await db.get(
+    const pending = await db.getAsync(
       "SELECT * FROM pending_members WHERE id = ? AND group_id = ? AND status = 'pending'",
       [pendingId, req.group.id]
     );
@@ -403,8 +403,8 @@ function createApp() {
   app.post('/api/groups/:groupId/pending/:pendingId/approve', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
     const pending = await loadPending(req);
     await db.transaction(async () => {
-      await db.run('INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)', [req.group.id, pending.user_id]);
-      await db.run("UPDATE pending_members SET status = 'approved' WHERE id = ?", [pending.id]);
+      await db.runAsync('INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)', [req.group.id, pending.user_id]);
+      await db.runAsync("UPDATE pending_members SET status = 'approved' WHERE id = ?", [pending.id]);
     });
     await notify(() => notificationService.notifyMemberApproved(pending.user_id, req.group.id, req.group.name));
     res.json({ message: 'Member approved successfully' });
@@ -412,14 +412,14 @@ function createApp() {
 
   app.post('/api/groups/:groupId/pending/:pendingId/deny', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
     const pending = await loadPending(req);
-    await db.run("UPDATE pending_members SET status = 'denied' WHERE id = ?", [pending.id]);
+    await db.runAsync("UPDATE pending_members SET status = 'denied' WHERE id = ?", [pending.id]);
     await notify(() => notificationService.notifyMemberDenied(pending.user_id, req.group.name));
     res.json({ message: 'Member denied' });
   }));
 
   app.post('/api/groups/:groupId/mute', authenticateToken, requireGroupMember, ah(async (req, res) => {
     const muted = req.body.muted ? 1 : 0;
-    await db.run(
+    await db.runAsync(
       `INSERT INTO group_mutes (user_id, group_id, muted) VALUES (?, ?, ?)
        ON CONFLICT(user_id, group_id) DO UPDATE SET muted = excluded.muted`,
       [req.user.id, req.group.id, muted]
@@ -428,7 +428,7 @@ function createApp() {
   }));
 
   app.get('/api/groups/:groupId/mute', authenticateToken, requireGroupMember, ah(async (req, res) => {
-    const row = await db.get('SELECT muted FROM group_mutes WHERE user_id = ? AND group_id = ?', [req.user.id, req.group.id]);
+    const row = await db.getAsync('SELECT muted FROM group_mutes WHERE user_id = ? AND group_id = ?', [req.user.id, req.group.id]);
     res.json({ muted: row ? row.muted : 0 });
   }));
 
@@ -442,12 +442,12 @@ function createApp() {
       LEFT JOIN movie_suggestions s ON s.id = ms.selected_movie_id`;
 
   async function sessionView(sessionId, userId, isLeader) {
-    const session = await db.get(`${SESSION_SELECT} WHERE ms.id = ?`, [sessionId]);
+    const session = await db.getAsync(`${SESSION_SELECT} WHERE ms.id = ?`, [sessionId]);
     const [{ count: memberCount }, mine, myReview, mySuggestion] = await Promise.all([
-      db.get('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [session.group_id]),
-      db.get('SELECT has_watched, personal_watch_date FROM user_watch_status WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
-      db.get('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
-      db.get('SELECT id FROM movie_suggestions WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
+      db.getAsync('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [session.group_id]),
+      db.getAsync('SELECT has_watched, personal_watch_date FROM user_watch_status WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
+      db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
+      db.getAsync('SELECT id FROM movie_suggestions WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
     ]);
     return {
       ...session,
@@ -466,10 +466,10 @@ function createApp() {
     const groupId = toId(req.body.groupId, 'group id');
     const { group, isLeader } = await loadMembership(groupId, req.user.id);
 
-    const { count } = await db.get('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [groupId]);
+    const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [groupId]);
     if (count < 2) throw new HttpError(400, 'A group needs at least 2 members to start a movie night');
 
-    const open = await db.get("SELECT id FROM movie_sessions WHERE group_id = ? AND status != 'closed'", [groupId]);
+    const open = await db.getAsync("SELECT id FROM movie_sessions WHERE group_id = ? AND status != 'closed'", [groupId]);
     if (open) throw new HttpError(409, 'This group already has a movie night in progress');
 
     // Only the leader picks the watch mode; others get the group default
@@ -486,7 +486,7 @@ function createApp() {
       }
     }
 
-    const { lastID } = await db.run(
+    const { lastID } = await db.runAsync(
       'INSERT INTO movie_sessions (group_id, watch_model, deadline_duration) VALUES (?, ?, ?)',
       [groupId, watchModel, deadline]
     );
@@ -494,7 +494,7 @@ function createApp() {
   }));
 
   app.get('/api/groups/:groupId/active-session', authenticateToken, requireGroupMember, ah(async (req, res) => {
-    const session = await db.get(
+    const session = await db.getAsync(
       `${SESSION_SELECT} WHERE ms.group_id = ? AND ms.status != 'closed' ORDER BY ms.created_at DESC, ms.id DESC LIMIT 1`,
       [req.group.id]
     );
@@ -502,7 +502,7 @@ function createApp() {
   }));
 
   app.get('/api/groups/:groupId/sessions', authenticateToken, requireGroupMember, ah(async (req, res) => {
-    res.json(await db.all(`${SESSION_SELECT} WHERE ms.group_id = ? ORDER BY ms.created_at DESC, ms.id DESC LIMIT 50`, [req.group.id]));
+    res.json(await db.allAsync(`${SESSION_SELECT} WHERE ms.group_id = ? ORDER BY ms.created_at DESC, ms.id DESC LIMIT 50`, [req.group.id]));
   }));
 
   app.get('/api/sessions/:sessionId', authenticateToken, requireSessionMember, ah(async (req, res) => {
@@ -519,7 +519,7 @@ function createApp() {
         deadline = Number(req.body.deadlineDuration);
         if (!DEADLINE_DAYS.includes(deadline)) throw new HttpError(400, 'Deadline must be 1, 2 or 3 weeks');
       }
-      await db.run('UPDATE movie_sessions SET watch_model = ?, deadline_duration = ? WHERE id = ?', [watchModel, deadline, req.movieSession.id]);
+      await db.runAsync('UPDATE movie_sessions SET watch_model = ?, deadline_duration = ? WHERE id = ?', [watchModel, deadline, req.movieSession.id]);
       res.json(await sessionView(req.movieSession.id, req.user.id, req.isLeader));
     }));
 
@@ -541,17 +541,17 @@ function createApp() {
       const overview = b.overview ? String(b.overview).slice(0, 2000) : null;
 
       const sessionId = req.movieSession.id;
-      if (await db.get('SELECT 1 FROM movie_suggestions WHERE session_id = ? AND user_id = ?', [sessionId, req.user.id])) {
+      if (await db.getAsync('SELECT 1 FROM movie_suggestions WHERE session_id = ? AND user_id = ?', [sessionId, req.user.id])) {
         throw new HttpError(400, 'You have already submitted a suggestion for this session');
       }
-      const dupe = await db.get(
+      const dupe = await db.getAsync(
         'SELECT u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? AND s.tmdb_id = ?',
         [sessionId, tmdbId]
       );
       if (dupe) throw new HttpError(409, `${dupe.username} already suggested that movie`);
 
       try {
-        const { lastID } = await db.run(
+        const { lastID } = await db.runAsync(
           `INSERT INTO movie_suggestions
              (session_id, user_id, movie_title, tmdb_id, poster_path, release_year, vote_average, overview)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -565,7 +565,7 @@ function createApp() {
     }));
 
   app.get('/api/sessions/:sessionId/suggestions', authenticateToken, requireSessionMember, ah(async (req, res) => {
-    res.json(await db.all(
+    res.json(await db.allAsync(
       `SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id
         WHERE s.session_id = ? ORDER BY s.created_at ASC, s.id ASC`,
       [req.movieSession.id]
@@ -577,7 +577,7 @@ function createApp() {
     requireStatus('collecting_suggestions'), ah(async (req, res) => {
       const session = req.movieSession;
       const picked = await db.transaction(async () => {
-        const suggestions = await db.all(
+        const suggestions = await db.allAsync(
           'SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
           [session.id]
         );
@@ -587,7 +587,7 @@ function createApp() {
         const deadline = new Date(Date.now() + (session.deadline_duration || 7) * 86400000).toISOString();
         const nextStatus = session.watch_model === 'party' ? 'voting' : 'watching';
 
-        const { changes } = await db.run(
+        const { changes } = await db.runAsync(
           `UPDATE movie_sessions SET status = ?, selected_movie_id = ?, deadline_date = ?
             WHERE id = ? AND status = 'collecting_suggestions'`,
           [nextStatus, selected.id, deadline, session.id]
@@ -617,7 +617,7 @@ function createApp() {
 
   // Everyone in the group, with their watch date, watched and review status
   app.get('/api/sessions/:sessionId/watch-status', authenticateToken, requireSessionMember, ah(async (req, res) => {
-    res.json(await db.all(
+    res.json(await db.allAsync(
       `SELECT u.id AS user_id, u.username,
               COALESCE(ws.has_watched, 0) AS has_watched,
               ws.personal_watch_date, ws.marked_at,
@@ -635,13 +635,13 @@ function createApp() {
     requireStatus('watching'), ah(async (req, res) => {
       const session = req.movieSession;
       // Upsert so a personal watch date set earlier is kept
-      await db.run(
+      await db.runAsync(
         `INSERT INTO user_watch_status (session_id, user_id, has_watched, marked_at)
          VALUES (?, ?, 1, datetime('now'))
          ON CONFLICT(session_id, user_id) DO UPDATE SET has_watched = 1, marked_at = datetime('now')`,
         [session.id, req.user.id]
       );
-      const movie = await db.get('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
+      const movie = await db.getAsync('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
       await notify(() => notificationService.notifyUserWatched(
         session.id, session.group_id, req.user.id, req.user.username, movie ? movie.movie_title : 'the movie'
       ));
@@ -657,7 +657,7 @@ function createApp() {
       if (session.deadline_date && date > new Date(session.deadline_date)) {
         throw new HttpError(400, 'Pick a date before the deadline');
       }
-      await db.run(
+      await db.runAsync(
         `INSERT INTO user_watch_status (session_id, user_id, personal_watch_date) VALUES (?, ?, ?)
          ON CONFLICT(session_id, user_id) DO UPDATE SET personal_watch_date = excluded.personal_watch_date`,
         [session.id, req.user.id, date.toISOString()]
@@ -668,7 +668,7 @@ function createApp() {
   // ==================== PARTY MODE VOTING ====================
 
   async function slotsWithVotes(sessionId, userId) {
-    const slots = await db.all(
+    const slots = await db.allAsync(
       `SELECT ts.id, ts.session_id, ts.proposed_time, ts.created_at,
               (SELECT COUNT(*) FROM time_votes tv WHERE tv.slot_id = ts.id) AS vote_count,
               EXISTS (SELECT 1 FROM time_votes tv WHERE tv.slot_id = ts.id AND tv.user_id = ?) AS my_vote,
@@ -689,9 +689,9 @@ function createApp() {
         throw new HttpError(400, 'Add between 1 and 12 time slots');
       }
       const times = [...new Set(proposedTimes.map(t => parseFutureDate(t).toISOString()))];
-      const existing = new Set((await db.all('SELECT proposed_time FROM time_vote_slots WHERE session_id = ?', [req.movieSession.id])).map(r => r.proposed_time));
+      const existing = new Set((await db.allAsync('SELECT proposed_time FROM time_vote_slots WHERE session_id = ?', [req.movieSession.id])).map(r => r.proposed_time));
       for (const t of times.filter(t => !existing.has(t))) {
-        await db.run('INSERT INTO time_vote_slots (session_id, proposed_time) VALUES (?, ?)', [req.movieSession.id, t]);
+        await db.runAsync('INSERT INTO time_vote_slots (session_id, proposed_time) VALUES (?, ?)', [req.movieSession.id, t]);
       }
       res.json({ message: 'Time slots created', slots: await slotsWithVotes(req.movieSession.id, req.user.id) });
     }));
@@ -706,19 +706,19 @@ function createApp() {
       const { slotIds } = req.body;
       if (!Array.isArray(slotIds) || slotIds.length === 0) throw new HttpError(400, 'At least one time slot must be selected');
       const ids = [...new Set(slotIds.map(id => toId(id, 'slot id')))];
-      const valid = await db.all(
+      const valid = await db.allAsync(
         `SELECT id FROM time_vote_slots WHERE session_id = ? AND id IN (${ids.map(() => '?').join(',')})`,
         [req.movieSession.id, ...ids]
       );
       if (valid.length !== ids.length) throw new HttpError(400, 'One of those time slots is not part of this session');
 
       await db.transaction(async () => {
-        await db.run(
+        await db.runAsync(
           'DELETE FROM time_votes WHERE user_id = ? AND slot_id IN (SELECT id FROM time_vote_slots WHERE session_id = ?)',
           [req.user.id, req.movieSession.id]
         );
-        for (const id of ids) await db.run('INSERT INTO time_votes (slot_id, user_id) VALUES (?, ?)', [id, req.user.id]);
-        await db.run(
+        for (const id of ids) await db.runAsync('INSERT INTO time_votes (slot_id, user_id) VALUES (?, ?)', [id, req.user.id]);
+        await db.runAsync(
           `UPDATE time_vote_slots SET vote_count = (SELECT COUNT(*) FROM time_votes WHERE slot_id = time_vote_slots.id)
             WHERE session_id = ?`,
           [req.movieSession.id]
@@ -730,7 +730,7 @@ function createApp() {
   app.post('/api/sessions/:sessionId/finalize-vote', authenticateToken, requireSessionMember, requireLeader,
     requireStatus('voting'), ah(async (req, res) => {
       const session = req.movieSession;
-      const winner = await db.get(
+      const winner = await db.getAsync(
         `SELECT ts.*, (SELECT COUNT(*) FROM time_votes tv WHERE tv.slot_id = ts.id) AS votes
            FROM time_vote_slots ts WHERE ts.session_id = ?
           ORDER BY votes DESC, ts.proposed_time ASC LIMIT 1`,
@@ -738,7 +738,7 @@ function createApp() {
       );
       if (!winner || winner.votes === 0) throw new HttpError(400, 'No votes yet');
 
-      await db.run(
+      await db.runAsync(
         "UPDATE movie_sessions SET scheduled_watch_time = ?, watch_date = ?, status = 'watching' WHERE id = ?",
         [winner.proposed_time, winner.proposed_time, session.id]
       );
@@ -753,22 +753,22 @@ function createApp() {
     try {
       if (!req.file) throw new HttpError(400, 'Video file is required');
       if (session.status !== 'watching') throw new HttpError(409, 'Reviews open once the watch time is set');
-      if (await db.get('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [session.id, req.user.id])) {
+      if (await db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [session.id, req.user.id])) {
         throw new HttpError(409, 'You already submitted a review');
       }
       const duration = checkVideoLength(req.file, req.body.durationSeconds);
       const videoPath = `/uploads/videos/${req.file.filename}`;
 
       const reviewId = await db.transaction(async () => {
-        const { lastID } = await db.run(
+        const { lastID } = await db.runAsync(
           'INSERT INTO video_reviews (session_id, user_id, video_path, duration_seconds) VALUES (?, ?, ?, ?)',
           [session.id, req.user.id, videoPath, duration]
         );
-        await db.run(
+        await db.runAsync(
           'INSERT INTO chat_messages (session_id, user_id, message_type, video_path, is_review) VALUES (?, ?, ?, ?, 1)',
           [session.id, req.user.id, 'video', videoPath]
         );
-        await db.run(
+        await db.runAsync(
           `INSERT INTO user_watch_status (session_id, user_id, has_watched, marked_at)
            VALUES (?, ?, 1, datetime('now'))
            ON CONFLICT(session_id, user_id) DO UPDATE SET has_watched = 1,
@@ -778,7 +778,7 @@ function createApp() {
         return lastID;
       });
 
-      const movie = await db.get('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
+      const movie = await db.getAsync('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
       await notify(() => notificationService.notifyReviewSubmitted(
         session.id, session.group_id, req.user.id, req.user.username, movie ? movie.movie_title : 'the movie'
       ));
@@ -800,11 +800,11 @@ function createApp() {
   // Locked until this member submits their own review
   app.get('/api/sessions/:sessionId/reviews', authenticateToken, requireSessionMember, ah(async (req, res) => {
     const sessionId = req.movieSession.id;
-    const mine = await db.get('SELECT * FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, req.user.id]);
-    const { count } = await db.get('SELECT COUNT(*) AS count FROM video_reviews WHERE session_id = ?', [sessionId]);
+    const mine = await db.getAsync('SELECT * FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, req.user.id]);
+    const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM video_reviews WHERE session_id = ?', [sessionId]);
     if (!mine) return res.json({ locked: true, reviews: [], review_count: count });
 
-    const reviews = await db.all(
+    const reviews = await db.allAsync(
       `SELECT vr.*, u.username FROM video_reviews vr JOIN users u ON u.id = vr.user_id
         WHERE vr.session_id = ? ORDER BY vr.created_at ASC, vr.id ASC`,
       [sessionId]
@@ -816,11 +816,11 @@ function createApp() {
 
   app.get('/api/sessions/:sessionId/chat', authenticateToken, requireSessionMember, ah(async (req, res) => {
     const sessionId = req.movieSession.id;
-    const mine = await db.get('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, req.user.id]);
+    const mine = await db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, req.user.id]);
     if (!mine) return res.json({ locked: true, messages: [] });
 
     const after = Number(req.query.after) || 0;
-    const messages = await db.all(
+    const messages = await db.allAsync(
       `SELECT cm.*, u.username FROM chat_messages cm JOIN users u ON u.id = cm.user_id
         WHERE cm.session_id = ? AND cm.id > ?
         ORDER BY cm.created_at ASC, cm.id ASC LIMIT 500`,
@@ -832,7 +832,7 @@ function createApp() {
   app.post('/api/sessions/:sessionId/chat', authenticateToken, requireSessionMember, upload.single('video'), ah(async (req, res) => {
     const session = req.movieSession;
     try {
-      const mine = await db.get('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]);
+      const mine = await db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]);
       if (!mine) throw new HttpError(403, 'Submit your review to unlock the chat');
       if (session.status === 'closed') throw new HttpError(409, 'This movie night is closed');
 
@@ -845,13 +845,13 @@ function createApp() {
         throw new HttpError(400, 'Message cannot be empty');
       }
       const msgType = videoPath ? 'video' : 'text';
-      const { lastID } = await db.run(
+      const { lastID } = await db.runAsync(
         'INSERT INTO chat_messages (session_id, user_id, message_type, content, video_path) VALUES (?, ?, ?, ?, ?)',
         [session.id, req.user.id, msgType, content || null, videoPath]
       );
       await notify(() => notificationService.notifyChatMessage(session.id, session.group_id, req.user.id, req.user.username, msgType));
 
-      const message = await db.get(
+      const message = await db.getAsync(
         'SELECT cm.*, u.username FROM chat_messages cm JOIN users u ON u.id = cm.user_id WHERE cm.id = ?',
         [lastID]
       );
@@ -865,28 +865,28 @@ function createApp() {
   // ==================== NOTIFICATIONS ====================
 
   app.get('/api/notifications', authenticateToken, ah(async (req, res) => {
-    res.json(await db.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50', [req.user.id]));
+    res.json(await db.allAsync('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50', [req.user.id]));
   }));
 
   app.get('/api/notifications/unread-count', authenticateToken, ah(async (req, res) => {
-    const { count } = await db.get('SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0', [req.user.id]);
+    const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0', [req.user.id]);
     res.json({ count });
   }));
 
   app.post('/api/notifications/read-all', authenticateToken, ah(async (req, res) => {
-    await db.run('UPDATE notifications SET is_read = 1 WHERE user_id = ?', [req.user.id]);
+    await db.runAsync('UPDATE notifications SET is_read = 1 WHERE user_id = ?', [req.user.id]);
     res.json({ message: 'All notifications marked as read' });
   }));
 
   app.post('/api/notifications/:notificationId/read', authenticateToken, ah(async (req, res) => {
     const id = toId(req.params.notificationId, 'notification id');
-    await db.run('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?', [id, req.user.id]);
+    await db.runAsync('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?', [id, req.user.id]);
     res.json({ message: 'Notification marked as read' });
   }));
 
   // Every type, enabled unless the member turned it off
   app.get('/api/notification-preferences', authenticateToken, ah(async (req, res) => {
-    const rows = await db.all('SELECT notification_type, enabled FROM notification_preferences WHERE user_id = ?', [req.user.id]);
+    const rows = await db.allAsync('SELECT notification_type, enabled FROM notification_preferences WHERE user_id = ?', [req.user.id]);
     const saved = Object.fromEntries(rows.map(r => [r.notification_type, r.enabled]));
     res.json(NOTIFICATION_TYPES.map(type => ({ notification_type: type, enabled: saved[type] === undefined ? 1 : saved[type] })));
   }));
@@ -894,7 +894,7 @@ function createApp() {
   app.post('/api/notification-preferences', authenticateToken, ah(async (req, res) => {
     const { notificationType, enabled } = req.body;
     if (!NOTIFICATION_TYPES.includes(notificationType)) throw new HttpError(400, 'Unknown notification type');
-    await db.run(
+    await db.runAsync(
       `INSERT INTO notification_preferences (user_id, notification_type, enabled) VALUES (?, ?, ?)
        ON CONFLICT(user_id, notification_type) DO UPDATE SET enabled = excluded.enabled`,
       [req.user.id, notificationType, enabled ? 1 : 0]
@@ -912,9 +912,9 @@ function createApp() {
 
       const base = Math.max(session.deadline_date ? new Date(session.deadline_date).getTime() : 0, Date.now());
       const newDeadline = new Date(base + days * 86400000).toISOString();
-      await db.run('UPDATE movie_sessions SET deadline_date = ?, deadline_duration = deadline_duration + ? WHERE id = ?', [newDeadline, days, session.id]);
+      await db.runAsync('UPDATE movie_sessions SET deadline_date = ?, deadline_duration = deadline_duration + ? WHERE id = ?', [newDeadline, days, session.id]);
       // Let the 24-hour warning fire again for the new deadline
-      await db.run("DELETE FROM sent_reminders WHERE session_id = ? AND kind IN ('deadline_24h', 'missing_review')", [session.id]);
+      await db.runAsync("DELETE FROM sent_reminders WHERE session_id = ? AND kind IN ('deadline_24h', 'missing_review')", [session.id]);
       await notify(() => notificationService.notifyDeadlineExtended(session.id, session.group_id, newDeadline));
       res.json({ message: 'Deadline extended', newDeadline });
     }));
@@ -922,8 +922,8 @@ function createApp() {
   app.post('/api/sessions/:sessionId/close', authenticateToken, requireSessionMember, requireLeader,
     requireStatus(...OPEN_STATUSES), ah(async (req, res) => {
       const session = req.movieSession;
-      await db.run("UPDATE movie_sessions SET status = 'closed' WHERE id = ?", [session.id]);
-      const movie = await db.get('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
+      await db.runAsync("UPDATE movie_sessions SET status = 'closed' WHERE id = ?", [session.id]);
+      const movie = await db.getAsync('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
       await notify(() => notificationService.notifySessionClosed(session.id, session.group_id, movie ? movie.movie_title : 'the movie'));
       res.json({ message: 'Session closed' });
     }));

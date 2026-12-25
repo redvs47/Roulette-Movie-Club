@@ -456,12 +456,12 @@ test('Apple Calendar gets a signed link that works without a login header', asyn
 test('the scheduler sends the deadline warning and review reminders once', async () => {
   const c = await pickedSession();
   const soon = new Date(Date.now() + 10 * 3600 * 1000).toISOString();
-  await db.run('UPDATE movie_sessions SET deadline_date = ? WHERE id = ?', [soon, c.sessionId]);
+  await db.runAsync('UPDATE movie_sessions SET deadline_date = ? WHERE id = ?', [soon, c.sessionId]);
 
   await scheduler.runOnce();
   await scheduler.runOnce();
 
-  const rows = await db.all(
+  const rows = await db.allAsync(
     "SELECT type, user_id FROM notifications WHERE session_id = ? AND type IN ('deadline_warning', 'missing_review')",
     [c.sessionId]
   );

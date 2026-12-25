@@ -263,10 +263,12 @@ ready.catch(err => {
   process.exitCode = 1;
 });
 
+// The raw sqlite3 handle stays the export so callback-style code keeps working;
+// promise helpers get their own names so they don't replace db.run/get/all.
 module.exports = db;
-module.exports.run = run;
-module.exports.get = get;
-module.exports.all = all;
+module.exports.runAsync = run;
+module.exports.getAsync = get;
+module.exports.allAsync = all;
 module.exports.transaction = transaction;
 module.exports.ready = ready;
 module.exports.file = dbFile;

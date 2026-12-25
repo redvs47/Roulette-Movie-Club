@@ -7,7 +7,7 @@ const notificationService = require('./notificationService');
 const HOUR = 60 * 60 * 1000;
 
 async function markSent(sessionId, kind, userId = 0) {
-  const result = await db.run(
+  const result = await db.runAsync(
     'INSERT OR IGNORE INTO sent_reminders (session_id, kind, user_id) VALUES (?, ?, ?)',
     [sessionId, kind, userId]
   );
@@ -15,7 +15,7 @@ async function markSent(sessionId, kind, userId = 0) {
 }
 
 async function runOnce(now = new Date()) {
-  const sessions = await db.all(
+  const sessions = await db.allAsync(
     `SELECT ms.*, s.movie_title
        FROM movie_sessions ms
        LEFT JOIN movie_suggestions s ON s.id = ms.selected_movie_id
@@ -37,7 +37,7 @@ async function runOnce(now = new Date()) {
 
       // Nudge each member without a review once, in the last 48 hours
       if (session.status === 'watching' && msLeft > 0 && msLeft <= 48 * HOUR) {
-        const missing = await db.all(
+        const missing = await db.allAsync(
           `SELECT gm.user_id FROM group_members gm
             WHERE gm.group_id = ?
               AND NOT EXISTS (SELECT 1 FROM video_reviews vr
