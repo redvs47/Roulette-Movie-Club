@@ -1,63 +1,70 @@
-import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import Login from './components/Login';
-import Register from './components/Register';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { setToken, onUnauthorized } from './api';
+import { AuthForm } from './components/AuthForm';
 import Dashboard from './components/Dashboard';
 import MovieSession from './components/MovieSession';
-import axios from 'axios';
+import Notifications from './components/Notifications';
+import JoinPage from './components/JoinPage';
+import Layout from './components/Layout';
+
+function loadStoredUser() {
+  try {
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (token && user) {
+      setToken(token);
+      return user;
+    }
+  } catch {
+    // fall through to logged out
+  }
+  return null;
+}
+
+function RequireAuth({ user, children }) {
+  const location = useLocation();
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return children;
+}
 
 function App() {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(loadStoredUser);
+
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setToken(null);
+    setUser(null);
+  }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      const userData = JSON.parse(localStorage.getItem('user'));
-      setUser(userData);
-    }
-    setLoading(false);
-  }, []);
+    onUnauthorized(handleLogout);
+  }, [handleLogout]);
 
   const handleLogin = (token, userData) => {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(userData));
-    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    setToken(token);
     setUser(userData);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    delete axios.defaults.headers.common['Authorization'];
-    setUser(null);
-  };
-
-  if (loading) {
-    return <div className="loading">Loading...</div>;
-  }
+  const protect = el => (
+    <RequireAuth user={user}>
+      <Layout user={user} onLogout={handleLogout}>{el}</Layout>
+    </RequireAuth>
+  );
 
   return (
     <Router>
       <Routes>
-        <Route
-          path="/login"
-          element={user ? <Navigate to="/dashboard" /> : <Login onLogin={handleLogin} />}
-        />
-        <Route
-          path="/register"
-          element={user ? <Navigate to="/dashboard" /> : <Register onLogin={handleLogin} />}
-        />
-        <Route
-          path="/dashboard"
-          element={user ? <Dashboard user={user} onLogout={handleLogout} /> : <Navigate to="/login" />}
-        />
-        <Route
-          path="/session/:sessionId"
-          element={user ? <MovieSession user={user} /> : <Navigate to="/login" />}
-        />
-        <Route path="/" element={<Navigate to={user ? "/dashboard" : "/login"} />} />
+        <Route path="/login" element={<AuthForm mode="login" user={user} onLogin={handleLogin} />} />
+        <Route path="/register" element={<AuthForm mode="register" user={user} onLogin={handleLogin} />} />
+        <Route path="/dashboard" element={protect(<Dashboard user={user} />)} />
+        <Route path="/session/:sessionId" element={protect(<MovieSession user={user} />)} />
+        <Route path="/notifications" element={protect(<Notifications />)} />
+        <Route path="/join/:inviteCode" element={protect(<JoinPage />)} />
+        <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
       </Routes>
     </Router>
   );

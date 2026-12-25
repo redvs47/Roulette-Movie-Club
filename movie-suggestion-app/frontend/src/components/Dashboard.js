@@ -1,289 +1,180 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api, { errorMessage } from '../api';
+import { groupsWithPendingRequests, pendingActionPath, inviteLink, initials, STATUS_LABELS } from '../lib/session';
+import GroupCard from './GroupCard';
 
-function Dashboard({ user, onLogout }) {
-  const [groups, setGroups] = useState([]);
-  const [pendingRequests, setPendingRequests] = useState([]);
-  const [showCreateGroup, setShowCreateGroup] = useState(false);
-  const [groupName, setGroupName] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+function Dashboard({ user }) {
   const navigate = useNavigate();
+  const [groups, setGroups] = useState(null);
+  const [pending, setPending] = useState({}); // groupId -> requests
+  const [newName, setNewName] = useState('');
+  const [newMode, setNewMode] = useState('solo');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    loadGroups();
-    loadPendingRequests();
+  const loadGroups = useCallback(async () => {
+    try {
+      const res = await api.get('/groups');
+      setGroups(res.data);
+      // Load requests only once groups (with is_leader) have arrived
+      const leaderGroups = groupsWithPendingRequests(res.data);
+      const entries = await Promise.all(
+        leaderGroups.map(g => api.get(`/groups/${g.id}/pending`).then(r => [g.id, r.data]).catch(() => [g.id, []]))
+      );
+      setPending(Object.fromEntries(entries));
+    } catch (err) {
+      setError(errorMessage(err, 'Could not load your groups'));
+      setGroups([]);
+    }
   }, []);
 
-  const loadGroups = async () => {
-    try {
-      const response = await axios.get('/api/groups');
-      setGroups(response.data);
-    } catch (err) {
-      setError('Failed to load groups');
-    }
-  };
+  useEffect(() => { loadGroups(); }, [loadGroups]);
 
-  const loadPendingRequests = async () => {
-    try {
-      // Load pending requests for all groups where user is leader
-      const allPending = [];
-      for (const group of groups) {
-        if (group.is_leader) {
-          const response = await axios.get(`/api/groups/${group.id}/pending`);
-          allPending.push(...response.data.map(req => ({ ...req, groupId: group.id, groupName: group.name })));
-        }
-      }
-      setPendingRequests(allPending);
-    } catch (err) {
-      console.error('Failed to load pending requests');
-    }
-  };
-
-  const handleCreateGroup = async (e) => {
-    e.preventDefault();
+  const flash = msg => {
+    setNotice(msg);
     setError('');
-    setSuccess('');
+    setTimeout(() => setNotice(''), 4000);
+  };
 
+  const createGroup = async e => {
+    e.preventDefault();
     try {
-      await axios.post('/api/groups', { name: groupName });
-      setSuccess('Group created successfully!');
-      setGroupName('');
-      setShowCreateGroup(false);
+      await api.post('/groups', { name: newName, watchModel: newMode });
+      setNewName('');
+      flash('Group created. Share the invite code to bring people in.');
       loadGroups();
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to create group');
+      setError(errorMessage(err, 'Could not create the group'));
     }
   };
 
-  const handleJoinGroup = async (e) => {
+  const joinGroup = async e => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
-
-    if (!inviteCode.trim()) {
-      setError('Please enter an invite code');
-      return;
-    }
-
     try {
-      const response = await axios.post(`/api/groups/join/${inviteCode.trim().toUpperCase()}`);
-      setSuccess(response.data.message || 'Join request sent! Wait for leader approval.');
-      setInviteCode('');
-      setTimeout(() => loadGroups(), 1000);
+      const res = await api.post(`/groups/join/${encodeURIComponent(code.trim())}`);
+      setCode('');
+      flash(`Request sent to ${res.data.groupName}. The leader will approve you.`);
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to join group');
+      setError(errorMessage(err, 'Could not join with that code'));
     }
   };
 
-  const handleApproveMember = async (groupId, userId) => {
+  const decide = async (groupId, request, action) => {
     try {
-      await axios.post(`/api/groups/${groupId}/approve/${userId}`);
-      setSuccess('Member approved!');
-      loadPendingRequests();
+      await api.post(pendingActionPath(groupId, request.id, action));
+      flash(action === 'approve' ? `${request.username} is in.` : `Request from ${request.username} declined.`);
+      loadGroups();
     } catch (err) {
-      setError('Failed to approve member');
+      setError(errorMessage(err, 'Could not update that request'));
     }
   };
 
-  const handleDenyMember = async (groupId, userId) => {
+  const startSession = async (group, options) => {
     try {
-      await axios.post(`/api/groups/${groupId}/deny/${userId}`);
-      setSuccess('Member denied');
-      loadPendingRequests();
+      const res = await api.post('/sessions', { groupId: group.id, ...options });
+      navigate(`/session/${res.data.id}`);
     } catch (err) {
-      setError('Failed to deny member');
+      setError(errorMessage(err, 'Could not start a movie night'));
     }
   };
 
-  const handleCopyInviteCode = (code) => {
-    navigator.clipboard.writeText(code);
-    setSuccess('Invite code copied to clipboard!');
-    setTimeout(() => setSuccess(''), 2000);
-  };
-
-  const handleGroupClick = async (groupId) => {
+  const copyInvite = async group => {
+    const link = inviteLink(group.invite_code);
     try {
-      // Check for active session
-      const response = await axios.get(`/api/groups/${groupId}/active-session`);
-
-      if (response.data) {
-        navigate(`/session/${response.data.id}`);
-      } else {
-        // Create new session
-        const newSession = await axios.post('/api/sessions', { groupId });
-        navigate(`/session/${newSession.data.id}`);
-      }
-    } catch (err) {
-      setError('Failed to load session');
+      await navigator.clipboard.writeText(link);
+      flash('Invite link copied.');
+    } catch {
+      flash(`Invite link: ${link}`);
     }
   };
+
+  const pendingEntries = Object.entries(pending).filter(([, list]) => list.length);
 
   return (
-    <div className="container">
-      <div className="nav">
-        <div>
-          <h2>Welcome, {user.username}!</h2>
-        </div>
-        <div className="nav-links">
-          <button onClick={onLogout} className="btn btn-secondary">Logout</button>
-        </div>
-      </div>
+    <div className="page">
+      <section className="section">
+        <p className="eyebrow">Hey {user.username}</p>
+        <h1>Your clubs</h1>
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        {notice && <div className="alert alert-success" role="status">{notice}</div>}
+      </section>
 
-      {error && <div className="error">{error}</div>}
-      {success && <div className="success">{success}</div>}
+      {pendingEntries.length > 0 && (
+        <section className="section card" aria-labelledby="pending-title">
+          <h2 id="pending-title">Waiting for your OK</h2>
+          <ul className="member-list">
+            {pendingEntries.flatMap(([groupId, list]) =>
+              list.map(r => {
+                const group = groups.find(g => String(g.id) === String(groupId));
+                return (
+                  <li key={r.id}>
+                    <span className="avatar">{initials(r.username)}</span>
+                    <div className="grow">
+                      <strong>{r.username}</strong> <span className="subtle">wants to join {group ? group.name : 'your group'}</span>
+                    </div>
+                    <button type="button" className="btn btn-primary" onClick={() => decide(groupId, r, 'approve')}>Approve</button>
+                    <button type="button" className="btn btn-secondary" onClick={() => decide(groupId, r, 'deny')}>Decline</button>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </section>
+      )}
 
-      <div className="card">
-        <h2>Your Groups</h2>
-
-        <div style={{ marginBottom: '20px', display: 'flex', gap: '10px' }}>
-          <button
-            onClick={() => setShowCreateGroup(!showCreateGroup)}
-            className="btn btn-primary"
-          >
-            Create New Group
-          </button>
-        </div>
-
-        {showCreateGroup && (
-          <div className="card" style={{ background: '#f8f9fa', marginBottom: '20px' }}>
-            <form onSubmit={handleCreateGroup}>
-              <div className="form-group">
-                <label>Group Name</label>
-                <input
-                  type="text"
-                  value={groupName}
-                  onChange={(e) => setGroupName(e.target.value)}
-                  required
-                />
-              </div>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button type="submit" className="btn btn-success">Create</button>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateGroup(false)}
-                  className="btn btn-secondary"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
+      <section className="section">
+        {groups === null ? (
+          <div className="group-grid">{[1, 2].map(i => <div key={i} className="skeleton" style={{ height: 180 }} />)}</div>
+        ) : groups.length === 0 ? (
+          <div className="empty">
+            <h2>No clubs yet</h2>
+            <p>Start one below, or ask a friend for their invite code.</p>
           </div>
-        )}
-
-        <div className="card" style={{ background: '#f8f9fa', marginBottom: '20px' }}>
-          <form onSubmit={handleJoinGroup}>
-            <div className="form-group">
-              <label>Join Existing Group (Enter Invite Code)</label>
-              <input
-                type="text"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="Enter 8-character invite code"
-                maxLength="8"
-                style={{ textTransform: 'uppercase' }}
-                required
-              />
-              <p style={{ fontSize: '12px', color: '#666', marginTop: '5px' }}>
-                Get an invite code from a group leader
-              </p>
-            </div>
-            <button type="submit" className="btn btn-success">Request to Join</button>
-          </form>
-        </div>
-
-        {pendingRequests.length > 0 && (
-          <div className="card" style={{ background: '#fff3cd', marginBottom: '20px' }}>
-            <h3>Pending Member Requests</h3>
-            {pendingRequests.map((request) => (
-              <div key={`${request.groupId}-${request.user_id}`} style={{
-                padding: '15px',
-                background: 'white',
-                borderRadius: '8px',
-                marginBottom: '10px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center'
-              }}>
-                <div>
-                  <strong>{request.username}</strong> wants to join <strong>{request.groupName}</strong>
-                  <p style={{ fontSize: '12px', color: '#666', marginTop: '5px' }}>
-                    Requested: {new Date(request.requested_at).toLocaleString()}
-                  </p>
-                </div>
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button
-                    onClick={() => handleApproveMember(request.groupId, request.user_id)}
-                    className="btn btn-success"
-                    style={{ padding: '5px 15px', fontSize: '14px' }}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    onClick={() => handleDenyMember(request.groupId, request.user_id)}
-                    className="btn btn-secondary"
-                    style={{ padding: '5px 15px', fontSize: '14px' }}
-                  >
-                    Deny
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {groups.length === 0 ? (
-          <p style={{ textAlign: 'center', color: '#666', marginTop: '20px' }}>
-            No groups yet. Create one to get started!
-          </p>
         ) : (
-          <div className="group-list">
-            {groups.map((group) => (
-              <div
-                key={group.id}
-                className="group-card"
-                onClick={() => handleGroupClick(group.id)}
-                style={{ cursor: 'pointer' }}
-              >
-                <h3>{group.name}</h3>
-                <p style={{ fontSize: '14px', color: '#666', marginTop: '10px' }}>
-                  {group.member_count || 1} member(s)
-                  {group.is_leader && <span style={{ marginLeft: '10px', color: '#28a745' }}>• Leader</span>}
-                </p>
-                {group.invite_code && (
-                  <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <code style={{
-                      padding: '5px 10px',
-                      background: '#e9ecef',
-                      borderRadius: '4px',
-                      fontSize: '16px',
-                      fontWeight: 'bold',
-                      letterSpacing: '2px'
-                    }}>
-                      {group.invite_code}
-                    </code>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCopyInviteCode(group.invite_code);
-                      }}
-                      className="btn btn-secondary"
-                      style={{ padding: '5px 10px', fontSize: '12px' }}
-                    >
-                      Copy Code
-                    </button>
-                  </div>
-                )}
-                <p style={{ fontSize: '14px', color: '#666', marginTop: '10px' }}>
-                  Click to start or continue session
-                </p>
-              </div>
+          <div className="group-grid">
+            {groups.map(g => (
+              <GroupCard
+                key={g.id}
+                group={g}
+                statusLabels={STATUS_LABELS}
+                onOpen={() => navigate(`/session/${g.active_session_id}`)}
+                onStart={opts => startSession(g, opts)}
+                onCopyInvite={() => copyInvite(g)}
+                onError={setError}
+              />
             ))}
           </div>
         )}
-      </div>
+      </section>
+
+      <section className="section two-col">
+        <form className="card" onSubmit={createGroup}>
+          <h2>Start a club</h2>
+          <div className="field">
+            <label htmlFor="group-name">Club name</label>
+            <input id="group-name" type="text" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Friday Night Picks" maxLength={50} />
+          </div>
+          <div className="field">
+            <span className="subtle">Default watch mode</span>
+            <div className="segmented" role="group" aria-label="Default watch mode" style={{ marginTop: 6 }}>
+              <button type="button" aria-pressed={newMode === 'solo'} onClick={() => setNewMode('solo')}>Solo Mode</button>
+              <button type="button" aria-pressed={newMode === 'party'} onClick={() => setNewMode('party')}>Party Mode</button>
+            </div>
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={newName.trim().length < 2}>Create club</button>
+        </form>
+
+        <form className="card" onSubmit={joinGroup}>
+          <h2>Join a club</h2>
+          <div className="field">
+            <label htmlFor="invite-code">Invite code</label>
+            <input id="invite-code" type="text" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="A1B2C3D4" maxLength={8} style={{ letterSpacing: '0.15em' }} />
+          </div>
+          <button type="submit" className="btn btn-secondary" disabled={code.trim().length < 4}>Request to join</button>
+        </form>
+      </section>
     </div>
   );
 }

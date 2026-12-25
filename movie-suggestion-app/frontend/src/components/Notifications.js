@@ -1,111 +1,119 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import api, { errorMessage } from '../api';
+import { formatDateTime } from '../lib/session';
 
-function Notifications({ show, onClose }) {
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+const TYPE_LABELS = {
+  movie_selected: 'A movie was picked',
+  user_watched: 'Someone watched the movie',
+  review_submitted: 'New video reviews',
+  chat_message: 'Chat messages',
+  deadline_warning: 'Deadline warnings',
+  missing_review: 'Review reminders',
+  voting_opened: 'Voting opened',
+  watch_time_selected: 'Watch time chosen',
+  watch_time_reminder: 'Watch party reminders',
+  pending_member: 'Join requests (leaders)',
+  member_approved: 'You were accepted',
+  member_joined: 'New members',
+  member_denied: 'Requests declined',
+  deadline_extended: 'Deadline extended',
+  session_closed: 'Movie night closed',
+};
+
+function Notifications() {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState('inbox');
+  const [items, setItems] = useState(null);
+  const [prefs, setPrefs] = useState([]);
+  const [error, setError] = useState('');
+
+  const load = () => {
+    api.get('/notifications').then(r => setItems(r.data)).catch(err => {
+      setError(errorMessage(err, 'Could not load notifications'));
+      setItems([]);
+    });
+  };
 
   useEffect(() => {
-    if (show) {
-      loadNotifications();
+    load();
+    api.get('/notification-preferences').then(r => setPrefs(r.data)).catch(() => {});
+  }, []);
+
+  const open = async n => {
+    if (!n.is_read) {
+      await api.post(`/notifications/${n.id}/read`).catch(() => {});
+      setItems(list => list.map(x => (x.id === n.id ? { ...x, is_read: 1 } : x)));
     }
-  }, [show]);
+    if (n.session_id) navigate(`/session/${n.session_id}`);
+    else if (n.group_id) navigate('/dashboard');
+  };
 
-  const loadNotifications = async () => {
+  const readAll = async () => {
+    await api.post('/notifications/read-all').catch(() => {});
+    setItems(list => (list || []).map(x => ({ ...x, is_read: 1 })));
+  };
+
+  const togglePref = async (type, enabled) => {
+    setPrefs(list => list.map(p => (p.notification_type === type ? { ...p, enabled: enabled ? 1 : 0 } : p)));
     try {
-      const response = await axios.get('/api/notifications');
-      setNotifications(response.data);
-
-      const countResponse = await axios.get('/api/notifications/unread-count');
-      setUnreadCount(countResponse.data.count);
+      await api.post('/notification-preferences', { notificationType: type, enabled });
     } catch (err) {
-      console.error('Failed to load notifications');
+      setError(errorMessage(err, 'Could not save that setting'));
     }
   };
 
-  const markAsRead = async (notificationId) => {
-    try {
-      await axios.post(`/api/notifications/${notificationId}/read`);
-      loadNotifications();
-    } catch (err) {
-      console.error('Failed to mark notification as read');
-    }
-  };
-
-  const markAllAsRead = async () => {
-    try {
-      await axios.post('/api/notifications/read-all');
-      loadNotifications();
-    } catch (err) {
-      console.error('Failed to mark all as read');
-    }
-  };
-
-  if (!show) return null;
+  const unread = (items || []).filter(n => !n.is_read).length;
 
   return (
-    <div className="notifications-overlay" onClick={onClose}>
-      <div className="notifications-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="notifications-header">
-          <h2>Notifications</h2>
-          <div>
-            {unreadCount > 0 && (
-              <button onClick={markAllAsRead} className="btn btn-sm btn-primary" style={{ marginRight: '10px' }}>
-                Mark all as read
-              </button>
-            )}
-            <button onClick={onClose} className="btn btn-sm btn-secondary">Close</button>
-          </div>
-        </div>
-
-        <div className="notifications-list">
-          {notifications.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#666', padding: '40px' }}>
-              No notifications yet
-            </p>
-          ) : (
-            notifications.map((notif) => (
-              <div
-                key={notif.id}
-                className={`notification-item ${notif.is_read ? 'read' : 'unread'}`}
-                onClick={() => !notif.is_read && markAsRead(notif.id)}
-              >
-                <div className="notification-icon">
-                  {getNotificationIcon(notif.type)}
-                </div>
-                <div className="notification-content">
-                  <strong>{notif.title}</strong>
-                  <p>{notif.message}</p>
-                  <span className="notification-time">
-                    {new Date(notif.created_at).toLocaleString()}
-                  </span>
-                </div>
-                {!notif.is_read && <div className="notification-badge"></div>}
-              </div>
-            ))
-          )}
-        </div>
+    <div className="page" style={{ maxWidth: 720 }}>
+      <div className="section-title">
+        <h1>Notifications</h1>
+        {tab === 'inbox' && unread > 0 && <button type="button" className="btn btn-ghost" onClick={readAll}>Mark all read</button>}
       </div>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'inbox'} onClick={() => setTab('inbox')}>Inbox{unread ? ` (${unread})` : ''}</button>
+        <button role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>Settings</button>
+      </div>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+      {tab === 'inbox' ? (
+        items === null ? (
+          <div className="loading-screen" style={{ minHeight: 200 }}><div className="spinner" /></div>
+        ) : items.length === 0 ? (
+          <div className="empty">You're all caught up.</div>
+        ) : (
+          <div className="card tight stack" style={{ gap: 4 }}>
+            {items.map(n => (
+              <button type="button" key={n.id} className={`notif ${n.is_read ? '' : 'unread'}`} onClick={() => open(n)}>
+                {!n.is_read ? <span className="dot" aria-label="Unread" /> : <span style={{ width: 8 }} />}
+                <span className="grow">
+                  <strong>{n.title}</strong>
+                  <span className="muted" style={{ display: 'block' }}>{n.message}</span>
+                  <span className="subtle">{formatDateTime(n.created_at && `${n.created_at.replace(' ', 'T')}Z`)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )
+      ) : (
+        <div className="card">
+          <p className="muted">Choose what you hear about. You can also mute a whole club from its card.</p>
+          <ul className="member-list">
+            {prefs.map(p => (
+              <li key={p.notification_type}>
+                <span className="grow">{TYPE_LABELS[p.notification_type] || p.notification_type}</span>
+                <label className="toggle" aria-label={TYPE_LABELS[p.notification_type]}>
+                  <input type="checkbox" checked={Boolean(p.enabled)} onChange={e => togglePref(p.notification_type, e.target.checked)} />
+                  <span />
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
-}
-
-function getNotificationIcon(type) {
-  const icons = {
-    group_invite: '📩',
-    member_joined: '👋',
-    member_approved: '✅',
-    session_created: '🎬',
-    suggestion_submitted: '💡',
-    movie_selected: '🎯',
-    member_watched: '👀',
-    review_posted: '🎥',
-    chat_message: '💬',
-    deadline_reminder: '⏰',
-    session_closed: '🏁',
-    vote_time_created: '📅'
-  };
-  return icons[type] || '📌';
 }
 
 export default Notifications;

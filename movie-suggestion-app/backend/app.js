@@ -577,7 +577,10 @@ function createApp() {
     requireStatus('collecting_suggestions'), ah(async (req, res) => {
       const session = req.movieSession;
       const picked = await db.transaction(async () => {
-        const suggestions = await db.all('SELECT * FROM movie_suggestions WHERE session_id = ? ORDER BY id', [session.id]);
+        const suggestions = await db.all(
+          'SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
+          [session.id]
+        );
         if (suggestions.length < 2) throw new HttpError(400, 'Need at least 2 suggestions to select a movie');
 
         const selected = suggestions[crypto.randomInt(suggestions.length)];

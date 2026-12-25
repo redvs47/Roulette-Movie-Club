@@ -1,190 +1,98 @@
-import React, { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
+import React, { useEffect, useRef, useState } from 'react';
+import api, { errorMessage, posterUrl } from '../api';
 
-function MovieSearch({ onSelectMovie, placeholder = "Search for a movie..." }) {
+// TMDB autocomplete. Calls onSelect with the search result.
+function MovieSearch({ onSelect, disabled }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
+  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [showResults, setShowResults] = useState(false);
-  const searchRef = useRef(null);
-  const debounceTimeout = useRef(null);
+  const [error, setError] = useState('');
+  const [active, setActive] = useState(-1);
+  const boxRef = useRef(null);
 
   useEffect(() => {
-    // Close dropdown when clicking outside
-    const handleClickOutside = (event) => {
-      if (searchRef.current && !searchRef.current.contains(event.target)) {
-        setShowResults(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    const close = e => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
   }, []);
 
   useEffect(() => {
-    if (query.length >= 2) {
-      // Debounce search requests
-      if (debounceTimeout.current) {
-        clearTimeout(debounceTimeout.current);
-      }
-
-      debounceTimeout.current = setTimeout(() => {
-        searchMovies(query);
-      }, 300);
-    } else {
+    if (query.trim().length < 2) {
       setResults([]);
-      setShowResults(false);
+      setOpen(false);
+      return undefined;
     }
-
-    return () => {
-      if (debounceTimeout.current) {
-        clearTimeout(debounceTimeout.current);
+    let alive = true;
+    const t = setTimeout(async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await api.get('/tmdb/search', { params: { query: query.trim() } });
+        if (!alive) return;
+        setResults(res.data || []);
+        setActive(-1);
+        setOpen(true);
+      } catch (err) {
+        if (alive) {
+          setError(errorMessage(err, 'Movie search is not working right now'));
+          setResults([]);
+        }
+      } finally {
+        if (alive) setLoading(false);
       }
-    };
+    }, 300);
+    return () => { alive = false; clearTimeout(t); };
   }, [query]);
 
-  const searchMovies = async (searchQuery) => {
-    setLoading(true);
-    try {
-      const response = await axios.get(`/api/tmdb/search?query=${encodeURIComponent(searchQuery)}`);
-      setResults(response.data);
-      setShowResults(true);
-    } catch (err) {
-      console.error('Failed to search movies:', err);
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
+  const choose = movie => {
+    setQuery('');
+    setOpen(false);
+    onSelect(movie);
   };
 
-  const handleSelectMovie = (movie) => {
-    setQuery(movie.title);
-    setShowResults(false);
-    onSelectMovie(movie);
+  const onKeyDown = e => {
+    if (!open || !results.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(results.length - 1, i + 1)); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(0, i - 1)); }
+    if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(results[active]); }
+    if (e.key === 'Escape') setOpen(false);
   };
 
   return (
-    <div ref={searchRef} style={{ position: 'relative', width: '100%' }}>
+    <div className="search" ref={boxRef}>
+      <label htmlFor="movie-search" className="visually-hidden">Search for a movie</label>
       <input
+        id="movie-search"
         type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="movie-search-results"
+        aria-autocomplete="list"
+        placeholder="Search for a movie to suggest…"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={placeholder}
-        style={{
-          width: '100%',
-          padding: '12px',
-          fontSize: '16px',
-          border: '1px solid #ddd',
-          borderRadius: '8px',
-          boxSizing: 'border-box'
-        }}
+        disabled={disabled}
+        onChange={e => setQuery(e.target.value)}
+        onFocus={() => results.length && setOpen(true)}
+        onKeyDown={onKeyDown}
       />
-
-      {loading && (
-        <div style={{
-          position: 'absolute',
-          right: '15px',
-          top: '15px',
-          fontSize: '14px',
-          color: '#666'
-        }}>
-          Searching...
-        </div>
-      )}
-
-      {showResults && results.length > 0 && (
-        <div style={{
-          position: 'absolute',
-          top: '100%',
-          left: 0,
-          right: 0,
-          background: 'white',
-          border: '1px solid #ddd',
-          borderRadius: '8px',
-          marginTop: '5px',
-          maxHeight: '400px',
-          overflowY: 'auto',
-          boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-          zIndex: 1000
-        }}>
-          {results.map((movie) => (
-            <div
-              key={movie.tmdb_id}
-              onClick={() => handleSelectMovie(movie)}
-              style={{
-                display: 'flex',
-                padding: '12px',
-                cursor: 'pointer',
-                borderBottom: '1px solid #f0f0f0',
-                transition: 'background 0.2s'
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = '#f8f9fa'}
-              onMouseLeave={(e) => e.currentTarget.style.background = 'white'}
-            >
-              {movie.poster_url && (
-                <img
-                  src={movie.poster_url}
-                  alt={movie.title}
-                  style={{
-                    width: '50px',
-                    height: '75px',
-                    objectFit: 'cover',
-                    borderRadius: '4px',
-                    marginRight: '12px'
-                  }}
-                />
-              )}
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: '500', fontSize: '16px', marginBottom: '4px' }}>
-                  {movie.title}
-                  {movie.release_year && (
-                    <span style={{ color: '#666', fontWeight: 'normal', marginLeft: '8px' }}>
-                      ({movie.release_year})
-                    </span>
-                  )}
-                </div>
-                {movie.vote_average > 0 && (
-                  <div style={{ fontSize: '14px', color: '#666' }}>
-                    ⭐ {movie.vote_average.toFixed(1)}/10
-                  </div>
-                )}
-                {movie.overview && (
-                  <p style={{
-                    fontSize: '13px',
-                    color: '#999',
-                    marginTop: '4px',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical'
-                  }}>
-                    {movie.overview}
-                  </p>
-                )}
-              </div>
-            </div>
+      {loading && <div className="spinner" style={{ position: 'absolute', right: 12, top: 8, width: 24, height: 24 }} />}
+      {error && <div className="alert alert-error" style={{ marginTop: 8 }}>{error}</div>}
+      {open && (
+        <div className="search-results" id="movie-search-results" role="listbox">
+          {results.length === 0 ? (
+            <div className="subtle" style={{ padding: 16 }}>No movies found for “{query}”.</div>
+          ) : results.map((m, i) => (
+            <button type="button" role="option" aria-selected={i === active} key={m.tmdb_id} className="search-result" onClick={() => choose(m)}>
+              {m.poster_path ? <img src={posterUrl(m.poster_path, 'w92')} alt="" /> : <span className="thumb" />}
+              <span className="grow">
+                <strong>{m.title}</strong>
+                <span className="subtle" style={{ display: 'block' }}>
+                  {m.release_year}{m.vote_average ? ` · ★ ${Number(m.vote_average).toFixed(1)}` : ''}
+                </span>
+              </span>
+            </button>
           ))}
-        </div>
-      )}
-
-      {showResults && results.length === 0 && !loading && query.length >= 2 && (
-        <div style={{
-          position: 'absolute',
-          top: '100%',
-          left: 0,
-          right: 0,
-          background: 'white',
-          border: '1px solid #ddd',
-          borderRadius: '8px',
-          marginTop: '5px',
-          padding: '20px',
-          textAlign: 'center',
-          color: '#666',
-          boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-          zIndex: 1000
-        }}>
-          No movies found
         </div>
       )}
     </div>

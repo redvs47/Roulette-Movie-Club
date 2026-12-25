@@ -1,0 +1,172 @@
+// Pure helpers for the movie night flow. Kept free of React so they can be
+// unit tested (see lib/__tests__/session.test.js).
+
+export const STATUS_LABELS = {
+  collecting_suggestions: 'Taking suggestions',
+  voting: 'Voting on a time',
+  watching: 'Watching',
+  closed: 'Closed',
+};
+
+export const DEADLINE_OPTIONS = [
+  { days: 7, label: '1 week' },
+  { days: 14, label: '2 weeks' },
+  { days: 21, label: '3 weeks' },
+];
+
+export const MAX_REVIEW_SECONDS = 180;
+
+// The reviews endpoint returns { locked, reviews }. Older servers returned a
+// bare list; accept both so the page never crashes on .map
+export function normalizeReviews(data) {
+  if (Array.isArray(data)) return { locked: false, reviews: data, reviewCount: data.length };
+  if (data && typeof data === 'object') {
+    const reviews = Array.isArray(data.reviews) ? data.reviews : [];
+    return { locked: Boolean(data.locked), reviews, reviewCount: data.review_count ?? reviews.length };
+  }
+  return { locked: true, reviews: [], reviewCount: 0 };
+}
+
+export function normalizeChat(data) {
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    return { locked: Boolean(data.locked), messages: Array.isArray(data.messages) ? data.messages : [] };
+  }
+  return { locked: false, messages: Array.isArray(data) ? data : [] };
+}
+
+// The body for POST /sessions/:id/suggestions from a TMDB search result.
+// The server stores posterPath (a TMDB path like /abc.jpg), not a full URL.
+export function suggestionPayload(movie) {
+  return {
+    movieTitle: movie.title,
+    tmdbId: movie.tmdb_id ?? movie.id,
+    posterPath: movie.poster_path || null,
+    releaseYear: movie.release_year && movie.release_year !== 'N/A' ? movie.release_year : null,
+    voteAverage: movie.vote_average ?? null,
+    overview: movie.overview || null,
+  };
+}
+
+export function pendingActionPath(groupId, pendingId, action) {
+  if (!['approve', 'deny'].includes(action)) throw new Error(`Unknown action ${action}`);
+  return `/groups/${groupId}/pending/${pendingId}/${action}`;
+}
+
+// Groups whose pending requests this user should load: only after groups
+// have arrived, and only where they lead and someone is waiting
+export function groupsWithPendingRequests(groups) {
+  return (groups || []).filter(g => Number(g.is_leader) === 1 && Number(g.pending_count || 0) > 0);
+}
+
+// Which panels the session page shows for this person right now
+export function sessionView(session) {
+  if (!session) return { stage: 'loading' };
+  const me = session.me || {};
+  const stage = session.status === 'collecting_suggestions' ? 'suggest' : session.status;
+  const picked = Boolean(session.selected_movie_id);
+  return {
+    stage,
+    picked,
+    canSuggest: stage === 'suggest' && !me.has_suggested,
+    canChooseMode: stage === 'suggest' && Number(session.is_leader) === 1,
+    needsWatchDate: stage === 'watching' && session.watch_model === 'solo' && !me.personal_watch_date,
+    canMarkWatched: stage === 'watching' && !me.has_watched,
+    canReview: stage === 'watching' && !me.has_reviewed,
+    chatUnlocked: Boolean(me.has_reviewed),
+    showCalendar: picked && (
+      (session.watch_model === 'party' && Boolean(session.scheduled_watch_time)) ||
+      (session.watch_model === 'solo' && Boolean(me.personal_watch_date))
+    ),
+    isLeader: Number(session.is_leader) === 1,
+  };
+}
+
+export function canSpin(session, suggestions) {
+  return Boolean(session) && session.status === 'collecting_suggestions' && (suggestions || []).length >= 2;
+}
+
+// Groups Party Mode slots by local day for the calendar view
+export function groupSlotsByDay(slots, locale) {
+  const days = new Map();
+  [...(slots || [])]
+    .sort((a, b) => new Date(a.proposed_time) - new Date(b.proposed_time))
+    .forEach(slot => {
+      const d = new Date(slot.proposed_time);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (!days.has(key)) {
+        days.set(key, {
+          key,
+          label: d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' }),
+          slots: [],
+        });
+      }
+      days.get(key).slots.push(slot);
+    });
+  return [...days.values()];
+}
+
+export function leadingSlotIds(slots) {
+  const max = Math.max(0, ...(slots || []).map(s => Number(s.vote_count) || 0));
+  if (max === 0) return [];
+  return slots.filter(s => Number(s.vote_count) === max).map(s => s.id);
+}
+
+// <input type="datetime-local"> works in local time without a zone
+export function toLocalInputValue(date) {
+  const d = new Date(date);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function fromLocalInputValue(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function formatDateTime(value, locale) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(locale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+export function formatDate(value, locale) {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+export function timeLeft(deadline, now = new Date()) {
+  if (!deadline) return null;
+  const ms = new Date(deadline) - now;
+  if (ms <= 0) return 'Deadline passed';
+  const hours = Math.floor(ms / 3600000);
+  if (hours < 24) return `${Math.max(1, hours)} hour${hours === 1 ? '' : 's'} left`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} left`;
+}
+
+export function initials(name) {
+  return (name || '?').slice(0, 2).toUpperCase();
+}
+
+export function formatSeconds(total) {
+  const s = Math.max(0, Math.floor(total));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// Order for the reveal animation: a few laps through every poster, ending on the pick
+export function revealSequence(candidates, selectedId, laps = 3) {
+  const list = candidates && candidates.length ? candidates : [];
+  if (!list.length) return [];
+  const sequence = [];
+  for (let lap = 0; lap < laps; lap++) sequence.push(...list);
+  const idx = list.findIndex(c => c.id === selectedId);
+  for (let i = 0; i <= (idx < 0 ? 0 : idx); i++) sequence.push(list[i]);
+  return sequence;
+}
+
+export function inviteLink(code, origin = (typeof window !== 'undefined' ? window.location.origin : '')) {
+  return `${origin}/join/${code}`;
+}
