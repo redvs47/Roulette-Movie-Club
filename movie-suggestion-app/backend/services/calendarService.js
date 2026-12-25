@@ -1,4 +1,34 @@
 const tmdbService = require('./tmdbService');
+const config = require('../config');
+const { signCalendar } = require('./linkTokens');
+
+// RFC 5545 text escaping
+function escapeText(text) {
+  return String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+
+// RFC 5545 lines are at most 75 octets; continuation lines start with a space
+function foldLine(line) {
+  const bytes = Buffer.from(line, 'utf8');
+  if (bytes.length <= 75) return line;
+  const parts = [];
+  let current = '';
+  for (const ch of line) {
+    const limit = parts.length === 0 ? 75 : 74;
+    if (Buffer.byteLength(current + ch, 'utf8') > limit) {
+      parts.push(current);
+      current = ch;
+    } else {
+      current += ch;
+    }
+  }
+  parts.push(current);
+  return parts.join('\r\n ');
+}
 
 class CalendarService {
   // Generate iCal/ICS format for universal calendar support
@@ -26,40 +56,36 @@ class CalendarService {
     const dtEnd = formatDate(endDate);
     const dtStamp = formatDate(new Date());
 
-    // Generate unique UID
-    const uid = `session-${sessionId}-${Date.now()}@movie-suggestion-app`;
+    // Stable UID so re-importing updates the same event
+    const uid = `session-${sessionId}@roulette-movie-club`;
 
     // Build description with movie details and links
-    let description = `Join your group "${groupName}" to watch ${movieTitle}!\\n\\n`;
+    let description = `Join your group "${groupName}" to watch ${movieTitle}!\n\n`;
 
     if (movieDetails) {
-      description += `${movieDetails.tagline ? movieDetails.tagline + '\\n\\n' : ''}`;
-      description += `Rating: ${movieDetails.vote_average}/10\\n`;
-      description += `Runtime: ${Math.floor(duration / 60)}h ${duration % 60}m\\n\\n`;
-      description += `${movieDetails.overview}\\n\\n`;
+      if (movieDetails.tagline) description += `${movieDetails.tagline}\n\n`;
+      description += `Rating: ${movieDetails.vote_average}/10\n`;
+      description += `Runtime: ${Math.floor(duration / 60)}h ${duration % 60}m\n\n`;
+      if (movieDetails.overview) description += `${movieDetails.overview}\n\n`;
     }
 
-    // Add streaming availability
     if (streamingLinks && streamingLinks.length > 0) {
-      description += `Watch on:\\n`;
+      description += `Watch on:\n`;
       streamingLinks.forEach(link => {
-        description += `- ${link.name}\\n`;
+        description += `- ${link.name}\n`;
       });
-      description += '\\n';
+      description += '\n';
     }
 
-    // Add deep link to session
-    description += `Open in app: ${process.env.APP_URL || 'http://localhost:3000'}/session/${sessionId}\\n\\n`;
+    description += `Open in app: ${config.appUrl}/session/${sessionId}\n\n`;
 
-    // Add group members
     if (groupMembers && groupMembers.length > 0) {
-      description += `Watching with:\\n`;
+      description += `Watching with:\n`;
       groupMembers.forEach(member => {
-        description += `- ${member.username}\\n`;
+        description += `- ${member.username}\n`;
       });
     }
 
-    // Build location field with streaming info
     let location = 'Online';
     if (streamingLinks && streamingLinks.length > 0) {
       location = `Streaming on ${streamingLinks[0].name}`;
@@ -77,9 +103,10 @@ class CalendarService {
       `DTSTAMP:${dtStamp}`,
       `DTSTART:${dtStart}`,
       `DTEND:${dtEnd}`,
-      `SUMMARY:Watch ${movieTitle} with ${groupName}`,
-      `DESCRIPTION:${description}`,
-      `LOCATION:${location}`,
+      `SUMMARY:${escapeText(`Watch ${movieTitle} with ${groupName}`)}`,
+      `DESCRIPTION:${escapeText(description)}`,
+      `LOCATION:${escapeText(location)}`,
+      `URL:${config.appUrl}/session/${sessionId}`,
       'STATUS:CONFIRMED',
       'SEQUENCE:0',
       'BEGIN:VALARM',
@@ -94,9 +121,9 @@ class CalendarService {
       'END:VALARM',
       'END:VEVENT',
       'END:VCALENDAR'
-    ].join('\r\n');
+    ].map(foldLine).join('\r\n');
 
-    return icsContent;
+    return icsContent + '\r\n';
   }
 
   // Generate Google Calendar URL
@@ -139,7 +166,7 @@ class CalendarService {
       details += '\n';
     }
 
-    details += `Open in app: ${process.env.APP_URL || 'http://localhost:3000'}/session/${sessionId}`;
+    details += `Open in app: ${config.appUrl}/session/${sessionId}`;
 
     // Build location
     let location = 'Online';
@@ -159,12 +186,18 @@ class CalendarService {
     return `https://calendar.google.com/calendar/render?${params.toString()}`;
   }
 
-  // Generate Apple Calendar webcal URL (points to ICS endpoint)
-  generateAppleCalendarUrl(sessionId) {
-    const baseUrl = process.env.APP_URL || 'http://localhost:3000';
-    // Convert http to webcal protocol for Apple Calendar
-    const webcalUrl = baseUrl.replace('http://', 'webcal://').replace('https://', 'webcal://');
-    return `${webcalUrl}/api/sessions/${sessionId}/calendar.ics`;
+  // Apple Calendar subscribes to a signed feed URL, because a calendar app
+  // can't send our login header
+  generateAppleCalendarUrl(sessionId, userId) {
+    const token = signCalendar(sessionId, userId);
+    const base = config.publicApiUrl.replace(/^https?:\/\//, 'webcal://');
+    return `${base}/calendar/${Number(sessionId)}.ics?t=${token}`;
+  }
+
+  // Plain https version of the same feed, for "download .ics" buttons
+  generateIcsDownloadUrl(sessionId, userId) {
+    const token = signCalendar(sessionId, userId);
+    return `${config.publicApiUrl}/calendar/${Number(sessionId)}.ics?t=${token}`;
   }
 
   // Prepare event data from session

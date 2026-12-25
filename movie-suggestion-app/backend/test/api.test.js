@@ -1,0 +1,508 @@
+// API tests: run with `npm test` in backend/. Uses a throwaway database and
+// upload folder, and needs no running server or TMDB key.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'movieclub-test-'));
+process.env.JWT_SECRET = 'test-secret-'.padEnd(64, 'x');
+process.env.DB_PATH = path.join(tmp, 'test.db');
+process.env.UPLOAD_DIR = path.join(tmp, 'videos');
+process.env.AUTH_RATE_LIMIT = '10000';
+process.env.API_RATE_LIMIT = '100000';
+process.env.TMDB_API_KEY = 'your-tmdb-api-key-here';
+process.env.TMDB_READ_ACCESS_TOKEN = '';
+
+const db = require('../database');
+const { createApp } = require('../app');
+const scheduler = require('../services/scheduler');
+
+let server;
+let base;
+
+before(async () => {
+  await db.ready;
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => {
+  server.close();
+  db.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+// ---------- helpers ----------
+let counter = 0;
+
+async function call(method, url, token, body) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let payload;
+  if (body instanceof FormData) payload = body;
+  else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(base + url, { method, headers, body: payload });
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = text; }
+  return { status: res.status, data, headers: res.headers };
+}
+
+async function user(prefix = 'u') {
+  counter += 1;
+  const name = `${prefix}${counter}_${Date.now() % 100000}`;
+  const r = await call('POST', '/api/auth/register', null, {
+    username: name, email: `${name}@example.com`, password: 'password123',
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  return { token: r.data.token, id: r.data.user.id, name };
+}
+
+// Leader plus approved members, with a group
+async function club(memberCount = 1, { watchModel = 'solo' } = {}) {
+  const leader = await user('lead');
+  const g = await call('POST', '/api/groups', leader.token, { name: 'Friday Club', watchModel });
+  assert.equal(g.status, 201);
+  const members = [];
+  for (let i = 0; i < memberCount; i++) {
+    const m = await user('mem');
+    await call('POST', `/api/groups/join/${g.data.invite_code}`, m.token);
+    const pending = await call('GET', `/api/groups/${g.data.id}/pending`, leader.token);
+    const req = pending.data.find(p => p.user_id === m.id);
+    const ok = await call('POST', `/api/groups/${g.data.id}/pending/${req.id}/approve`, leader.token);
+    assert.equal(ok.status, 200);
+    members.push(m);
+  }
+  return { leader, members, group: g.data };
+}
+
+// A club whose session has 2 suggestions and a picked movie
+async function pickedSession(opts = {}) {
+  const c = await club(1, opts);
+  const s = await call('POST', '/api/sessions', c.leader.token, {
+    groupId: c.group.id, watchModel: opts.watchModel || 'solo', deadlineDuration: 7,
+  });
+  assert.equal(s.status, 201, JSON.stringify(s.data));
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.leader.token, { movieTitle: 'Heat', tmdbId: 949, posterPath: '/heat.jpg' });
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.members[0].token, { movieTitle: 'Alien', tmdbId: 348 });
+  const pick = await call('POST', `/api/sessions/${s.data.id}/select-movie`, c.members[0].token);
+  assert.equal(pick.status, 200, JSON.stringify(pick.data));
+  return { ...c, sessionId: s.data.id, pick: pick.data };
+}
+
+// Smallest MP4 that records a length: ftyp + moov/mvhd
+function fakeMp4(seconds) {
+  const box = (type, body) => {
+    const b = Buffer.alloc(8 + body.length);
+    b.writeUInt32BE(8 + body.length, 0);
+    b.write(type, 4, 'latin1');
+    body.copy(b, 8);
+    return b;
+  };
+  const ftyp = box('ftyp', Buffer.from('isom\0\0\0\0isom', 'latin1'));
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12); // timescale
+  mvhd.writeUInt32BE(Math.round(seconds * 1000), 16); // duration
+  return Buffer.concat([ftyp, box('moov', box('mvhd', mvhd))]);
+}
+
+function videoForm(seconds, extra = {}) {
+  const form = new FormData();
+  form.append('video', new Blob([fakeMp4(seconds)], { type: 'video/mp4' }), 'review.mp4');
+  for (const [k, v] of Object.entries(extra)) form.append(k, String(v));
+  return form;
+}
+
+// ==================== SECURITY ====================
+
+test('the published placeholder JWT secret is refused', () => {
+  const { loadJwtSecret } = require('../config');
+  const saved = process.env.JWT_SECRET;
+  try {
+    process.env.JWT_SECRET = 'your-secret-key-change-this-in-production';
+    assert.throws(loadJwtSecret, /JWT_SECRET/);
+    process.env.JWT_SECRET = 'short';
+    assert.throws(loadJwtSecret, /JWT_SECRET/);
+  } finally {
+    process.env.JWT_SECRET = saved;
+  }
+});
+
+test('a token signed with another secret is rejected', async () => {
+  const jwt = require('jsonwebtoken');
+  const forged = jwt.sign({ id: 1, username: 'x' }, 'your-secret-key-change-this-in-production');
+  const r = await call('GET', '/api/groups', forged);
+  assert.equal(r.status, 401);
+});
+
+test('non-members cannot read or act on a group or its sessions', async () => {
+  const c = await pickedSession();
+  const outsider = await user('out');
+  const g = c.group.id;
+  const s = c.sessionId;
+  const attempts = [
+    ['GET', `/api/groups/${g}`],
+    ['GET', `/api/groups/${g}/members`],
+    ['GET', `/api/groups/${g}/active-session`],
+    ['GET', `/api/sessions/${s}`],
+    ['GET', `/api/sessions/${s}/suggestions`],
+    ['POST', `/api/sessions/${s}/select-movie`],
+    ['GET', `/api/sessions/${s}/watch-status`],
+    ['POST', `/api/sessions/${s}/mark-watched`],
+    ['POST', `/api/sessions/${s}/watch-date`, { watchDate: new Date(Date.now() + 86400000).toISOString() }],
+    ['GET', `/api/sessions/${s}/vote-slots`],
+    ['POST', `/api/sessions/${s}/vote`, { slotIds: [1] }],
+    ['GET', `/api/sessions/${s}/reviews`],
+    ['GET', `/api/sessions/${s}/chat`],
+    ['GET', `/api/sessions/${s}/calendar.ics`],
+    ['GET', `/api/sessions/${s}/calendar/google-url`],
+    ['POST', `/api/groups/${g}/mute`, { muted: true }],
+  ];
+  for (const [method, url, body] of attempts) {
+    const r = await call(method, url, outsider.token, body);
+    assert.equal(r.status, 403, `${method} ${url} returned ${r.status}`);
+  }
+  const create = await call('POST', '/api/sessions', outsider.token, { groupId: g });
+  assert.equal(create.status, 403);
+});
+
+test('members who are not the leader cannot use leader actions', async () => {
+  const c = await pickedSession();
+  const m = c.members[0].token;
+  for (const [method, url, body] of [
+    ['GET', `/api/groups/${c.group.id}/pending`],
+    ['POST', `/api/sessions/${c.sessionId}/extend-deadline`, { days: 3 }],
+    ['POST', `/api/sessions/${c.sessionId}/close`],
+  ]) {
+    const r = await call(method, url, m, body);
+    assert.equal(r.status, 403, `${method} ${url}`);
+  }
+});
+
+test('member emails are only shown to the leader', async () => {
+  const c = await club(2);
+  const asMember = await call('GET', `/api/groups/${c.group.id}/members`, c.members[0].token);
+  const other = asMember.data.find(x => x.id === c.members[1].id);
+  assert.equal(other.email, undefined);
+  const asLeader = await call('GET', `/api/groups/${c.group.id}/members`, c.leader.token);
+  assert.ok(asLeader.data.find(x => x.id === c.members[1].id).email);
+});
+
+test('a leader cannot approve a join request that belongs to another group', async () => {
+  const a = await club(0);
+  const b = await club(0);
+  const joiner = await user('join');
+  await call('POST', `/api/groups/join/${b.group.invite_code}`, joiner.token);
+  const pendingB = await call('GET', `/api/groups/${b.group.id}/pending`, b.leader.token);
+  const reqId = pendingB.data[0].id;
+
+  const r = await call('POST', `/api/groups/${a.group.id}/pending/${reqId}/approve`, a.leader.token);
+  assert.equal(r.status, 404);
+  const deny = await call('POST', `/api/groups/${a.group.id}/pending/${reqId}/deny`, a.leader.token);
+  assert.equal(deny.status, 404);
+  const membersA = await call('GET', `/api/groups/${a.group.id}/members`, a.leader.token);
+  assert.equal(membersA.data.length, 1);
+});
+
+test('review videos are not public and need a signed link', async () => {
+  const c = await pickedSession();
+  const up = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(30));
+  assert.equal(up.status, 201, JSON.stringify(up.data));
+
+  const open = await call('GET', up.data.videoPath, null);
+  assert.equal(open.status, 404, 'old /uploads path must not serve files');
+
+  const file = path.basename(up.data.videoPath);
+  const noToken = await call('GET', `/media/videos/${file}`, null);
+  assert.equal(noToken.status, 403);
+  const bad = await call('GET', `/media/videos/${file}?t=abc`, null);
+  assert.equal(bad.status, 403);
+  const good = await fetch(base + up.data.video_url);
+  assert.equal(good.status, 200);
+
+  // A member who hasn't reviewed gets no links
+  const locked = await call('GET', `/api/sessions/${c.sessionId}/reviews`, c.members[0].token);
+  assert.equal(locked.data.locked, true);
+  assert.deepEqual(locked.data.reviews, []);
+});
+
+// ==================== CORE FLOW (one test per handoff row) ====================
+
+test('GET /groups tells the client who leads and how many requests wait', async () => {
+  const c = await club(0);
+  const joiner = await user('join');
+  await call('POST', `/api/groups/join/${c.group.invite_code}`, joiner.token);
+  const r = await call('GET', '/api/groups', c.leader.token);
+  const g = r.data.find(x => x.id === c.group.id);
+  assert.equal(g.is_leader, 1);
+  assert.equal(g.pending_count, 1);
+});
+
+test('joining twice does not create duplicate requests', async () => {
+  const c = await club(0);
+  const joiner = await user('join');
+  const first = await call('POST', `/api/groups/join/${c.group.invite_code.toLowerCase()}`, joiner.token);
+  assert.equal(first.status, 200);
+  const second = await call('POST', `/api/groups/join/${c.group.invite_code}`, joiner.token);
+  assert.equal(second.status, 409);
+});
+
+test('a movie night needs at least 2 members and only one runs at a time', async () => {
+  const solo = await club(0);
+  const r = await call('POST', '/api/sessions', solo.leader.token, { groupId: solo.group.id });
+  assert.equal(r.status, 400);
+
+  const c = await club(1);
+  const first = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id });
+  assert.equal(first.status, 201);
+  const second = await call('POST', '/api/sessions', c.members[0].token, { groupId: c.group.id });
+  assert.equal(second.status, 409);
+});
+
+test('only the leader chooses the watch mode', async () => {
+  const c = await club(1);
+  const s = await call('POST', '/api/sessions', c.members[0].token, { groupId: c.group.id, watchModel: 'party' });
+  assert.equal(s.data.watch_model, 'solo', 'member request falls back to the group default');
+  const change = await call('PUT', `/api/sessions/${s.data.id}/watch-mode`, c.members[0].token, { watchModel: 'party' });
+  assert.equal(change.status, 403);
+  const ok = await call('PUT', `/api/sessions/${s.data.id}/watch-mode`, c.leader.token, { watchModel: 'party', deadlineDuration: 14 });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.watch_model, 'party');
+  assert.equal(ok.data.deadline_duration, 14);
+});
+
+test('suggestions need a TMDB id and save the poster path', async () => {
+  const c = await club(1);
+  const s = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id });
+  const missing = await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.leader.token, { movieTitle: 'Heat' });
+  assert.equal(missing.status, 400);
+
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.leader.token, { movieTitle: 'Heat', tmdbId: 949, posterPath: '/heat.jpg' });
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.members[0].token, { movieTitle: 'Alien', tmdbId: 348, poster_path: '/alien.jpg' });
+  const list = await call('GET', `/api/sessions/${s.data.id}/suggestions`, c.leader.token);
+  assert.deepEqual(list.data.map(x => x.poster_path), ['/heat.jpg', '/alien.jpg']);
+
+  const unsafe = await club(1);
+  const s2 = await call('POST', '/api/sessions', unsafe.leader.token, { groupId: unsafe.group.id });
+  await call('POST', `/api/sessions/${s2.data.id}/suggestions`, unsafe.leader.token, { movieTitle: 'X', tmdbId: 1, posterPath: 'https://evil.example/x.jpg' });
+  const l2 = await call('GET', `/api/sessions/${s2.data.id}/suggestions`, unsafe.leader.token);
+  assert.equal(l2.data[0].poster_path, null);
+});
+
+test('the same movie cannot be suggested twice in one session', async () => {
+  const c = await club(1);
+  const s = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id });
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.leader.token, { movieTitle: 'Heat', tmdbId: 949 });
+  const dupe = await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.members[0].token, { movieTitle: 'Heat', tmdbId: 949 });
+  assert.equal(dupe.status, 409);
+});
+
+test('the random pick happens once and cannot be re-spun', async () => {
+  const c = await pickedSession();
+  assert.ok(['Heat', 'Alien'].includes(c.pick.selectedMovie.movie_title));
+  assert.equal(c.pick.candidates.length, 2);
+  const again = await call('POST', `/api/sessions/${c.sessionId}/select-movie`, c.leader.token);
+  assert.equal(again.status, 409);
+});
+
+test('Solo Mode moves to watching, so the review step is reachable', async () => {
+  const c = await pickedSession();
+  const s = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  assert.equal(s.data.status, 'watching');
+  assert.ok(s.data.deadline_date);
+  const date = new Date(Date.now() + 2 * 86400000).toISOString();
+  const set = await call('POST', `/api/sessions/${c.sessionId}/watch-date`, c.leader.token, { watchDate: date });
+  assert.equal(set.status, 200);
+  const late = await call('POST', `/api/sessions/${c.sessionId}/watch-date`, c.leader.token, {
+    watchDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+  });
+  assert.equal(late.status, 400, 'dates after the deadline are refused');
+});
+
+test('marking as watched keeps the personal watch date', async () => {
+  const c = await pickedSession();
+  const date = new Date(Date.now() + 2 * 86400000).toISOString();
+  await call('POST', `/api/sessions/${c.sessionId}/watch-date`, c.leader.token, { watchDate: date });
+  await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, c.leader.token);
+  const status = await call('GET', `/api/sessions/${c.sessionId}/watch-status`, c.leader.token);
+  const me = status.data.find(x => x.user_id === c.leader.id);
+  assert.equal(me.has_watched, 1);
+  assert.equal(me.personal_watch_date, date);
+  // Everyone in the group is listed, even before they do anything
+  assert.equal(status.data.length, 2);
+});
+
+test('reviews come back as { locked, reviews } and unlock after your own', async () => {
+  const c = await pickedSession();
+  const before = await call('GET', `/api/sessions/${c.sessionId}/reviews`, c.leader.token);
+  assert.deepEqual(Object.keys(before.data).sort(), ['locked', 'review_count', 'reviews']);
+  assert.equal(before.data.locked, true);
+
+  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.members[0].token, videoForm(45));
+  const stillLocked = await call('GET', `/api/sessions/${c.sessionId}/reviews`, c.leader.token);
+  assert.equal(stillLocked.data.locked, true);
+  assert.equal(stillLocked.data.review_count, 1);
+
+  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(45));
+  const open = await call('GET', `/api/sessions/${c.sessionId}/reviews`, c.leader.token);
+  assert.equal(open.data.locked, false);
+  assert.equal(open.data.reviews.length, 2);
+  assert.ok(open.data.reviews.every(r => r.video_url.startsWith('/media/videos/')));
+});
+
+test('the first review does not move the whole session on', async () => {
+  const c = await pickedSession();
+  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  const s = await call('GET', `/api/sessions/${c.sessionId}`, c.members[0].token);
+  assert.equal(s.data.status, 'watching');
+  assert.equal(s.data.me.has_reviewed, false);
+});
+
+test('one review per member, and the review posts into the chat', async () => {
+  const c = await pickedSession();
+  const first = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  assert.equal(first.status, 201);
+  const second = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  assert.equal(second.status, 409);
+  const chat = await call('GET', `/api/sessions/${c.sessionId}/chat`, c.leader.token);
+  assert.equal(chat.data.locked, false);
+  assert.equal(chat.data.messages.filter(m => m.is_review).length, 1);
+});
+
+test('the server enforces the 3-minute limit', async () => {
+  const c = await pickedSession();
+  const filesBefore = fs.readdirSync(process.env.UPLOAD_DIR).length;
+  const long = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(200));
+  assert.equal(long.status, 400);
+  assert.match(long.data.error, /3 minutes/);
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(fs.readdirSync(process.env.UPLOAD_DIR).length, filesBefore, 'rejected file is deleted');
+
+  const lying = new FormData();
+  lying.append('video', new Blob([Buffer.from('not really a video')], { type: 'video/webm' }), 'r.webm');
+  lying.append('durationSeconds', '500');
+  const r2 = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, lying);
+  assert.equal(r2.status, 400);
+
+  const ok = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(179));
+  assert.equal(ok.status, 201);
+});
+
+test('chat stays locked until your review, then takes text', async () => {
+  const c = await pickedSession();
+  const early = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.leader.token, { content: 'hi' });
+  assert.equal(early.status, 403);
+  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  const empty = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.leader.token, { content: '   ' });
+  assert.equal(empty.status, 400);
+  const ok = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.leader.token, { content: 'That ending!' });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.data.data.content, 'That ending!');
+});
+
+test('Party Mode: voting again does not inflate counts, and the top slot wins', async () => {
+  const c = await pickedSession({ watchModel: 'party' });
+  const s = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  assert.equal(s.data.status, 'voting');
+
+  const t1 = new Date(Date.now() + 3 * 86400000).toISOString();
+  const t2 = new Date(Date.now() + 4 * 86400000).toISOString();
+  const memberSlots = await call('POST', `/api/sessions/${c.sessionId}/vote-slots`, c.members[0].token, { proposedTimes: [t1] });
+  assert.equal(memberSlots.status, 403, 'only the leader proposes times');
+  const slots = await call('POST', `/api/sessions/${c.sessionId}/vote-slots`, c.leader.token, { proposedTimes: [t1, t2] });
+  const [a, b] = slots.data.slots;
+
+  // Leader votes for A three times, then switches to B
+  for (let i = 0; i < 3; i++) await call('POST', `/api/sessions/${c.sessionId}/vote`, c.leader.token, { slotIds: [a.id] });
+  await call('POST', `/api/sessions/${c.sessionId}/vote`, c.leader.token, { slotIds: [b.id] });
+  await call('POST', `/api/sessions/${c.sessionId}/vote`, c.members[0].token, { slotIds: [b.id] });
+
+  const list = await call('GET', `/api/sessions/${c.sessionId}/vote-slots`, c.leader.token);
+  assert.deepEqual(list.data.map(x => x.vote_count), [0, 2]);
+
+  const foreign = await call('POST', `/api/sessions/${c.sessionId}/vote`, c.leader.token, { slotIds: [999999] });
+  assert.equal(foreign.status, 400);
+
+  const fin = await call('POST', `/api/sessions/${c.sessionId}/finalize-vote`, c.leader.token);
+  assert.equal(fin.status, 200);
+  assert.equal(fin.data.watchTime, t2);
+  const after = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  assert.equal(after.data.status, 'watching');
+});
+
+test('Apple Calendar gets a signed link that works without a login header', async () => {
+  const c = await pickedSession();
+  const date = new Date(Date.now() + 2 * 86400000).toISOString();
+  await call('POST', `/api/sessions/${c.sessionId}/watch-date`, c.leader.token, { watchDate: date });
+  const r = await call('GET', `/api/sessions/${c.sessionId}/calendar/apple-url`, c.leader.token);
+  assert.equal(r.status, 200);
+  assert.match(r.data.url, /^webcal:\/\/.+\/calendar\/\d+\.ics\?t=/);
+
+  const feed = await call('GET', new URL(r.data.icsUrl).pathname + new URL(r.data.icsUrl).search, null);
+  assert.equal(feed.status, 200);
+  assert.match(feed.data, /BEGIN:VCALENDAR/);
+  assert.match(feed.data, /SUMMARY:Watch (Heat|Alien) with Friday Club/);
+
+  const wrong = await call('GET', `/calendar/${c.sessionId}.ics?t=nope`, null);
+  assert.equal(wrong.status, 403);
+});
+
+test('the scheduler sends the deadline warning and review reminders once', async () => {
+  const c = await pickedSession();
+  const soon = new Date(Date.now() + 10 * 3600 * 1000).toISOString();
+  await db.run('UPDATE movie_sessions SET deadline_date = ? WHERE id = ?', [soon, c.sessionId]);
+
+  await scheduler.runOnce();
+  await scheduler.runOnce();
+
+  const rows = await db.all(
+    "SELECT type, user_id FROM notifications WHERE session_id = ? AND type IN ('deadline_warning', 'missing_review')",
+    [c.sessionId]
+  );
+  assert.equal(rows.filter(r => r.type === 'deadline_warning').length, 2, 'one per member');
+  assert.equal(rows.filter(r => r.type === 'missing_review').length, 2, 'one per member without a review');
+});
+
+test('extending the deadline is leader-only and moves it forward', async () => {
+  const c = await pickedSession();
+  const before = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  const r = await call('POST', `/api/sessions/${c.sessionId}/extend-deadline`, c.leader.token, { days: 3 });
+  assert.equal(r.status, 200);
+  const diff = new Date(r.data.newDeadline) - new Date(before.data.deadline_date);
+  assert.ok(Math.abs(diff - 3 * 86400000) < 5000);
+  const close = await call('POST', `/api/sessions/${c.sessionId}/close`, c.leader.token);
+  assert.equal(close.status, 200);
+  const again = await call('POST', `/api/sessions/${c.sessionId}/close`, c.leader.token);
+  assert.equal(again.status, 409);
+});
+
+test('notification preferences list every type and reject unknown ones', async () => {
+  const u = await user('pref');
+  const list = await call('GET', '/api/notification-preferences', u.token);
+  assert.equal(list.data.length, 15);
+  const bad = await call('POST', '/api/notification-preferences', u.token, { notificationType: 'nope', enabled: false });
+  assert.equal(bad.status, 400);
+  await call('POST', '/api/notification-preferences', u.token, { notificationType: 'chat_message', enabled: false });
+  const after = await call('GET', '/api/notification-preferences', u.token);
+  assert.equal(after.data.find(p => p.notification_type === 'chat_message').enabled, 0);
+});
+
+test('TMDB routes say clearly when no key is set', async () => {
+  const u = await user('tmdb');
+  const r = await call('GET', '/api/tmdb/search?query=heat', u.token);
+  assert.equal(r.status, 503);
+  assert.match(r.data.error, /TMDB is not configured/);
+});
+
+test('server errors do not leak internal messages', async () => {
+  const u = await user('err');
+  const r = await call('GET', '/api/sessions/abc', u.token);
+  assert.equal(r.status, 400);
+  assert.equal(r.data.error, 'Invalid session id');
+});

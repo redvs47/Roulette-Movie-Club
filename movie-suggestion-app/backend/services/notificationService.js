@@ -307,4 +307,12 @@ class NotificationService {
   }
 }
 
+const NOTIFICATION_TYPES = [
+  'movie_selected', 'user_watched', 'review_submitted', 'chat_message',
+  'deadline_warning', 'missing_review', 'voting_opened', 'watch_time_selected',
+  'watch_time_reminder', 'pending_member', 'member_approved', 'member_joined',
+  'member_denied', 'deadline_extended', 'session_closed',
+];
+
 module.exports = new NotificationService();
+module.exports.NOTIFICATION_TYPES = NOTIFICATION_TYPES;

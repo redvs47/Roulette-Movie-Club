@@ -1,27 +1,38 @@
 const axios = require('axios');
+const config = require('../config');
 
 class TMDBService {
   constructor() {
-    this.apiKey = process.env.TMDB_API_KEY;
     this.baseURL = 'https://api.themoviedb.org/3';
     this.imageBaseURL = 'https://image.tmdb.org/t/p';
   }
 
+  isConfigured() {
+    return Boolean(config.tmdb.readAccessToken || config.tmdb.apiKey);
+  }
+
+  // Uses the v4 read access token when set, otherwise the v3 API key
+  request(pathname, params = {}) {
+    if (!this.isConfigured()) {
+      const err = new Error('TMDB is not configured. Add TMDB_READ_ACCESS_TOKEN or TMDB_API_KEY to backend/.env');
+      err.status = 503;
+      throw err;
+    }
+    const headers = { accept: 'application/json' };
+    const query = { ...params };
+    if (config.tmdb.readAccessToken) headers.Authorization = `Bearer ${config.tmdb.readAccessToken}`;
+    else query.api_key = config.tmdb.apiKey;
+    return axios.get(`${this.baseURL}${pathname}`, { headers, params: query, timeout: 10000 });
+  }
+
   // Search movies with autocomplete
   async searchMovies(query) {
-    if (!this.apiKey) {
-      throw new Error('TMDB API key not configured');
-    }
-
     try {
-      const response = await axios.get(`${this.baseURL}/search/movie`, {
-        params: {
-          api_key: this.apiKey,
-          query: query,
-          include_adult: false,
-          language: 'en-US',
-          page: 1
-        }
+      const response = await this.request('/search/movie', {
+        query,
+        include_adult: false,
+        language: 'en-US',
+        page: 1
       });
 
       return response.data.results.slice(0, 10).map(movie => ({
@@ -36,6 +47,7 @@ class TMDBService {
         overview: movie.overview
       }));
     } catch (error) {
+      if (error.status) throw error;
       console.error('TMDB search error:', error.message);
       throw new Error('Failed to search movies');
     }
@@ -43,17 +55,10 @@ class TMDBService {
 
   // Get movie details by TMDB ID
   async getMovieDetails(tmdbId) {
-    if (!this.apiKey) {
-      throw new Error('TMDB API key not configured');
-    }
-
     try {
-      const response = await axios.get(`${this.baseURL}/movie/${tmdbId}`, {
-        params: {
-          api_key: this.apiKey,
-          language: 'en-US',
-          append_to_response: 'credits,videos,keywords'
-        }
+      const response = await this.request(`/movie/${Number(tmdbId)}`, {
+        language: 'en-US',
+        append_to_response: 'credits,videos,keywords'
       });
 
       const movie = response.data;
@@ -97,23 +102,18 @@ class TMDBService {
         )
       };
     } catch (error) {
+      if (error.status) throw error;
       console.error('TMDB details error:', error.message);
-      throw new Error('Failed to get movie details');
+      const err = new Error(error.response?.status === 404 ? 'Movie not found' : 'Failed to get movie details');
+      err.status = error.response?.status === 404 ? 404 : 502;
+      throw err;
     }
   }
 
   // Get watch providers by TMDB ID
   async getWatchProviders(tmdbId, region = 'US') {
-    if (!this.apiKey) {
-      throw new Error('TMDB API key not configured');
-    }
-
     try {
-      const response = await axios.get(`${this.baseURL}/movie/${tmdbId}/watch/providers`, {
-        params: {
-          api_key: this.apiKey
-        }
-      });
+      const response = await this.request(`/movie/${Number(tmdbId)}/watch/providers`);
 
       const providers = response.data.results[region];
 
