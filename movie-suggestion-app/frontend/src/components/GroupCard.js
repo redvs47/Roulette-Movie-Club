@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
 import { DEADLINE_OPTIONS } from '../lib/session';
+import ClubArt from './ClubArt';
 
 function GroupCard({ group, statusLabels, onOpen, onStart, onCopyInvite, onError }) {
   const isLeader = Number(group.is_leader) === 1;
@@ -31,8 +32,9 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onCopyInvite, onError
   const canStart = Number(group.member_count) >= 2;
 
   return (
-    <article className="card interactive stack">
-      <div className="row between">
+    <article id={`club-${group.id}`} className="card interactive stack">
+      <div className="row" style={{ flexWrap: 'nowrap' }}>
+        <ClubArt name={group.name} size={56} />
         <div className="grow">
           <h2 style={{ marginBottom: 4 }}>{group.name}</h2>
           <div className="row" style={{ gap: 8 }}>

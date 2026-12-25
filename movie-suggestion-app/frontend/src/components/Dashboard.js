@@ -1,12 +1,32 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import api, { errorMessage } from '../api';
-import { groupsWithPendingRequests, pendingActionPath, inviteLink, initials, STATUS_LABELS } from '../lib/session';
+import { Link, useNavigate } from 'react-router-dom';
+import api, { errorMessage, posterUrl } from '../api';
+import { groupsWithPendingRequests, pendingActionPath, inviteLink, initials, STATUS_LABELS, greeting, homeLine, formatDate } from '../lib/session';
 import GroupCard from './GroupCard';
+import ClubArt from './ClubArt';
+import Icon from './Icons';
+
+const STATUS_PILL = {
+  collecting_suggestions: ['warning', 'Suggesting'],
+  voting: ['accent', 'Voting'],
+  watching: ['accent', 'Watching'],
+};
+
+function ShelfPoster({ item }) {
+  if (item.poster_path) return <img className="poster" src={posterUrl(item.poster_path, 'w342')} alt={`${item.movie_title} poster`} loading="lazy" />;
+  if (item.movie_title) return <div className="poster poster-fallback">{item.movie_title}</div>;
+  return (
+    <div className="poster poster-club">
+      <ClubArt name={item.group_name} size={72} radius={36} />
+      <span>Wheel not spun yet</span>
+    </div>
+  );
+}
 
 function Dashboard({ user }) {
   const navigate = useNavigate();
   const [groups, setGroups] = useState(null);
+  const [home, setHome] = useState({ active: [], recent: [] });
   const [pending, setPending] = useState({}); // groupId -> requests
   const [newName, setNewName] = useState('');
   const [newMode, setNewMode] = useState('solo');
@@ -16,8 +36,12 @@ function Dashboard({ user }) {
 
   const loadGroups = useCallback(async () => {
     try {
-      const res = await api.get('/groups');
+      const [res, homeRes] = await Promise.all([
+        api.get('/groups'),
+        api.get('/home').catch(() => ({ data: { active: [], recent: [] } })),
+      ]);
       setGroups(res.data);
+      setHome(homeRes.data);
       // Load requests only once groups (with is_leader) have arrived
       const leaderGroups = groupsWithPendingRequests(res.data);
       const entries = await Promise.all(
@@ -92,19 +116,46 @@ function Dashboard({ user }) {
 
   const pendingEntries = Object.entries(pending).filter(([, list]) => list.length);
 
+  const activeByGroup = Object.fromEntries(home.active.map(a => [a.group_id, a]));
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+
   return (
-    <div className="page">
+    <div className="home">
       <section className="section">
-        <p className="eyebrow">Hey {user.username}</p>
-        <h1>Your clubs</h1>
+        <p className="home-date">{today}</p>
+        <h1 className="home-title">{greeting()}, {user.username}</h1>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
+
+        {groups === null ? (
+          <div className="quick-grid">{[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 64 }} />)}</div>
+        ) : groups.length > 0 && (
+          <div className="quick-grid">
+            {groups.map(g => {
+              const a = activeByGroup[g.id];
+              const to = g.active_session_id ? `/session/${g.active_session_id}` : `#club-${g.id}`;
+              const body = (
+                <>
+                  <ClubArt name={g.name} size={64} radius={0} />
+                  <span className="grow quick-text">
+                    <span className="quick-name">{g.name}</span>
+                    <span className="quick-sub">{a ? homeLine(a) : 'Start a movie night'}</span>
+                  </span>
+                  {a && <span className="play-btn" aria-hidden="true"><Icon name="play" size={18} /></span>}
+                </>
+              );
+              return g.active_session_id
+                ? <Link key={g.id} to={to} className="quick-tile">{body}</Link>
+                : <a key={g.id} href={to} className="quick-tile">{body}</a>;
+            })}
+          </div>
+        )}
       </section>
 
       {pendingEntries.length > 0 && (
-        <section className="section card" aria-labelledby="pending-title">
-          <h2 id="pending-title">Waiting for your OK</h2>
-          <ul className="member-list">
+        <section className="section" aria-labelledby="pending-title">
+          <h2 id="pending-title" className="shelf-title">Waiting for your OK</h2>
+          <ul className="member-list ask-list">
             {pendingEntries.flatMap(([groupId, list]) =>
               list.map(r => {
                 const group = groups.find(g => String(g.id) === String(groupId));
@@ -112,7 +163,7 @@ function Dashboard({ user }) {
                   <li key={r.id}>
                     <span className="avatar">{initials(r.username)}</span>
                     <div className="grow">
-                      <strong>{r.username}</strong> <span className="subtle">wants to join {group ? group.name : 'your group'}</span>
+                      <strong>{r.username}</strong> <span className="muted">wants to join {group ? group.name : 'your club'}</span>
                     </div>
                     <button type="button" className="btn btn-primary" onClick={() => decide(groupId, r, 'approve')}>Approve</button>
                     <button type="button" className="btn btn-secondary" onClick={() => decide(groupId, r, 'deny')}>Decline</button>
@@ -124,7 +175,42 @@ function Dashboard({ user }) {
         </section>
       )}
 
-      <section className="section">
+      {home.active.length > 0 && (
+        <section className="section" aria-labelledby="tonight-title">
+          <h2 id="tonight-title" className="shelf-title">Tonight in your clubs</h2>
+          <div className="shelf">
+            {home.active.map(a => {
+              const [tone, label] = STATUS_PILL[a.status] || ['', STATUS_LABELS[a.status] || a.status];
+              return (
+                <Link key={a.session_id} to={`/session/${a.session_id}`} className="shelf-card">
+                  <ShelfPoster item={a} />
+                  <span className="shelf-name">{a.group_name}</span>
+                  <span className="shelf-sub">{a.movie_title && a.status !== 'collecting_suggestions' ? a.movie_title : homeLine(a)}</span>
+                  <span className={`pill ${tone}`}>{label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {home.recent.length > 0 && (
+        <section className="section" aria-labelledby="recent-title">
+          <h2 id="recent-title" className="shelf-title">Recently watched together</h2>
+          <div className="shelf">
+            {home.recent.map(r => (
+              <div key={r.session_id} className="shelf-card static">
+                <ShelfPoster item={r} />
+                <span className="shelf-name">{r.movie_title}</span>
+                <span className="shelf-sub">{r.group_name} · {formatDate(r.created_at)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="section" aria-labelledby="clubs-title">
+        <h2 id="clubs-title" className="shelf-title">Your clubs</h2>
         {groups === null ? (
           <div className="group-grid">{[1, 2].map(i => <div key={i} className="skeleton" style={{ height: 180 }} />)}</div>
         ) : groups.length === 0 ? (
@@ -149,7 +235,7 @@ function Dashboard({ user }) {
         )}
       </section>
 
-      <section className="section two-col">
+      <section id="start" className="section two-col">
         <form className="card" onSubmit={createGroup}>
           <h2>Start a club</h2>
           <div className="field">

@@ -370,3 +370,63 @@ class PickResult {
             .toList(),
       );
 }
+
+/// One movie night on the home screen (GET /home)
+class HomeNight {
+  final int sessionId;
+  final int groupId;
+  final String groupName;
+  final String status;
+  final DateTime? deadline;
+  final String? movieTitle;
+  final String? posterPath;
+  final int memberCount;
+  final int watchedCount;
+  final int suggestionCount;
+  final bool meWatched;
+  final DateTime? createdAt;
+
+  HomeNight({
+    required this.sessionId,
+    required this.groupId,
+    required this.groupName,
+    required this.status,
+    this.deadline,
+    this.movieTitle,
+    this.posterPath,
+    this.memberCount = 0,
+    this.watchedCount = 0,
+    this.suggestionCount = 0,
+    this.meWatched = false,
+    this.createdAt,
+  });
+
+  bool get picked => movieTitle != null && status != 'collecting_suggestions';
+
+  factory HomeNight.fromJson(Map<String, dynamic> j) => HomeNight(
+        sessionId: _int(j['session_id']),
+        groupId: _int(j['group_id']),
+        groupName: j['group_name'] ?? '',
+        status: j['status'] ?? 'collecting_suggestions',
+        deadline: parseServerTime(j['deadline_date']),
+        movieTitle: j['movie_title'],
+        posterPath: j['poster_path'],
+        memberCount: _int(j['member_count']),
+        watchedCount: _int(j['watched_count']),
+        suggestionCount: _int(j['suggestion_count']),
+        meWatched: _bool(j['me_watched']),
+        createdAt: parseServerTime(j['created_at']),
+      );
+}
+
+class HomeData {
+  final List<HomeNight> active;
+  final List<HomeNight> recent;
+
+  const HomeData({this.active = const [], this.recent = const []});
+
+  factory HomeData.fromJson(Map<String, dynamic> j) => HomeData(
+        active: ((j['active'] as List?) ?? []).map((e) => HomeNight.fromJson(Map<String, dynamic>.from(e))).toList(),
+        recent: ((j['recent'] as List?) ?? []).map((e) => HomeNight.fromJson(Map<String, dynamic>.from(e))).toList(),
+      );
+}

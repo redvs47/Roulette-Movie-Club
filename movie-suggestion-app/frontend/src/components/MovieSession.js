@@ -12,6 +12,7 @@ import ReviewPanel from './session/ReviewPanel';
 import Chat from './session/Chat';
 import CalendarButtons from './session/CalendarButtons';
 import LeaderControls from './session/LeaderControls';
+import Icon from './Icons';
 
 function MovieSession({ user }) {
   const { sessionId } = useParams();
@@ -108,10 +109,10 @@ function MovieSession({ user }) {
       {error && <div className="alert alert-error" role="alert">{error}</div>}
 
       {view.picked && (
-        <div className="tabs" role="tablist">
+        <div className="tabs pill-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'night'} onClick={() => setTab('night')}>Movie night</button>
           <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>Details</button>
-          <button role="tab" aria-selected={tab === 'chat'} onClick={() => setTab('chat')}>Reviews & chat{view.chatUnlocked ? '' : ' 🔒'}</button>
+          <button role="tab" aria-selected={tab === 'chat'} onClick={() => setTab('chat')}>Reviews and chat{!view.chatUnlocked && <span className="tab-lock"><Icon name="lock" size={14} /></span>}</button>
         </div>
       )}
 

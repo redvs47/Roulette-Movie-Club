@@ -335,6 +335,30 @@ test('only the leader can re-spin, it picks a different movie and resets watch p
   assert.equal(member.personal_watch_date, null);
 });
 
+test('the home view lists my running movie nights and nothing from clubs I am not in', async () => {
+  const c = await pickedSession();
+  const outsider = await user('out');
+  const mine = await call('GET', '/api/home', c.members[0].token);
+  assert.equal(mine.status, 200);
+  assert.equal(mine.data.active.length, 1);
+  const night = mine.data.active[0];
+  assert.equal(night.session_id, c.sessionId);
+  assert.equal(night.group_name, 'Friday Club');
+  assert.equal(night.movie_title, c.pick.selectedMovie.movie_title);
+  assert.equal(night.member_count, 2);
+  assert.equal(night.me_watched, false);
+  assert.deepEqual(mine.data.recent, []);
+
+  const theirs = await call('GET', '/api/home', outsider.token);
+  assert.deepEqual(theirs.data, { active: [], recent: [] });
+
+  await call('POST', `/api/sessions/${c.sessionId}/close`, c.leader.token);
+  const after = await call('GET', '/api/home', c.leader.token);
+  assert.equal(after.data.active.length, 0);
+  assert.equal(after.data.recent.length, 1);
+  assert.equal(after.data.recent[0].movie_title, c.pick.selectedMovie.movie_title);
+});
+
 test('no re-spin once a review is posted', async () => {
   const c = await pickedSession();
   await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.members[0].token, videoForm(20));

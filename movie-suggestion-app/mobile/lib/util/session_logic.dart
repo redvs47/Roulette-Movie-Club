@@ -170,3 +170,50 @@ String? inviteCodeFromUri(Uri uri) {
   final code = segments[i + 1].trim().toUpperCase();
   return RegExp(r'^[A-Z0-9]{4,12}$').hasMatch(code) ? code : null;
 }
+
+/// Club art: a fixed gradient per club picked from its name, same palette and
+/// hash as the web app's clubArt().
+const List<List<int>> clubArtPalette = [
+  [0xFF027AC3, 0xFF0B2F4A],
+  [0xFFFF5A5F, 0xFF4A1416],
+  [0xFFF5B544, 0xFF4A3208],
+  [0xFF3DD68C, 0xFF0D3B25],
+  [0xFF8A8FF0, 0xFF22244A],
+  [0xFFE8794A, 0xFF4A2010],
+];
+
+({int from, int to, String letters}) clubArt(String name) {
+  var hash = 0;
+  for (final unit in name.codeUnits) {
+    hash = (hash * 31 + unit) & 0xFFFFFFFF;
+  }
+  final colors = clubArtPalette[hash % clubArtPalette.length];
+  final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  var letters = words.length >= 2 ? words[0][0] + words[1][0] : (name.length >= 2 ? name.substring(0, 2) : name);
+  if (letters.isEmpty) letters = '?';
+  return (from: colors[0], to: colors[1], letters: letters.toUpperCase());
+}
+
+String greeting([DateTime? now]) {
+  final h = (now ?? DateTime.now()).hour;
+  if (h < 5) return 'Good evening';
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+/// The movie night for the bottom bar: a picked movie you haven't watched first
+HomeNight? nowWatching(List<HomeNight> active) {
+  final picked = active.where((a) => a.picked).toList();
+  if (picked.isEmpty) return null;
+  return picked.firstWhere((a) => !a.meWatched, orElse: () => picked.first);
+}
+
+String homeLine(HomeNight night, {DateTime? now}) {
+  if (night.status == 'collecting_suggestions') {
+    return 'Suggesting · ${night.suggestionCount} of ${night.memberCount} in';
+  }
+  if (night.status == 'voting') return 'Voting on a time';
+  final left = timeLeft(night.deadline, now: now);
+  return left.isEmpty ? 'Watching' : 'Watching · $left';
+}

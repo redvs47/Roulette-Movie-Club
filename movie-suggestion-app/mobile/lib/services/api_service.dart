@@ -123,6 +123,9 @@ class ApiService {
     return (d['token'] as String, User.fromJson(Map<String, dynamic>.from(d['user'])));
   }
 
+  // ---------- home ----------
+  Future<HomeData> getHome() async => HomeData.fromJson(Map<String, dynamic>.from(await get('/home')));
+
   // ---------- groups ----------
   Future<List<Group>> getGroups() async =>
       ((await get('/groups')) as List).map((g) => Group.fromJson(Map<String, dynamic>.from(g))).toList();

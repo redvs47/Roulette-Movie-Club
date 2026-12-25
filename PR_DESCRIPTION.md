@@ -10,7 +10,10 @@ videos and calendar feeds use signed links, and the flow works end to end in the
 and web: join, suggest, spin with a reveal, Solo or Party Mode, watched board, 3-minute
 video reviews that unlock the chat, notifications, calendar export and leader controls
 (including a re-spin before the first review). The mobile app has the same flow. Both
-apps share one dark theme in Ruber+ blue (#027ac3).
+apps share one dark theme in Ruber+ blue (#027ac3) and a layout inspired by music
+streaming apps: a club library on the left (bottom tabs on phones), big color headers,
+poster shelves ("Tonight in your clubs", "Recently watched together") and a bar that keeps
+your current movie night one tap away.
 
 ## How
 
@@ -22,9 +25,13 @@ apps share one dark theme in Ruber+ blue (#027ac3).
 - **Party Mode:** any member adds time slots; only the leader locks in the winner.
 - **Re-spin:** leader only, picks from the other suggestions, resets watch dates and
   "watched" marks, and is blocked once any review is posted.
-- **Web:** components rebuilt on CSS variables in `index.css`; flow logic in
-  `src/lib/session.js` with unit tests.
-- **Mobile:** screens rebuilt on `lib/theme/app_theme.dart`; API calls in one service with
+- **Home view:** `GET /api/home` returns your running movie nights and recent picks, only
+  from clubs you're in. Web and mobile build the home shelves and the now-watching bar from it.
+- **Web:** components rebuilt on CSS variables in `index.css`; the shell (`Layout.js`) has
+  the club library sidebar and the now-watching bar, and collapses to a top bar under 900px.
+  Flow logic in `src/lib/session.js` with unit tests.
+- **Mobile:** screens rebuilt on `lib/theme/app_theme.dart`; the home screen has Home, Clubs
+  and Alerts tabs, club art tiles, poster shelves and a now-watching bar; API calls in one service with
   request-shape tests; invite links via `rouletteclub://join/CODE`.
 - **History:** the parallel `claude/finish-app-rXfU6` front-end work was merged first. The
   old `backend/.env` and TMDB values were removed from both branches' history
@@ -32,9 +39,9 @@ apps share one dark theme in Ruber+ blue (#027ac3).
 
 ## What was tested
 
-- `backend`: `npm test` passes, 30 of 30 (node:test, throwaway database): security checks,
+- `backend`: `npm test` passes, 31 of 31 (node:test, throwaway database): security checks,
   one test per core-flow bug, member time slots and the leader re-spin.
-- `frontend`: `npm test` passes, 16 of 16; `CI=true npm run build` compiles with no warnings.
+- `frontend`: `npm test` passes, 20 of 20; `CI=true npm run build` compiles with no warnings.
 
 ## Not tested yet
 

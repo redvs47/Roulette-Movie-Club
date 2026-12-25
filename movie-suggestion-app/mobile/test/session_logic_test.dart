@@ -140,4 +140,43 @@ void main() {
       expect(theme.scaffoldBackgroundColor, AppColors.bg);
     });
   });
+
+  group('home screen', () {
+    test('club art is stable and matches the web palette', () {
+      final a = clubArt('Friday Night Picks');
+      expect(clubArt('Friday Night Picks'), a);
+      expect(a.letters, 'FN');
+      expect(clubArtPalette.map((c) => c[0]), contains(a.from));
+    });
+
+    test('the bottom bar picks a movie you still need to watch', () {
+      HomeNight n(int id, String status, String? title, bool watched) =>
+          HomeNight(sessionId: id, groupId: 1, groupName: 'Club', status: status, movieTitle: title, meWatched: watched);
+      final active = [n(1, 'collecting_suggestions', null, false), n(2, 'watching', 'Heat', true), n(3, 'watching', 'Alien', false)];
+      expect(nowWatching(active)!.sessionId, 3);
+      expect(nowWatching([active[0]]), isNull);
+      expect(nowWatching([active[1]])!.sessionId, 2);
+    });
+
+    test('home lines say where each movie night stands', () {
+      final now = DateTime.utc(2026, 12, 25, 12);
+      expect(homeLine(HomeNight(sessionId: 1, groupId: 1, groupName: 'C', status: 'collecting_suggestions', suggestionCount: 2, memberCount: 4), now: now),
+          'Suggesting · 2 of 4 in');
+      expect(homeLine(HomeNight(sessionId: 1, groupId: 1, groupName: 'C', status: 'voting'), now: now), 'Voting on a time');
+      expect(homeLine(HomeNight(sessionId: 1, groupId: 1, groupName: 'C', status: 'watching', deadline: DateTime.utc(2026, 12, 30, 12)), now: now),
+          'Watching · 5 days left');
+    });
+
+    test('GET /home parses into active and recent nights', () {
+      final d = HomeData.fromJson({
+        'active': [
+          {'session_id': 4, 'group_id': 2, 'group_name': 'Friday', 'status': 'watching', 'movie_title': 'Heat', 'member_count': 3, 'watched_count': 1, 'me_watched': false}
+        ],
+        'recent': [],
+      });
+      expect(d.active.single.picked, isTrue);
+      expect(d.active.single.watchedCount, 1);
+      expect(d.recent, isEmpty);
+    });
+  });
 }

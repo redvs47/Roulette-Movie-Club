@@ -171,3 +171,47 @@ export function revealSequence(candidates, selectedId, laps = 3) {
 export function inviteLink(code, origin = (typeof window !== 'undefined' ? window.location.origin : '')) {
   return `${origin}/join/${code}`;
 }
+
+// Club art: a fixed gradient per club, picked from its name so it never changes
+export const CLUB_ART = [
+  ['#027ac3', '#0b2f4a'],
+  ['#ff5a5f', '#4a1416'],
+  ['#f5b544', '#4a3208'],
+  ['#3dd68c', '#0d3b25'],
+  ['#8a8ff0', '#22244a'],
+  ['#e8794a', '#4a2010'],
+];
+
+export function clubArt(name) {
+  const text = String(name || '');
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  const [from, to] = CLUB_ART[hash % CLUB_ART.length];
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const letters = words.length >= 2 ? words[0][0] + words[1][0] : text.slice(0, 2);
+  return { from, to, letters: (letters || '?').toUpperCase() };
+}
+
+export function greeting(now = new Date()) {
+  const h = now.getHours();
+  if (h < 5) return 'Good evening';
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+// The movie night to keep in the bottom bar: a picked movie you haven't watched yet first
+export function nowWatching(active) {
+  const picked = (active || []).filter(a => a.movie_title && a.status !== 'collecting_suggestions');
+  return picked.find(a => !a.me_watched) || picked[0] || null;
+}
+
+export function homeLine(night, now = new Date()) {
+  if (!night) return '';
+  if (night.status === 'collecting_suggestions') {
+    return `Suggesting · ${night.suggestion_count} of ${night.member_count} in`;
+  }
+  if (night.status === 'voting') return 'Voting on a time';
+  const left = timeLeft(night.deadline_date, now);
+  return left ? `Watching · ${left}` : 'Watching';
+}

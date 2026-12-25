@@ -441,6 +441,52 @@ function createApp() {
       JOIN groups g ON g.id = ms.group_id
       LEFT JOIN movie_suggestions s ON s.id = ms.selected_movie_id`;
 
+  // Home screen: what each of my clubs is doing now, plus movies we finished lately
+  app.get('/api/home', authenticateToken, ah(async (req, res) => {
+    const me = req.user.id;
+    const base = `${SESSION_SELECT}
+      JOIN group_members gm ON gm.group_id = ms.group_id AND gm.user_id = ?`;
+    const [active, recent] = await Promise.all([
+      db.allAsync(
+        `SELECT q.*,
+                (SELECT COUNT(*) FROM group_members WHERE group_id = q.group_id) AS member_count,
+                (SELECT COUNT(*) FROM user_watch_status WHERE session_id = q.id AND has_watched = 1) AS watched_count,
+                (SELECT COUNT(*) FROM movie_suggestions WHERE session_id = q.id) AS suggestion_count,
+                (SELECT has_watched FROM user_watch_status WHERE session_id = q.id AND user_id = ?) AS me_watched
+           FROM (${base} WHERE ms.status != 'closed') q
+          ORDER BY q.created_at DESC, q.id DESC`,
+        [me, me]
+      ),
+      db.allAsync(
+        `${base} WHERE ms.status = 'closed' AND ms.selected_movie_id IS NOT NULL
+          ORDER BY ms.created_at DESC, ms.id DESC LIMIT 12`,
+        [me]
+      ),
+    ]);
+    const pick = r => ({
+      session_id: r.id,
+      group_id: r.group_id,
+      group_name: r.group_name,
+      status: r.status,
+      watch_model: r.watch_model,
+      deadline_date: r.deadline_date,
+      scheduled_watch_time: r.scheduled_watch_time,
+      movie_title: r.selected_movie_title || null,
+      poster_path: r.selected_movie_title ? r.poster_path : null,
+      release_year: r.selected_movie_title ? r.release_year : null,
+    });
+    res.json({
+      active: active.map(r => ({
+        ...pick(r),
+        member_count: r.member_count,
+        watched_count: r.watched_count,
+        suggestion_count: r.suggestion_count,
+        me_watched: Boolean(r.me_watched),
+      })),
+      recent: recent.map(r => ({ ...pick(r), created_at: r.created_at })),
+    });
+  }));
+
   async function sessionView(sessionId, userId, isLeader) {
     const session = await db.getAsync(`${SESSION_SELECT} WHERE ms.id = ?`, [sessionId]);
     const [{ count: memberCount }, { count: reviewCount }, mine, myReview, mySuggestion] = await Promise.all([
