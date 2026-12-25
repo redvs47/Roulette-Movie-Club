@@ -166,8 +166,8 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 /// The Reel Society mark: a film reel in four colors, one per step of a movie
-/// night (suggest, spin, watch, review), with a pointer so it also reads as the
-/// wheel. Same geometry as frontend/public/logo.svg (a 512 grid).
+/// night (suggest, spin, watch, review), with a strip of film running off it.
+/// Generated from the same drawing as frontend/public/logo.svg (a 512 grid).
 class BrandMark extends StatelessWidget {
   final double size;
 
@@ -183,44 +183,50 @@ class BrandMark extends StatelessWidget {
 }
 
 class _ReelPainter extends CustomPainter {
-  static const _colors = [AppColors.warning, AppColors.accent, AppColors.danger, AppColors.success];
-
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / 512;
-    final c = Offset(256 * k, 256 * k);
-    final dark = Paint()..color = AppColors.bg;
-    const quarter = math.pi / 2;
-    final reel = Rect.fromCircle(center: c, radius: 200 * k);
-    for (var i = 0; i < 4; i++) {
-      canvas.drawArc(reel, -quarter + i * quarter, quarter, true, Paint()..color = _colors[i]);
-    }
-    canvas.drawCircle(c, 174 * k, Paint()
-      ..color = AppColors.bg
+    final c = Offset(172 * k, 248 * k);
+    final dark = Paint()..color = const Color(0xFF0B0B0E);
+    final reel = Rect.fromCircle(center: c, radius: 140 * k);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(172 * k, 330 * k, 484 * k, 388 * k), Radius.circular(10 * k)), Paint()..color = const Color(0xFF9A9AA4));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(316 * k, 337 * k, 327 * k, 347 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(316 * k, 371 * k, 327 * k, 381 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(338 * k, 337 * k, 349 * k, 347 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(338 * k, 371 * k, 349 * k, 381 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(360 * k, 337 * k, 371 * k, 347 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(360 * k, 371 * k, 371 * k, 381 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(382 * k, 337 * k, 393 * k, 347 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(382 * k, 371 * k, 393 * k, 381 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(404 * k, 337 * k, 415 * k, 347 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(404 * k, 371 * k, 415 * k, 381 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(426 * k, 337 * k, 437 * k, 347 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(426 * k, 371 * k, 437 * k, 381 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(448 * k, 337 * k, 459 * k, 347 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(448 * k, 371 * k, 459 * k, 381 * k), Radius.circular(3 * k)), Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(318 * k, 352 * k, 364 * k, 366 * k), Radius.circular(4 * k)), Paint()..color = const Color(0xFF3A3A44));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(372 * k, 352 * k, 418 * k, 366 * k), Radius.circular(4 * k)), Paint()..color = const Color(0xFF3A3A44));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(426 * k, 352 * k, 472 * k, 366 * k), Radius.circular(4 * k)), Paint()..color = const Color(0xFF3A3A44));
+    canvas.drawCircle(c, 149 * k, dark);
+    canvas.drawArc(reel, -90 * math.pi / 180, math.pi / 2, true, Paint()..color = const Color(0xFFB8862F));
+    canvas.drawArc(reel, 0 * math.pi / 180, math.pi / 2, true, Paint()..color = const Color(0xFF1F5F8B));
+    canvas.drawArc(reel, 90 * math.pi / 180, math.pi / 2, true, Paint()..color = const Color(0xFFB5524F));
+    canvas.drawArc(reel, 180 * math.pi / 180, math.pi / 2, true, Paint()..color = const Color(0xFF3F8F68));
+    canvas.drawCircle(c, 121 * k, Paint()
+      ..color = const Color(0xFF0B0B0E)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 9 * k);
+      ..strokeWidth = 8 * k);
     final seam = Paint()
-      ..color = AppColors.bg
+      ..color = const Color(0xFF0B0B0E)
       ..strokeWidth = 9 * k;
-    canvas.drawLine(Offset(256 * k, 56 * k), Offset(256 * k, 456 * k), seam);
-    canvas.drawLine(Offset(56 * k, 256 * k), Offset(456 * k, 256 * k), seam);
-    for (var i = 0; i < 4; i++) {
-      final a = -quarter + i * quarter + quarter / 2;
-      canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * (108 * k), 38 * k, dark);
-    }
-    canvas.drawCircle(c, 34 * k, dark);
-    canvas.drawCircle(c, 13 * k, Paint()..color = AppColors.text);
-    final pointer = Path()
-      ..moveTo(256 * k, 94 * k)
-      ..lineTo(231 * k, 28 * k)
-      ..lineTo(281 * k, 28 * k)
-      ..close();
-    canvas.drawPath(pointer, Paint()
-      ..color = AppColors.bg
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 9 * k
-      ..strokeJoin = StrokeJoin.round);
-    canvas.drawPath(pointer, Paint()..color = AppColors.text);
+    canvas.drawLine(Offset(172 * k, 108 * k), Offset(172 * k, 388 * k), seam);
+    canvas.drawLine(Offset(32 * k, 248 * k), Offset(312 * k, 248 * k), seam);
+    canvas.drawCircle(Offset(225.7 * k, 194.3 * k), 27 * k, Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawCircle(Offset(225.7 * k, 301.7 * k), 27 * k, Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawCircle(Offset(118.3 * k, 301.7 * k), 27 * k, Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawCircle(Offset(118.3 * k, 194.3 * k), 27 * k, Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawCircle(Offset(172.0 * k, 248.0 * k), 26 * k, Paint()..color = const Color(0xFF0B0B0E));
+    canvas.drawCircle(Offset(172.0 * k, 248.0 * k), 10 * k, Paint()..color = const Color(0xFFF5F5F7));
   }
 
   @override
