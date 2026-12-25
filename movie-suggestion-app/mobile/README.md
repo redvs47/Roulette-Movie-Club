@@ -51,5 +51,12 @@ handoff), and `test/api_service_test.dart` checks the exact requests sent to the
 
 ## Invite links
 
-`reelsociety://join/CODE` opens the app and sends a join request. The scheme is set
+Each club's Invite button opens a sheet with the code (shown as `A1B2-C3D4`), a QR code,
+and one-tap Text (Messages on iPhone, Google Messages on Android), WhatsApp, Messenger,
+Copy link and More (the phone's share menu). Leaders can make a new code, which turns the
+old code and link off. The shared link is `PUBLIC_API_URL/join/CODE`: the API answers it
+with a page that message apps turn into a Reel Society preview card, and sends people on to
+the web app's join screen (`APP_URL/join/CODE`), which shows the club before they ask to join.
+
+`reelsociety://join/CODE` opens the app on the same join screen. The scheme is set
 up in `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist`.

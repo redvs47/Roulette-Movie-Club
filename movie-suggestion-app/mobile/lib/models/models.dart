@@ -45,6 +45,7 @@ class Group {
   final String name;
   final int createdBy;
   final String inviteCode;
+  final String? inviteUrl;
   final String defaultWatchModel;
   final int memberCount;
   final bool isLeader;
@@ -56,6 +57,7 @@ class Group {
     required this.name,
     required this.createdBy,
     required this.inviteCode,
+    this.inviteUrl,
     required this.defaultWatchModel,
     required this.memberCount,
     required this.isLeader,
@@ -63,16 +65,70 @@ class Group {
     this.activeSessionId,
   });
 
+  Group copyWith({String? inviteCode, String? inviteUrl}) => Group(
+        id: id,
+        name: name,
+        createdBy: createdBy,
+        inviteCode: inviteCode ?? this.inviteCode,
+        inviteUrl: inviteUrl ?? this.inviteUrl,
+        defaultWatchModel: defaultWatchModel,
+        memberCount: memberCount,
+        isLeader: isLeader,
+        pendingCount: pendingCount,
+        activeSessionId: activeSessionId,
+      );
+
   factory Group.fromJson(Map<String, dynamic> j) => Group(
         id: _int(j['id']),
         name: j['name'] ?? '',
         createdBy: _int(j['created_by']),
         inviteCode: j['invite_code'] ?? '',
+        inviteUrl: j['invite_url'],
         defaultWatchModel: j['default_watch_model'] ?? 'solo',
         memberCount: _int(j['member_count'], 1),
         isLeader: _bool(j['is_leader']),
         pendingCount: _int(j['pending_count']),
         activeSessionId: _intOrNull(j['active_session_id']),
+      );
+}
+
+/// What an invite code opens, shown before someone asks to join
+class InvitePreview {
+  final int groupId;
+  final String name;
+  final String leader;
+  final int memberCount;
+  final String watchModel;
+  final String? movieTitle;
+  final String? posterPath;
+  final String inviteCode;
+  final bool isMember;
+  final bool isPending;
+
+  InvitePreview({
+    required this.groupId,
+    required this.name,
+    required this.leader,
+    required this.memberCount,
+    required this.watchModel,
+    this.movieTitle,
+    this.posterPath,
+    required this.inviteCode,
+    required this.isMember,
+    required this.isPending,
+  });
+
+  factory InvitePreview.fromJson(Map<String, dynamic> j) => InvitePreview(
+        groupId: _int(j['group_id']),
+        name: j['name'] ?? '',
+        leader: j['leader'] ?? '',
+        memberCount: _int(j['member_count'], 1),
+        watchModel: j['watch_model'] ?? 'solo',
+        movieTitle: j['movie_title'],
+        posterPath: j['poster_path'],
+        inviteCode: j['invite_code'] ?? '',
+        isMember: _bool(j['is_member']),
+        isPending: _bool(j['is_pending']),
       );
 }
 

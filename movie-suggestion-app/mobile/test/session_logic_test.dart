@@ -180,4 +180,28 @@ void main() {
       expect(d.recent, isEmpty);
     });
   });
+
+  group('invites', () {
+    test('codes read as A1B2-C3D4 and accept dashes, spaces, lower case and whole links', () {
+      expect(formatInviteCode('a1b2c3d4'), 'A1B2-C3D4');
+      expect(normalizeInviteCode(' a1b2-c3d4 '), 'A1B2C3D4');
+      expect(normalizeInviteCode('https://api.example.com/join/a1b2c3d4'), 'A1B2C3D4');
+      expect(formatInviteCode('ABC'), 'ABC');
+    });
+
+    test('the shared message and links carry the club, link and code', () {
+      const url = 'https://api.example.com/join/A1B2C3D4';
+      final msg = inviteMessage('Friday Night Picks', 'A1B2C3D4', url);
+      expect(msg, 'Join my movie club Friday Night Picks on Reel Society! Tap $url or enter code A1B2-C3D4.');
+      final links = shareLinks('Friday Night Picks', 'A1B2C3D4', url);
+      expect(links['text'].toString(), 'sms:?&body=${Uri.encodeComponent(msg)}');
+      expect(links['whatsapp'].toString(), 'https://wa.me/?text=${Uri.encodeComponent(msg)}');
+      expect(links['messenger'].toString(), 'fb-messenger://share/?link=${Uri.encodeComponent(url)}');
+    });
+
+    test('the share link falls back to the API address on an older server', () {
+      expect(inviteUrlFor('A1B2C3D4', null, 'http://10.0.2.2:3001'), 'http://10.0.2.2:3001/join/A1B2C3D4');
+      expect(inviteUrlFor('A1B2C3D4', 'https://x/join/A1B2C3D4', 'http://y'), 'https://x/join/A1B2C3D4');
+    });
+  });
 }

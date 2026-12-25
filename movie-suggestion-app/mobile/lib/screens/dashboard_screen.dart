@@ -1,14 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../config/app_config.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/pending_invite.dart';
+import '../widgets/invite_sheet.dart';
 import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import '../widgets/club_art.dart';
@@ -105,12 +104,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  // Shows the club first, then sends the request if they ask to join
   Future<void> _join(String code) async {
-    try {
-      final name = await _api.joinGroup(code);
-      if (mounted) showMessage(context, 'Request sent to $name. The leader will approve you.');
-    } on ApiException catch (e) {
-      if (mounted) showMessage(context, e.message);
+    final message = await showJoinPreview(context, code);
+    if (message != null && mounted) showMessage(context, message);
+  }
+
+  Future<void> _openInvite(Group g) async {
+    final changed = await showInviteSheet(context, g);
+    if (changed != null && mounted) {
+      setState(() => _groups = _groups?.map((x) => x.id == changed.id ? changed : x).toList());
     }
   }
 
@@ -140,7 +143,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
     if (created == true && name.text.trim().length >= 2) {
-      await _run(() => _api.createGroup(name.text.trim(), mode), success: 'Club created. Share the invite code to bring people in.');
+      try {
+        final club = await _api.createGroup(name.text.trim(), mode);
+        await _load();
+        if (mounted) await _openInvite(club);
+      } on ApiException catch (e) {
+        if (mounted) showMessage(context, e.message);
+      }
     }
   }
 
@@ -155,21 +164,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
           TextField(
             controller: code,
             autofocus: true,
-            maxLength: 8,
             textCapitalization: TextCapitalization.characters,
-            style: const TextStyle(letterSpacing: 3, fontWeight: FontWeight.w700),
-            decoration: const InputDecoration(labelText: 'Invite code', hintText: 'A1B2C3D4'),
+            autocorrect: false,
+            style: const TextStyle(letterSpacing: 2, fontWeight: FontWeight.w700),
+            decoration: const InputDecoration(labelText: 'Invite code or link', hintText: 'A1B2-C3D4'),
           ),
           const SizedBox(height: AppSpace.lg),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: const Text('Request to join'),
+            child: const Text('See the club'),
           ),
         ],
       ),
     );
-    if (go == true && code.text.trim().length >= 4) await _join(code.text);
+    if (go == true && normalizeInviteCode(code.text).length >= 4) await _join(code.text);
   }
 
   Future<void> _startSession(Group g) async {
@@ -374,6 +383,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   muted: _muted[g.id] ?? false,
                   onOpen: g.activeSessionId == null ? null : () => _openSession(g.activeSessionId!),
                   onStart: () => _startSession(g),
+                  onInvite: () => _openInvite(g),
                   onMute: (v) async {
                     setState(() => _muted[g.id] = v);
                     try {
@@ -693,9 +703,10 @@ class _GroupCard extends StatelessWidget {
   final bool muted;
   final VoidCallback? onOpen;
   final VoidCallback onStart;
+  final VoidCallback onInvite;
   final ValueChanged<bool> onMute;
 
-  const _GroupCard({required this.group, required this.muted, required this.onOpen, required this.onStart, required this.onMute});
+  const _GroupCard({required this.group, required this.muted, required this.onOpen, required this.onStart, required this.onInvite, required this.onMute});
 
   @override
   Widget build(BuildContext context) {
@@ -723,23 +734,20 @@ class _GroupCard extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: AppSpace.md),
-            Row(children: [
-              const Text('Invite code ', style: TextStyle(color: AppColors.text2)),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: AppColors.surface2, borderRadius: BorderRadius.circular(AppRadius.sm)),
-                child: Text(group.inviteCode, style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 2.5, fontFamily: 'monospace')),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: '${AppConfig.linkScheme}://join/${group.inviteCode}'));
-                  showMessage(context, 'Invite link copied. Friends can also type the code.');
-                },
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Copy link'),
-              ),
-            ]),
+            Container(
+              padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.sm, AppSpace.sm),
+              decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Invite code', style: TextStyle(color: AppColors.text3, fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text(formatInviteCode(group.inviteCode),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2.5, fontFamily: 'monospace')),
+                  ]),
+                ),
+                FilledButton.tonalIcon(onPressed: onInvite, icon: const Icon(Icons.person_add_alt_1, size: 18), label: const Text('Invite')),
+              ]),
+            ),
             const SizedBox(height: AppSpace.md),
             SizedBox(
               width: double.infinity,

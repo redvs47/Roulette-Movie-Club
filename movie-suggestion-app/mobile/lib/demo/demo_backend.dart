@@ -16,10 +16,19 @@ class DemoBackend {
   late final Map<int, String> users = {1: 'ruben', 2: 'devon', 3: 'maya', 4: 'priya', 5: 'jordan', 6: 'sam'};
 
   late final List<Map<String, dynamic>> groups = [
-    {'id': 1, 'name': 'Friday Night Picks', 'created_by': 1, 'invite_code': 'FRIDAY24', 'default_watch_model': 'solo', 'members': [1, 2, 3, 4, 5]},
-    {'id': 2, 'name': 'Anime Nation Watch Club', 'created_by': 3, 'invite_code': 'ANIME777', 'default_watch_model': 'party', 'members': [1, 2, 3, 4]},
-    {'id': 3, 'name': 'Family Movie Sundays', 'created_by': 1, 'invite_code': 'SUNDAY01', 'default_watch_model': 'solo', 'members': [1, 5]},
+    {'id': 1, 'name': 'Friday Night Picks', 'created_by': 1, 'invite_code': 'A1B2C3D4', 'default_watch_model': 'solo', 'members': [1, 2, 3, 4, 5]},
+    {'id': 2, 'name': 'Anime Nation Watch Club', 'created_by': 3, 'invite_code': '7E4F21A9', 'default_watch_model': 'party', 'members': [1, 2, 3, 4]},
+    {'id': 3, 'name': 'Family Movie Sundays', 'created_by': 1, 'invite_code': 'C0FFEE21', 'default_watch_model': 'solo', 'members': [1, 5]},
+    // Not one of yours: try code 5B3D-88E1 on "Join another club" to see the join screen
+    {'id': 4, 'name': 'Horror Hangout', 'created_by': 6, 'invite_code': '5B3D88E1', 'default_watch_model': 'party', 'members': [2, 5, 6]},
   ];
+
+  static String _inviteUrl(String code) => 'https://reelsociety.example/join/$code';
+
+  static String _norm(String raw) {
+    final m = RegExp(r'/join/([0-9A-Za-z-]+)').firstMatch(raw);
+    return (m != null ? m.group(1)! : raw).toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
+  }
 
   late final Map<int, Map<String, dynamic>> sessions = {
     101: {'id': 101, 'group_id': 1, 'status': 'watching', 'watch_model': 'solo', 'deadline_duration': 7,
@@ -177,20 +186,29 @@ class DemoBackend {
 
     if (seg.isNotEmpty && seg[0] == 'groups') {
       if (seg.length == 1 && method == 'GET') {
-        return groups.map((g) {
+        return groups.where((g) => (g['members'] as List).contains(meId)).map((g) {
           final a = _activeFor(g['id'] as int);
           return {
-            ...g, 'members': null, 'is_leader': g['created_by'] == meId ? 1 : 0, 'member_count': (g['members'] as List).length,
+            ...g, 'members': null, 'invite_url': _inviteUrl(g['invite_code'] as String), 'is_leader': g['created_by'] == meId ? 1 : 0, 'member_count': (g['members'] as List).length,
             'pending_count': pending.where((p) => p['group_id'] == g['id']).length, 'active_session_id': a?['id'],
           };
         }).toList();
       }
       if (seg.length == 1 && method == 'POST') {
         final id = groups.length + 1;
-        groups.add({'id': id, 'name': body['name'] ?? 'New club', 'created_by': meId, 'invite_code': 'DEMO${1000 + id}', 'default_watch_model': body['watchModel'] ?? 'solo', 'members': [meId]});
-        return {'id': id};
+        final code = 'DEMO${1000 + id}';
+        groups.add({'id': id, 'name': body['name'] ?? 'New club', 'created_by': meId, 'invite_code': code, 'default_watch_model': body['watchModel'] ?? 'solo', 'members': [meId]});
+        return {'id': id, 'name': body['name'] ?? 'New club', 'created_by': meId, 'invite_code': code, 'invite_url': _inviteUrl(code),
+          'default_watch_model': body['watchModel'] ?? 'solo', 'is_leader': 1, 'member_count': 1};
       }
-      if (seg.length >= 2 && seg[1] == 'join') throw _DemoError(404, 'In the demo, invite codes only work for the sample clubs you already belong to.');
+      if (seg.length >= 2 && seg[1] == 'join') {
+        final code = _norm(seg.sublist(2).join('/'));
+        final g = groups.where((x) => x['invite_code'] == code).firstOrNull ?? (throw _DemoError(404, 'Invalid invite code'));
+        if ((g['members'] as List).contains(meId)) throw _DemoError(400, 'Already a member of this group');
+        if (pending.any((p) => p['group_id'] == g['id'] && p['user_id'] == meId)) throw _DemoError(409, 'Your request is already waiting for approval');
+        pending.add({'id': _nextId++, 'group_id': g['id'], 'user_id': meId, 'username': users[meId]});
+        return {'message': 'Join request sent. Waiting for approval.', 'groupName': g['name']};
+      }
       final gid = n(1);
       if (seg.length == 3 && seg[2] == 'pending') return pending.where((p) => p['group_id'] == gid).toList();
       if (seg.length == 5 && seg[2] == 'pending') {
@@ -200,6 +218,26 @@ class DemoBackend {
         return {'ok': true};
       }
       if (seg.length == 3 && seg[2] == 'mute') return {'muted': 0};
+      if (seg.length == 3 && seg[2] == 'invite-code') {
+        final g = _group(gid);
+        if (g['created_by'] != meId) throw _DemoError(403, 'Only the group leader can do that');
+        final code = List.generate(8, (_) => '0123456789ABCDEF'[_rand.nextInt(16)]).join();
+        g['invite_code'] = code;
+        return {'invite_code': code, 'invite_url': _inviteUrl(code)};
+      }
+    }
+
+    if (seg.length == 2 && seg[0] == 'invites') {
+      final code = _norm(seg[1]);
+      final g = groups.where((x) => x['invite_code'] == code).firstOrNull ??
+          (throw _DemoError(404, 'That invite code does not match a club. It may have been replaced by a new one.'));
+      final a = _activeFor(g['id'] as int);
+      final pick = a == null ? null : _selected(a);
+      return {
+        'group_id': g['id'], 'name': g['name'], 'leader': users[g['created_by']], 'member_count': (g['members'] as List).length,
+        'watch_model': g['default_watch_model'], 'movie_title': pick?['movie_title'], 'poster_path': pick?['poster_path'], 'invite_code': code,
+        'is_member': (g['members'] as List).contains(meId), 'is_pending': pending.any((p) => p['group_id'] == g['id'] && p['user_id'] == meId),
+      };
     }
 
     if (seg.isNotEmpty && seg[0] == 'sessions') {

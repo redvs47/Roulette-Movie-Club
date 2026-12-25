@@ -570,3 +570,71 @@ test('server errors do not leak internal messages', async () => {
   assert.equal(r.status, 400);
   assert.equal(r.data.error, 'Invalid session id');
 });
+
+// ==================== INVITES ====================
+
+test('invite codes work typed with a dash, spaces, lower case or as the whole link', async () => {
+  const { normalizeInviteCode } = require('../app');
+  assert.equal(normalizeInviteCode('a1b2-c3d4'), 'A1B2C3D4');
+  assert.equal(normalizeInviteCode(' A1B2 C3D4 '), 'A1B2C3D4');
+  assert.equal(normalizeInviteCode('https://api.example.com/join/a1b2c3d4'), 'A1B2C3D4');
+  const c = await club(0);
+  const friend = await user('friend');
+  const code = c.group.invite_code;
+  const r = await call('POST', `/api/groups/join/${code.slice(0, 4).toLowerCase()}-${code.slice(4)}`, friend.token);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+});
+
+test('the club preview shows who is in it before you ask to join', async () => {
+  const c = await club(1);
+  const friend = await user('friend');
+  const p = await call('GET', `/api/invites/${c.group.invite_code}`, friend.token);
+  assert.equal(p.status, 200);
+  assert.equal(p.data.name, 'Friday Club');
+  assert.equal(p.data.member_count, 2);
+  assert.equal(p.data.leader, c.leader.name);
+  assert.equal(p.data.is_member, false);
+  assert.equal(p.data.email, undefined);
+  await call('POST', `/api/groups/join/${c.group.invite_code}`, friend.token);
+  assert.equal((await call('GET', `/api/invites/${c.group.invite_code}`, friend.token)).data.is_pending, true);
+  assert.equal((await call('GET', `/api/invites/${c.group.invite_code}`, c.members[0].token)).data.is_member, true);
+  assert.equal((await call('GET', '/api/invites/ZZZZ9999', friend.token)).status, 404);
+  assert.equal((await call('GET', `/api/invites/${c.group.invite_code}`)).status, 401);
+});
+
+test('groups carry a shareable https invite link', async () => {
+  const c = await club(0);
+  assert.match(c.group.invite_url, new RegExp(`/join/${c.group.invite_code}$`));
+  const list = await call('GET', '/api/groups', c.leader.token);
+  assert.equal(list.data[0].invite_url, c.group.invite_url);
+});
+
+test('only the leader makes a new code, and the old code stops working', async () => {
+  const c = await club(1);
+  const old = c.group.invite_code;
+  assert.equal((await call('POST', `/api/groups/${c.group.id}/invite-code`, c.members[0].token)).status, 403);
+  const r = await call('POST', `/api/groups/${c.group.id}/invite-code`, c.leader.token);
+  assert.equal(r.status, 200);
+  assert.notEqual(r.data.invite_code, old);
+  assert.match(r.data.invite_url, new RegExp(`/join/${r.data.invite_code}$`));
+  const friend = await user('friend');
+  assert.equal((await call('POST', `/api/groups/join/${old}`, friend.token)).status, 404);
+  assert.equal((await call('POST', `/api/groups/join/${r.data.invite_code}`, friend.token)).status, 200);
+});
+
+test('the shared link serves a preview card page and sends people to the join screen', async () => {
+  const leader = await user('lead');
+  const g = await call('POST', '/api/groups', leader.token, { name: 'Tom & "Jerry" <Club>' });
+  const page = await call('GET', `/join/${g.data.invite_code.toLowerCase()}`);
+  assert.equal(page.status, 200);
+  assert.match(page.data, /<meta property="og:title" content="Join Tom &amp; &quot;Jerry&quot; &lt;Club&gt; on Reel Society">/);
+  assert.match(page.data, /og:image" content="[^"]+\/static\/invite-card\.png"/);
+  assert.match(page.data, new RegExp(`http-equiv="refresh" content="0;url=[^"]+/join/${g.data.invite_code}"`));
+  assert.doesNotMatch(page.data, /<Club>/);
+  const missing = await call('GET', '/join/NOPE1234');
+  assert.equal(missing.status, 404);
+  assert.doesNotMatch(missing.data, /http-equiv="refresh"/);
+  const img = await fetch(`${base}/static/invite-card.png`);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/png');
+});

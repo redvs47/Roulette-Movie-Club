@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
-import { DEADLINE_OPTIONS } from '../lib/session';
+import { DEADLINE_OPTIONS, formatInviteCode } from '../lib/session';
 import ClubArt from './ClubArt';
+import Icon from './Icons';
 
-function GroupCard({ group, statusLabels, onOpen, onStart, onCopyInvite, onError }) {
+function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) {
   const isLeader = Number(group.is_leader) === 1;
   const [showStart, setShowStart] = useState(false);
   const [mode, setMode] = useState(group.default_watch_model || 'solo');
@@ -45,10 +46,14 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onCopyInvite, onError
         </div>
       </div>
 
-      <div className="row" style={{ gap: 8 }}>
-        <span className="subtle">Invite code</span>
-        <span className="code">{group.invite_code}</span>
-        <button type="button" className="btn btn-ghost" onClick={onCopyInvite}>Copy link</button>
+      <div className="invite-row">
+        <div className="grow">
+          <div className="subtle">Invite code</div>
+          <div className="code" style={{ background: 'none', padding: 0, fontSize: 18 }}>{formatInviteCode(group.invite_code)}</div>
+        </div>
+        <button type="button" className="btn btn-secondary" onClick={onInvite} style={{ gap: 8 }}>
+          <Icon name="invite" size={18} /> Invite
+        </button>
       </div>
 
       {session ? (

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
-import { groupsWithPendingRequests, pendingActionPath, inviteLink, initials, STATUS_LABELS, homeLine, formatDate, featuredNight, timeLeft } from '../lib/session';
+import { groupsWithPendingRequests, pendingActionPath, normalizeInviteCode, initials, STATUS_LABELS, homeLine, formatDate, featuredNight, timeLeft } from '../lib/session';
 import GroupCard from './GroupCard';
+import InviteSheet from './InviteSheet';
 import ClubArt from './ClubArt';
 import Icon from './Icons';
 
@@ -95,6 +96,7 @@ function Dashboard({ user }) {
   const [newName, setNewName] = useState('');
   const [newMode, setNewMode] = useState('solo');
   const [code, setCode] = useState('');
+  const [inviting, setInviting] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -129,9 +131,10 @@ function Dashboard({ user }) {
   const createGroup = async e => {
     e.preventDefault();
     try {
-      await api.post('/groups', { name: newName, watchModel: newMode });
+      const res = await api.post('/groups', { name: newName, watchModel: newMode });
       setNewName('');
-      flash('Group created. Share the invite code to bring people in.');
+      flash('Club created. Invite people to bring them in.');
+      setInviting(res.data);
       loadGroups();
     } catch (err) {
       setError(errorMessage(err, 'Could not create the group'));
@@ -141,9 +144,7 @@ function Dashboard({ user }) {
   const joinGroup = async e => {
     e.preventDefault();
     try {
-      const res = await api.post(`/groups/join/${encodeURIComponent(code.trim())}`);
-      setCode('');
-      flash(`Request sent to ${res.data.groupName}. The leader will approve you.`);
+      navigate(`/join/${encodeURIComponent(normalizeInviteCode(code))}`);
     } catch (err) {
       setError(errorMessage(err, 'Could not join with that code'));
     }
@@ -168,15 +169,6 @@ function Dashboard({ user }) {
     }
   };
 
-  const copyInvite = async group => {
-    const link = inviteLink(group.invite_code);
-    try {
-      await navigator.clipboard.writeText(link);
-      flash('Invite link copied.');
-    } catch {
-      flash(`Invite link: ${link}`);
-    }
-  };
 
   const pendingEntries = Object.entries(pending).filter(([, list]) => list.length);
 
@@ -290,7 +282,7 @@ function Dashboard({ user }) {
                 statusLabels={STATUS_LABELS}
                 onOpen={() => navigate(`/session/${g.active_session_id}`)}
                 onStart={opts => startSession(g, opts)}
-                onCopyInvite={() => copyInvite(g)}
+                onInvite={() => setInviting(g)}
                 onError={setError}
               />
             ))}
@@ -319,12 +311,19 @@ function Dashboard({ user }) {
           <h2>Join a club</h2>
           <div className="field">
             <label htmlFor="invite-code">Invite code</label>
-            <input id="invite-code" type="text" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="A1B2C3D4" maxLength={8} style={{ letterSpacing: '0.15em' }} />
+            <input id="invite-code" type="text" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="A1B2-C3D4 or a link" maxLength={200} autoCapitalize="characters" autoComplete="off" style={{ letterSpacing: '0.08em' }} />
           </div>
-          <button type="submit" className="btn btn-secondary" disabled={code.trim().length < 4}>Request to join</button>
+          <button type="submit" className="btn btn-secondary" disabled={normalizeInviteCode(code).length < 4}>See the club</button>
         </form>
       </section>
       </div>
+      {inviting && (
+        <InviteSheet
+          group={inviting}
+          onClose={() => setInviting(null)}
+          onChanged={next => setGroups(list => (list || []).map(g => (g.id === next.id ? { ...g, ...next } : g)))}
+        />
+      )}
     </div>
   );
 }

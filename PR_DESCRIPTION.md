@@ -34,25 +34,36 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
   Flow logic in `src/lib/session.js` with unit tests.
 - **Mobile:** screens rebuilt on `lib/theme/app_theme.dart`; the home screen has Home, Clubs
   and Alerts tabs, the movie night banner and poster rows; API calls in one service with
-  request-shape tests; invite links via `reelsociety://join/CODE`.
+  request-shape tests; invite links via `reelsociety://join/CODE`. A demo mode
+  (`--dart-define=DEMO=true`) runs it on made-up sample data and posters with no backend.
+- **Invites:** each club has an Invite button that opens a sheet with the code (`A1B2-C3D4`),
+  a QR code, and one-tap Text (Messages on iPhone, Google Messages on Android), WhatsApp,
+  Messenger, Copy link and More (the share menu). Leaders can make a new code, which turns the
+  old one off. The shared link, `PUBLIC_API_URL/join/CODE`, is a small page with Open Graph tags,
+  so message apps show a Reel Society preview card, and it sends people on to a join screen that
+  shows the club before they ask to join. Codes are accepted with dashes, spaces or as a whole
+  link. New packages: `qrcode` (web), `qr_flutter` and `share_plus` (phone).
 - **History:** the parallel `claude/finish-app-rXfU6` front-end work was merged first. The
   old `backend/.env` and TMDB values were removed from both branches' history
   (force-pushed); `main` was not touched.
 
 ## What was tested
 
-- `backend`: `npm test` passes, 31 of 31 (node:test, throwaway database): security checks,
-  one test per core-flow bug, member time slots and the leader re-spin.
-- `frontend`: `npm test` passes, 19 of 19; `CI=true npm run build` compiles with no warnings.
+- `backend`: `npm test` passes, 36 of 36 (node:test, throwaway database): security checks,
+  one test per core-flow bug, member time slots, the leader re-spin and invites (club preview,
+  new codes, the link-preview page escaping club names).
+- `frontend`: `npm test` passes, 22 of 22; `CI=true npm run build` compiles with no warnings.
 - `mobile` (Flutter 3.50.4): `flutter analyze` finds no errors or warnings (only notices that
   `package:flutter/material.dart` is deprecated in favor of `material_ui`); `flutter test` passes,
-  29 of 29; the whole app compiles with `flutter build web` (in a scratch copy).
+  35 of 35; the demo build compiles with `flutter build web`, and its home, movie night,
+  suggestion, invite sheet, QR code and join screens render in widget-test screenshots.
 
 ## Not tested yet
 
 - Nobody has clicked through the web app in a browser.
 - The Flutter app has not been run on a phone. Android and iOS builds were not made: the
   build machine couldn't reach Google's Android SDK download, and iOS needs a Mac with Xcode.
+- Invite links have not been opened in real message apps, so the preview cards are untested there.
 - No real TMDB calls: a new key or read access token is needed in `backend/.env`.
 - Push notifications are not included (in-app only).
 

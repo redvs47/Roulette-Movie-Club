@@ -57,6 +57,38 @@ function generateInviteCode() {
   return crypto.randomBytes(4).toString('hex').toUpperCase();
 }
 
+// People type codes as "a1b2-c3d4", "A1B2 C3D4" or paste the whole link
+function normalizeInviteCode(raw) {
+  const text = String(raw || '').trim();
+  const fromLink = text.match(/\/join\/([0-9A-Za-z-]+)/);
+  return (fromLink ? fromLink[1] : text).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 16);
+}
+
+// The link people share. It points at this API, which serves a small page with
+// link-preview tags (for iMessage, Google Messages, WhatsApp and Messenger) and then
+// sends the browser on to the web app's join screen.
+function inviteUrl(code) {
+  return `${config.publicApiUrl.replace(/\/+$/, '')}/join/${code}`;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function invitePreview(code) {
+  return db.getAsync(
+    `SELECT g.id, g.name, g.default_watch_model, u.username AS leader,
+            (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS member_count,
+            (SELECT s.movie_title FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+              WHERE ms.group_id = g.id AND ms.status != 'closed' ORDER BY ms.id DESC LIMIT 1) AS movie_title,
+            (SELECT s.poster_path FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+              WHERE ms.group_id = g.id AND ms.status != 'closed' ORDER BY ms.id DESC LIMIT 1) AS poster_path
+       FROM groups g JOIN users u ON u.id = g.created_by
+      WHERE g.invite_code = ?`,
+    [code]
+  );
+}
+
 function validateEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 }
@@ -192,6 +224,38 @@ function createApp() {
     next();
   });
   app.use('/api/', apiLimiter);
+  app.use('/join/', apiLimiter);
+  app.use('/static', express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
+
+  // Shared invite links land here. Message apps read the preview tags; people are sent
+  // on to the web app's join screen, which asks them to sign in and shows the club.
+  app.get('/join/:inviteCode', ah(async (req, res) => {
+    const code = normalizeInviteCode(req.params.inviteCode);
+    const club = code && await invitePreview(code);
+    const target = `${config.appUrl.replace(/\/+$/, '')}/join/${code}`;
+    const title = club ? `Join ${club.name} on Reel Society` : 'Reel Society invite';
+    const members = club ? `${club.member_count} member${club.member_count === 1 ? '' : 's'}` : '';
+    const description = club
+      ? [members, club.movie_title ? `watching ${club.movie_title}` : 'a movie club'].join(' · ')
+      : 'This invite code does not match a club any more. Ask for a new link.';
+    const image = `${config.publicApiUrl.replace(/\/+$/, '')}/static/invite-card.png`;
+    res.status(club ? 200 : 404).set('Cache-Control', 'no-store').type('html').send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Reel Society">
+<meta property="og:title" content="${escapeHtml(title)}">
+<meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:image" content="${escapeHtml(image)}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:url" content="${escapeHtml(inviteUrl(code))}">
+<meta name="twitter:card" content="summary_large_image">
+${club ? `<meta http-equiv="refresh" content="0;url=${escapeHtml(target)}">` : ''}
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0e;color:#f5f5f7;font:16px/1.5 -apple-system,system-ui,sans-serif;text-align:center}a{color:#4aa8e8}</style>
+</head><body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p>
+${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</main></body></html>`);
+  }));
 
   const upload = multer({
     storage: multer.diskStorage({
@@ -316,7 +380,7 @@ function createApp() {
         [name, req.user.id, inviteCode, watchModel]
       );
       await db.runAsync('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)', [lastID, req.user.id]);
-      return { id: lastID, name, invite_code: inviteCode, default_watch_model: watchModel };
+      return { id: lastID, name, invite_code: inviteCode, invite_url: inviteUrl(inviteCode), default_watch_model: watchModel };
     });
 
     res.status(201).json({ ...group, is_leader: 1, member_count: 1, message: 'Group created successfully' });
@@ -338,16 +402,50 @@ function createApp() {
         ORDER BY g.created_at DESC`,
       { '@me': req.user.id }
     );
-    res.json(groups);
+    res.json(groups.map(g => ({ ...g, invite_url: inviteUrl(g.invite_code) })));
   }));
 
   app.get('/api/groups/:groupId', authenticateToken, requireGroupMember, ah(async (req, res) => {
     const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [req.group.id]);
-    res.json({ ...req.group, is_leader: req.isLeader ? 1 : 0, member_count: count });
+    res.json({ ...req.group, invite_url: inviteUrl(req.group.invite_code), is_leader: req.isLeader ? 1 : 0, member_count: count });
+  }));
+
+  // The leader makes a new code; the old code and link stop working
+  app.post('/api/groups/:groupId/invite-code', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
+    let code;
+    for (let i = 0; i < 5; i++) {
+      code = generateInviteCode();
+      if (!(await db.getAsync('SELECT 1 FROM groups WHERE invite_code = ?', [code]))) break;
+    }
+    await db.runAsync('UPDATE groups SET invite_code = ? WHERE id = ?', [code, req.group.id]);
+    res.json({ invite_code: code, invite_url: inviteUrl(code) });
+  }));
+
+  // What a code opens, shown before someone asks to join
+  app.get('/api/invites/:inviteCode', authenticateToken, ah(async (req, res) => {
+    const code = normalizeInviteCode(req.params.inviteCode);
+    const club = code && await invitePreview(code);
+    if (!club) throw new HttpError(404, 'That invite code does not match a club. It may have been replaced by a new one.');
+    const [member, pending] = await Promise.all([
+      db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [club.id, req.user.id]),
+      db.getAsync("SELECT 1 FROM pending_members WHERE group_id = ? AND user_id = ? AND status = 'pending'", [club.id, req.user.id]),
+    ]);
+    res.json({
+      group_id: club.id,
+      name: club.name,
+      leader: club.leader,
+      member_count: club.member_count,
+      watch_model: club.default_watch_model,
+      movie_title: club.movie_title || null,
+      poster_path: club.poster_path || null,
+      invite_code: code,
+      is_member: Boolean(member),
+      is_pending: Boolean(pending),
+    });
   }));
 
   app.post('/api/groups/join/:inviteCode', authenticateToken, ah(async (req, res) => {
-    const code = String(req.params.inviteCode || '').trim().toUpperCase();
+    const code = normalizeInviteCode(req.params.inviteCode);
     const group = await db.getAsync('SELECT * FROM groups WHERE invite_code = ?', [code]);
     if (!group) throw new HttpError(404, 'Invalid invite code');
 
@@ -1079,4 +1177,4 @@ function createApp() {
   return app;
 }
 
-module.exports = { createApp, HttpError };
+module.exports = { createApp, HttpError, normalizeInviteCode };

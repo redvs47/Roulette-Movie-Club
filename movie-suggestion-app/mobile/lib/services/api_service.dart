@@ -130,12 +130,23 @@ class ApiService {
   Future<List<Group>> getGroups() async =>
       ((await get('/groups')) as List).map((g) => Group.fromJson(Map<String, dynamic>.from(g))).toList();
 
-  Future<void> createGroup(String name, String watchModel) => post('/groups', {'name': name, 'watchModel': watchModel});
+  Future<Group> createGroup(String name, String watchModel) async =>
+      Group.fromJson(Map<String, dynamic>.from(await post('/groups', {'name': name, 'watchModel': watchModel}) as Map));
 
   /// Joins by invite code (the old /groups/:id/join route no longer exists)
   Future<String> joinGroup(String inviteCode) async {
-    final d = await post('/groups/join/${Uri.encodeComponent(inviteCode.trim().toUpperCase())}');
+    final d = await post('/groups/join/${Uri.encodeComponent(normalizeInviteCode(inviteCode))}');
     return (d['groupName'] ?? 'the group') as String;
+  }
+
+  /// The club an invite code opens, before asking to join
+  Future<InvitePreview> getInvitePreview(String inviteCode) async => InvitePreview.fromJson(
+      Map<String, dynamic>.from(await get('/invites/${Uri.encodeComponent(normalizeInviteCode(inviteCode))}') as Map));
+
+  /// Leader only: a new code; the old code and link stop working
+  Future<({String code, String url})> newInviteCode(int groupId) async {
+    final d = Map<String, dynamic>.from(await post('/groups/$groupId/invite-code') as Map);
+    return (code: d['invite_code'] as String, url: d['invite_url'] as String);
   }
 
   Future<List<PendingRequest>> getPending(int groupId) async => ((await get('/groups/$groupId/pending')) as List)
