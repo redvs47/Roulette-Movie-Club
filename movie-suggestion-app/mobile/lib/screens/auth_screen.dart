@@ -167,7 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
 /// The Reel Society mark: a classic spoked film reel in four colors, one per step
 /// of a movie night (suggest, spin, watch, review), with film wound inside the
-/// windows. Same drawing as frontend/public/logo.svg (a 512 grid, cropped to 40..472).
+/// windows and a pointer on top, so it also reads as the wheel. Same drawing as frontend/public/logo.svg (a 512 grid, cropped to x 18..494, y 0..476).
 class BrandMark extends StatelessWidget {
   final double size;
 
@@ -187,9 +187,9 @@ class _ReelPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final k = size.width / 432;
+    final k = size.width / 476;
     const deg = math.pi / 180;
-    Offset o(double x, double y) => Offset((x - 40) * k, (y - 40) * k);
+    Offset o(double x, double y) => Offset((x - 18) * k, y * k);
     final center = o(256, 256);
     Paint ring(Color color, double width) => Paint()
       ..color = color
@@ -261,6 +261,17 @@ class _ReelPainter extends CustomPainter {
     canvas.drawCircle(o(256.0, 233.9), 6.3 * k, Paint()..color = const Color(0xFF0B0B0E));
     canvas.drawCircle(o(275.1, 267.0), 6.3 * k, Paint()..color = const Color(0xFF0B0B0E));
     canvas.drawCircle(o(236.9, 267.0), 6.3 * k, Paint()..color = const Color(0xFF0B0B0E));
+    final pointer = Path()
+      ..moveTo(o(256.0, 93.0).dx, o(256.0, 93.0).dy)
+      ..lineTo(o(221.0, 6.0).dx, o(221.0, 6.0).dy)
+      ..lineTo(o(291.0, 6.0).dx, o(291.0, 6.0).dy)
+      ..close();
+    canvas.drawPath(pointer, Paint()
+      ..color = const Color(0xFF0B0B0E)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9 * k
+      ..strokeJoin = StrokeJoin.round);
+    canvas.drawPath(pointer, Paint()..color = const Color(0xFFF5F5F7));
   }
 
   @override

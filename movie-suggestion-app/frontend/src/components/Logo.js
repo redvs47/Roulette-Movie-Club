@@ -1,11 +1,11 @@
 import React from 'react';
 
 // Reel Society mark: a classic spoked film reel in four colors, one per step of a
-// movie night (suggest, spin, watch, review), with film wound inside the windows.
+// movie night (suggest, spin, watch, review), with film wound inside the windows and a pointer on top, so it also reads as the wheel.
 // Same drawing as public/logo.svg and the mobile BrandMark.
 function Logo({ size = 30, title }) {
   return (
-    <svg className="brand-mark" width={size} height={size} viewBox="40 40 432 432"
+    <svg className="brand-mark" width={size} height={size} viewBox="18 0 476 476"
       role={title ? 'img' : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
       <path d="M256 256L107.5 107.5A210 210 0 0 1 404.5 107.5Z" fill="#b8862f" />
       <path d="M256 256L404.5 107.5A210 210 0 0 1 404.5 404.5Z" fill="#1f5f8b" />
@@ -21,6 +21,7 @@ function Logo({ size = 30, title }) {
       <circle cx="256.0" cy="233.9" r="6.3" fill="#0b0b0e" />
       <circle cx="275.1" cy="267.0" r="6.3" fill="#0b0b0e" />
       <circle cx="236.9" cy="267.0" r="6.3" fill="#0b0b0e" />
+      <path d="M256 93L221 6L291 6Z" fill="#f5f5f7" stroke="#0b0b0e" strokeWidth="9" strokeLinejoin="round" paintOrder="stroke" />
     </svg>
   );
 }

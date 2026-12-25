@@ -15,7 +15,7 @@ movie night as a big banner (poster, status, and the spin or "open" button), wit
 rows under it: other movie nights, past picks and your clubs. The app is renamed Reel
 Society, and invite links are now `reelsociety://join/CODE`. The new logo is a classic spoked
 film reel in four deep colors, one per step (suggest, spin, watch, review), with film wound
-inside the windows; it's the web favicon and the Android and iOS app icons.
+inside the windows and a pointer on top, so it also reads as the wheel; it's the web favicon and the Android and iOS app icons.
 
 ## How
 
