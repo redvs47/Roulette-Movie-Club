@@ -443,8 +443,9 @@ function createApp() {
 
   async function sessionView(sessionId, userId, isLeader) {
     const session = await db.getAsync(`${SESSION_SELECT} WHERE ms.id = ?`, [sessionId]);
-    const [{ count: memberCount }, mine, myReview, mySuggestion] = await Promise.all([
+    const [{ count: memberCount }, { count: reviewCount }, mine, myReview, mySuggestion] = await Promise.all([
       db.getAsync('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [session.group_id]),
+      db.getAsync('SELECT COUNT(*) AS count FROM video_reviews WHERE session_id = ?', [sessionId]),
       db.getAsync('SELECT has_watched, personal_watch_date FROM user_watch_status WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
       db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
       db.getAsync('SELECT id FROM movie_suggestions WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
@@ -453,6 +454,8 @@ function createApp() {
       ...session,
       is_leader: isLeader ? 1 : 0,
       member_count: memberCount,
+      review_count: reviewCount,
+      can_respin: isLeader && ['voting', 'watching'].includes(session.status) && reviewCount === 0,
       me: {
         has_suggested: Boolean(mySuggestion),
         has_watched: Boolean(mine && mine.has_watched),
@@ -613,6 +616,54 @@ function createApp() {
       });
     }));
 
+  // Leader only: pick again from the other suggestions, before any review is posted.
+  // Watch dates and "watched" marks reset because they were for the old movie.
+  app.post('/api/sessions/:sessionId/respin', authenticateToken, requireSessionMember, requireLeader,
+    requireStatus('voting', 'watching'), ah(async (req, res) => {
+      const session = req.movieSession;
+      const picked = await db.transaction(async () => {
+        const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM video_reviews WHERE session_id = ?', [session.id]);
+        if (count > 0) throw new HttpError(409, "Reviews are already posted, so the movie can't be re-spun");
+
+        const suggestions = await db.allAsync(
+          'SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
+          [session.id]
+        );
+        const others = suggestions.filter(s => s.id !== session.selected_movie_id);
+        if (others.length === 0) throw new HttpError(400, 'There are no other suggestions to pick from');
+
+        const selected = others[crypto.randomInt(others.length)];
+        const deadline = new Date(Date.now() + (session.deadline_duration || 7) * 86400000).toISOString();
+        const nextStatus = session.watch_model === 'party' ? 'voting' : 'watching';
+
+        const { changes } = await db.runAsync(
+          `UPDATE movie_sessions
+              SET selected_movie_id = ?, status = ?, deadline_date = ?, scheduled_watch_time = NULL, watch_date = NULL
+            WHERE id = ? AND selected_movie_id = ? AND status IN ('voting', 'watching')`,
+          [selected.id, nextStatus, deadline, session.id, session.selected_movie_id]
+        );
+        if (changes === 0) throw new HttpError(409, 'The movie night changed. Reload and try again.');
+        await db.runAsync('DELETE FROM user_watch_status WHERE session_id = ?', [session.id]);
+        await db.runAsync('DELETE FROM sent_reminders WHERE session_id = ?', [session.id]);
+        return { selected, suggestions, deadline, nextStatus };
+      });
+
+      const { selected, suggestions, deadline, nextStatus } = picked;
+      await notify(() => notificationService.notifyMovieSelected(session.id, session.group_id, selected.movie_title));
+      if (nextStatus === 'voting') {
+        await notify(() => notificationService.notifyVotingOpened(session.id, session.group_id, selected.movie_title));
+      }
+      res.json({
+        message: 'Movie re-spun',
+        selectedMovie: selected,
+        selectedSuggestionId: selected.id,
+        candidates: suggestions.map(s => ({ id: s.id, movie_title: s.movie_title, poster_path: s.poster_path })),
+        status: nextStatus,
+        deadline_date: deadline,
+        tmdbId: selected.tmdb_id,
+      });
+    }));
+
   // ==================== WATCH STATUS ====================
 
   // Everyone in the group, with their watch date, watched and review status
@@ -682,7 +733,8 @@ function createApp() {
     return slots.map(s => ({ ...s, voters: s.voters ? s.voters.split(', ') : [] }));
   }
 
-  app.post('/api/sessions/:sessionId/vote-slots', authenticateToken, requireSessionMember, requireLeader,
+  // Any member can offer times; the leader locks in the winner
+  app.post('/api/sessions/:sessionId/vote-slots', authenticateToken, requireSessionMember,
     requireStatus('voting'), ah(async (req, res) => {
       const { proposedTimes } = req.body;
       if (!Array.isArray(proposedTimes) || proposedTimes.length === 0 || proposedTimes.length > 12) {

@@ -171,6 +171,10 @@ class ApiService {
   Future<PickResult> spin(int id) async =>
       PickResult.fromJson(Map<String, dynamic>.from(await post('/sessions/$id/select-movie')));
 
+  /// Leader only, before any review: picks again from the other suggestions
+  Future<PickResult> respin(int id) async =>
+      PickResult.fromJson(Map<String, dynamic>.from(await post('/sessions/$id/respin')));
+
   Future<List<MemberStatus>> getWatchStatus(int id) async => ((await get('/sessions/$id/watch-status')) as List)
       .map((m) => MemberStatus.fromJson(Map<String, dynamic>.from(m)))
       .toList();

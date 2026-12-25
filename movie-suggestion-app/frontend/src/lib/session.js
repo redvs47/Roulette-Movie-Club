@@ -78,6 +78,7 @@ export function sessionView(session) {
       (session.watch_model === 'solo' && Boolean(me.personal_watch_date))
     ),
     isLeader: Number(session.is_leader) === 1,
+    canRespin: Boolean(session.can_respin),
   };
 }
 

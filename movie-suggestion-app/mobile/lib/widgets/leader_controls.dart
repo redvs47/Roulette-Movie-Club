@@ -9,8 +9,9 @@ import 'common.dart';
 class LeaderControls extends StatelessWidget {
   final MovieSession session;
   final VoidCallback onChanged;
+  final VoidCallback? onRespin;
 
-  const LeaderControls({super.key, required this.session, required this.onChanged});
+  const LeaderControls({super.key, required this.session, required this.onChanged, this.onRespin});
 
   Future<void> _run(BuildContext context, Future<void> Function() action, String done) async {
     try {
@@ -47,6 +48,30 @@ class LeaderControls extends StatelessWidget {
                   .toList(),
             ),
             const SizedBox(height: AppSpace.md),
+          ],
+          if (session.canRespin && onRespin != null) ...[
+            OutlinedButton.icon(
+              icon: const Icon(Icons.casino_outlined),
+              label: const Text('Re-spin the movie'),
+              onPressed: () async {
+                final yes = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Spin again?'),
+                    content: const Text("The roulette picks a different movie. Everyone's watch dates and \"watched\" marks reset."),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep this movie')),
+                      TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Re-spin')),
+                    ],
+                  ),
+                );
+                if (yes == true) onRespin!();
+              },
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: AppSpace.xs, bottom: AppSpace.md),
+              child: Text('Available until someone posts a review.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
+            ),
           ],
           OutlinedButton(
             style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),

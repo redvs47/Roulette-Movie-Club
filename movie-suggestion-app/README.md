@@ -13,14 +13,15 @@ else's reviews and the group chat.
    the details page shows cast, crew and where to stream it.
 4. **Watch.** The leader chooses the mode:
    - **Solo Mode:** a 1, 2 or 3 week deadline; each member sets their own watch date.
-   - **Party Mode:** the leader offers times, members vote, the most votes wins.
+   - **Party Mode:** any member adds times, everyone votes, and the leader locks in
+     the time with the most votes.
 5. **Tap "I've watched the movie"**. A board shows who has watched and reviewed.
 6. **Post a video review** (3 minutes max). That unlocks the reviews and the chat.
 7. **Chat** like a group text, with text and video. Reviews post into it automatically.
 
 Also: 15 notification types with per-type settings and per-club mute, Add to Google
-or Apple Calendar (or a .ics file), and leader controls to extend the deadline or
-close the movie night.
+or Apple Calendar (or a .ics file), and leader controls to re-spin the movie (until
+the first review is posted), extend the deadline or close the movie night.
 
 ## Stack
 
@@ -111,7 +112,8 @@ and login.
   `POST /groups/:id/pending/:pendingId/approve|deny`, `GET/POST /groups/:id/mute`
 - Sessions: `POST /sessions`, `GET /sessions/:id`, `PUT /sessions/:id/watch-mode`,
   `GET /groups/:id/active-session`, `GET /groups/:id/sessions`
-- Picking: `GET/POST /sessions/:id/suggestions`, `POST /sessions/:id/select-movie`
+- Picking: `GET/POST /sessions/:id/suggestions`, `POST /sessions/:id/select-movie`,
+  `POST /sessions/:id/respin` (leader, before any review)
 - Watching: `GET /sessions/:id/watch-status`, `POST /sessions/:id/watch-date`,
   `POST /sessions/:id/mark-watched`
 - Party Mode: `GET/POST /sessions/:id/vote-slots`, `POST /sessions/:id/vote`,

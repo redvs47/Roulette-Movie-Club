@@ -114,10 +114,10 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
     if (yes == true) await _run(() => _api.suggest(widget.sessionId, movie));
   }
 
-  Future<void> _spin() async {
+  Future<void> _spin({bool respin = false}) async {
     setState(() => _spinning = true);
     try {
-      final result = await _api.spin(widget.sessionId);
+      final result = respin ? await _api.respin(widget.sessionId) : await _api.spin(widget.sessionId);
       if (!mounted) return;
       await RevealOverlay.show(context, result);
       await _load();
@@ -192,7 +192,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                 if (view.stage == 'closed')
                   const EmptyState(icon: Icons.check_circle_outline, title: 'This movie night is closed', message: 'Thanks for watching together.'),
                 if (view.showCalendar) ...[const SizedBox(height: AppSpace.lg), CalendarButtons(sessionId: s.id)],
-                if (view.isLeader && s.status != 'closed') ...[const SizedBox(height: AppSpace.lg), LeaderControls(session: s, onChanged: _load)],
+                if (view.isLeader && s.status != 'closed') ...[const SizedBox(height: AppSpace.lg), LeaderControls(session: s, onChanged: _load, onRespin: () => _spin(respin: true))],
               ],
             ),
           ),
@@ -282,7 +282,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
           ),
         const SizedBox(height: AppSpace.xl),
         ElevatedButton(
-          onPressed: canSpin(s, _suggestions) && !_spinning ? _spin : null,
+          onPressed: canSpin(s, _suggestions) && !_spinning ? () => _spin() : null,
           style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
           child: Text(_spinning ? 'Spinning…' : 'Spin the roulette'),
         ),

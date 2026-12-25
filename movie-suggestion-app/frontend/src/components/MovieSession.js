@@ -81,10 +81,10 @@ function MovieSession({ user }) {
     }
   };
 
-  const spin = async () => {
+  const spin = async (respin = false) => {
     setError('');
     try {
-      const res = await api.post(`/sessions/${sessionId}/select-movie`);
+      const res = await api.post(`/sessions/${sessionId}/${respin === true ? 'respin' : 'select-movie'}`);
       setReveal(res.data);
     } catch (err) {
       setError(errorMessage(err, 'Could not pick a movie'));
@@ -140,7 +140,7 @@ function MovieSession({ user }) {
           <aside className="stack" style={{ gap: 'var(--sp-5)' }}>
             {view.showCalendar && <CalendarButtons sessionId={session.id} onError={setError} />}
             {view.isLeader && session.status !== 'closed' && (
-              <LeaderControls session={session} onChanged={load} onError={setError} />
+              <LeaderControls session={session} canRespin={view.canRespin} onRespin={() => spin(true)} onChanged={load} onError={setError} />
             )}
           </aside>
         </div>

@@ -65,6 +65,20 @@ void main() {
     expect(m.content, 'hi');
   });
 
+  test('re-spin calls the leader route and reads the new pick', () async {
+    final a = api((_) => {
+          'selectedMovie': {'id': 2, 'user_id': 1, 'username': 'ana', 'movie_title': 'Alien'},
+          'candidates': [
+            {'id': 1, 'movie_title': 'Heat'},
+            {'id': 2, 'movie_title': 'Alien'}
+          ],
+        });
+    final r = await a.respin(7);
+    expect(sent.single.url.path, '/api/sessions/7/respin');
+    expect(r.selected.movieTitle, 'Alien');
+    expect(r.candidates.length, 2);
+  });
+
   test('approve calls the pending-request route', () async {
     final a = api((_) => {'message': 'ok'});
     await a.decidePending(3, 11, 'approve');

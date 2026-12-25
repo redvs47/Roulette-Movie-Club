@@ -9,7 +9,7 @@ import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import 'common.dart';
 
-/// Party Mode: leader proposes times, members vote, most votes wins
+/// Party Mode: anyone adds times, everyone votes, the leader locks in the winner
 class VotingPanel extends StatefulWidget {
   final MovieSession session;
   final VoidCallback onChanged;
@@ -111,14 +111,14 @@ class _VotingPanelState extends State<VotingPanel> {
 
     return SectionCard(
       title: 'When should we watch?',
-      subtitle: 'Tap every time that works for you. The time with the most votes wins.',
+      subtitle: 'Tap every time that works for you. The leader locks in the time with the most votes.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (days.isEmpty)
             EmptyState(
               icon: Icons.event_outlined,
-              title: widget.session.isLeader ? 'Add a few times to open the vote' : 'The leader is choosing some times',
+              title: 'No times yet. Add a few to open the vote',
             ),
           for (final day in days) ...[
             Padding(
@@ -166,13 +166,11 @@ class _VotingPanelState extends State<VotingPanel> {
               child: Text(_saving ? 'Saving…' : (saved.isEmpty ? 'Save my votes' : 'Update my votes')),
             ),
           ],
+          const SizedBox(height: AppSpace.lg),
+          const Divider(),
+          const SizedBox(height: AppSpace.md),
+          OutlinedButton.icon(onPressed: _addTime, icon: const Icon(Icons.add), label: const Text('Add a time that works for you')),
           if (widget.session.isLeader) ...[
-            const SizedBox(height: AppSpace.lg),
-            const Divider(),
-            const SizedBox(height: AppSpace.md),
-            const Text('Leader', style: TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: AppSpace.sm),
-            OutlinedButton.icon(onPressed: _addTime, icon: const Icon(Icons.add), label: const Text('Add a time')),
             const SizedBox(height: AppSpace.sm),
             ElevatedButton(onPressed: leading.isEmpty ? null : _finalize, child: const Text('Lock in the winning time')),
           ],

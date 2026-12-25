@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import api, { errorMessage } from '../../api';
 import { groupSlotsByDay, leadingSlotIds, toLocalInputValue, fromLocalInputValue, formatDateTime } from '../../lib/session';
 
-// Party Mode: the leader proposes times, everyone votes, most votes wins
+// Party Mode: anyone adds times, everyone votes, the leader locks in the winner
 function VotingCalendar({ session, view, onChanged, onError }) {
   const [slots, setSlots] = useState(null);
   const [chosen, setChosen] = useState(new Set());
@@ -76,10 +76,10 @@ function VotingCalendar({ session, view, onChanged, onError }) {
   return (
     <section className="card" aria-labelledby="vote-title">
       <h2 id="vote-title">When should we watch?</h2>
-      <p className="muted">Tap every time that works for you. The time with the most votes wins.</p>
+      <p className="muted">Tap every time that works for you. The leader locks in the time with the most votes.</p>
 
       {days.length === 0 ? (
-        <div className="empty">{view.isLeader ? 'Add a few times below to open the vote.' : 'The leader is choosing some times. Check back soon.'}</div>
+        <div className="empty">No times yet. Add a few below to open the vote.</div>
       ) : (
         <div className="week">
           {days.map(day => (
@@ -114,9 +114,8 @@ function VotingCalendar({ session, view, onChanged, onError }) {
         </div>
       )}
 
-      {view.isLeader && (
-        <div style={{ marginTop: 'var(--sp-5)', paddingTop: 'var(--sp-4)', borderTop: '1px solid var(--border)' }}>
-          <h3>Leader: add times</h3>
+      <div style={{ marginTop: 'var(--sp-5)', paddingTop: 'var(--sp-4)', borderTop: '1px solid var(--border)' }}>
+          <h3>Add times that work for you</h3>
           {newTimes.map((value, i) => (
             <div className="row" key={i} style={{ marginBottom: 8 }}>
               <label className="visually-hidden" htmlFor={`slot-${i}`}>Time option {i + 1}</label>
@@ -127,10 +126,11 @@ function VotingCalendar({ session, view, onChanged, onError }) {
           <div className="row">
             <button type="button" className="btn btn-ghost" onClick={() => setNewTimes(list => [...list, ''])}>+ Another time</button>
             <button type="button" className="btn btn-secondary" onClick={addSlots} disabled={!newTimes.some(Boolean)}>Add to the vote</button>
-            <button type="button" className="btn btn-primary" onClick={finalize} disabled={leading.size === 0}>Lock in the winning time</button>
+            {view.isLeader && (
+              <button type="button" className="btn btn-primary" onClick={finalize} disabled={leading.size === 0}>Lock in the winning time</button>
+            )}
           </div>
-        </div>
-      )}
+      </div>
     </section>
   );
 }

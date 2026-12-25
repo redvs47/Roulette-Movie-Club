@@ -6,34 +6,44 @@ after the pick, the web reviews section crashed, mobile couldn't join groups or 
 movies, and the published JWT secret let anyone forge a login.
 
 After: every group and session route checks membership (and leadership where needed),
-videos and calendar feeds use signed links, and the whole flow works on web and mobile:
-join, suggest, spin with a reveal, Solo or Party Mode, watched board, 3-minute video
-reviews that unlock the chat, notifications, calendar export and leader controls. Both
-apps share one dark theme in Ruber+ blue.
+videos and calendar feeds use signed links, and the flow works end to end in the API
+and web: join, suggest, spin with a reveal, Solo or Party Mode, watched board, 3-minute
+video reviews that unlock the chat, notifications, calendar export and leader controls
+(including a re-spin before the first review). The mobile app has the same flow. Both
+apps share one dark theme in Ruber+ blue (#027ac3).
 
 ## How
 
-- **Backend:** routes moved to `backend/app.js` with shared member/leader checks and
-  async helpers; `server.js` only starts the app and the reminder scheduler. Statuses now
-  go `collecting_suggestions` → `voting` (Party) → `watching` → `closed`. Old databases
-  are migrated on start. `backend/.env` is no longer tracked; `.env.example` has
-  placeholders for the TMDB key and read access token.
-- **Web:** rebuilt components on CSS variables in `index.css`; flow logic lives in
+- **Backend:** routes moved to `backend/app.js` with shared member/leader checks;
+  `server.js` starts the app and a reminder scheduler. Statuses go
+  `collecting_suggestions` → `voting` (Party) → `watching` → `closed`. Old databases are
+  migrated on start. `backend/.env` is no longer tracked; `.env.example` has placeholders
+  for the TMDB key and read access token, and the server refuses a weak `JWT_SECRET`.
+- **Party Mode:** any member adds time slots; only the leader locks in the winner.
+- **Re-spin:** leader only, picks from the other suggestions, resets watch dates and
+  "watched" marks, and is blocked once any review is posted.
+- **Web:** components rebuilt on CSS variables in `index.css`; flow logic in
   `src/lib/session.js` with unit tests.
-- **Mobile:** rebuilt screens on `lib/theme/app_theme.dart`; API calls in one service
-  with request-shape tests; invite links via `rouletteclub://join/CODE`.
-- **Merged** the parallel `claude/finish-app-rXfU6` branch's front-end work first, then
-  rewrote the front ends on top of it.
+- **Mobile:** screens rebuilt on `lib/theme/app_theme.dart`; API calls in one service with
+  request-shape tests; invite links via `rouletteclub://join/CODE`.
+- **History:** the parallel `claude/finish-app-rXfU6` front-end work was merged first. The
+  old `backend/.env` and TMDB values were removed from both branches' history
+  (force-pushed); `main` was not touched.
 
-## Tests
+## What was tested
 
-- `backend`: `npm test` (node:test, throwaway database): security checks plus one test
-  per core-flow bug.
-- `frontend`: `npm test` for the flow helpers.
-- `mobile`: `flutter test` for flow helpers and API request shapes.
+- `backend`: `npm test` passes, 30 of 30 (node:test, throwaway database): security checks,
+  one test per core-flow bug, member time slots and the leader re-spin.
+- `frontend`: `npm test` passes, 16 of 16; `CI=true npm run build` compiles with no warnings.
 
-## Not done here
+## Not tested yet
 
-- TMDB calls need a new key (the old one was in git history and should be regenerated).
-- Old `.env` values are still in git history.
-- Push notifications (in-app only for now).
+- Nobody has clicked through the web app in a browser.
+- The Flutter app has not been built or run; `flutter test` has not been run.
+- No real TMDB calls: a new key or read access token is needed in `backend/.env`.
+- Push notifications are not included (in-app only).
+
+Anyone with an older clone of this branch should re-clone it, because its history was
+rewritten.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

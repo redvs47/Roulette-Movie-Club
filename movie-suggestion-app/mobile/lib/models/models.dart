@@ -128,6 +128,7 @@ class MovieSession {
   final String? overview;
   final bool isLeader;
   final int memberCount;
+  final bool canRespin;
   final MyStatus me;
 
   MovieSession({
@@ -147,6 +148,7 @@ class MovieSession {
     this.overview,
     required this.isLeader,
     required this.memberCount,
+    this.canRespin = false,
     required this.me,
   });
 
@@ -170,6 +172,7 @@ class MovieSession {
         overview: j['overview'],
         isLeader: _bool(j['is_leader']),
         memberCount: _int(j['member_count'], 1),
+        canRespin: _bool(j['can_respin']),
         me: MyStatus.fromJson(j['me'] is Map ? Map<String, dynamic>.from(j['me'] as Map) : null),
       );
 }

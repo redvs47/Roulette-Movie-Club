@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import api, { errorMessage } from '../../api';
 import { formatDateTime } from '../../lib/session';
 
-function LeaderControls({ session, onChanged, onError }) {
+function LeaderControls({ session, canRespin, onRespin, onChanged, onError }) {
   const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmRespin, setConfirmRespin] = useState(false);
   const canExtend = ['voting', 'watching'].includes(session.status);
 
   const extend = async days => {
@@ -39,6 +40,22 @@ function LeaderControls({ session, onChanged, onError }) {
             ))}
           </div>
         </>
+      )}
+      {canRespin && (
+        <div style={{ marginBottom: 'var(--sp-4)' }}>
+          {confirmRespin ? (
+            <div className="stack">
+              <p style={{ margin: 0 }}>Spin again for a different movie? Everyone's watch dates and "watched" marks reset.</p>
+              <div className="row">
+                <button type="button" className="btn btn-primary" onClick={() => { setConfirmRespin(false); onRespin(); }}>Re-spin</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setConfirmRespin(false)}>Keep this movie</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-secondary btn-block" onClick={() => setConfirmRespin(true)}>Re-spin the movie</button>
+          )}
+          <p className="subtle" style={{ marginTop: 6, marginBottom: 0 }}>Available until someone posts a review.</p>
+        </div>
       )}
       {confirmClose ? (
         <div className="stack">

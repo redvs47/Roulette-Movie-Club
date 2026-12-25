@@ -83,6 +83,13 @@ describe('session view', () => {
     expect(sessionView({ ...base, me: {} }).showCalendar).toBe(true);
   });
 
+  test('the re-spin button follows the server\'s can_respin flag', () => {
+    const s = { status: 'watching', watch_model: 'solo', selected_movie_id: 1, is_leader: 1, me: {} };
+    expect(sessionView({ ...s, can_respin: true }).canRespin).toBe(true);
+    expect(sessionView({ ...s, can_respin: false }).canRespin).toBe(false);
+    expect(sessionView(s).canRespin).toBe(false);
+  });
+
   test('only the leader gets the watch mode picker', () => {
     const s = { status: 'collecting_suggestions', me: {} };
     expect(sessionView({ ...s, is_leader: 1 }).canChooseMode).toBe(true);

@@ -84,6 +84,11 @@ void main() {
       expect(canSpin(s, [...one, Suggestion(id: 2, userId: 2, username: 'b', movieTitle: 'B')]), isTrue);
     });
 
+    test('the re-spin follows the server flag', () {
+      expect(SessionView.of(session({'is_leader': 1, 'can_respin': true})).canRespin, isTrue);
+      expect(SessionView.of(session({'is_leader': 1, 'can_respin': false})).canRespin, isFalse);
+    });
+
     test('only the leader picks the watch mode', () {
       expect(SessionView.of(session({'status': 'collecting_suggestions', 'is_leader': 1})).canChooseMode, isTrue);
       expect(SessionView.of(session({'status': 'collecting_suggestions'})).canChooseMode, isFalse);

@@ -73,6 +73,7 @@ class SessionView {
   final bool chatUnlocked;
   final bool showCalendar;
   final bool isLeader;
+  final bool canRespin;
 
   SessionView({
     required this.stage,
@@ -84,6 +85,7 @@ class SessionView {
     required this.chatUnlocked,
     required this.showCalendar,
     required this.isLeader,
+    required this.canRespin,
   });
 
   factory SessionView.of(MovieSession s) {
@@ -99,6 +101,7 @@ class SessionView {
       showCalendar: s.isPicked &&
           ((!s.isSolo && s.scheduledWatchTime != null) || (s.isSolo && s.me.personalWatchDate != null)),
       isLeader: s.isLeader,
+      canRespin: s.canRespin,
     );
   }
 }

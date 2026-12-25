@@ -311,6 +311,39 @@ test('the random pick happens once and cannot be re-spun', async () => {
   assert.equal(again.status, 409);
 });
 
+test('only the leader can re-spin, it picks a different movie and resets watch plans', async () => {
+  const c = await pickedSession();
+  const first = c.pick.selectedMovie;
+  const date = new Date(Date.now() + 2 * 86400000).toISOString();
+  await call('POST', `/api/sessions/${c.sessionId}/watch-date`, c.members[0].token, { watchDate: date });
+  await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, c.members[0].token);
+
+  const byMember = await call('POST', `/api/sessions/${c.sessionId}/respin`, c.members[0].token);
+  assert.equal(byMember.status, 403);
+
+  const view = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  assert.equal(view.data.can_respin, true);
+
+  const r = await call('POST', `/api/sessions/${c.sessionId}/respin`, c.leader.token);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.notEqual(r.data.selectedMovie.id, first.id, 'the re-spin lands on another suggestion');
+  assert.equal(r.data.candidates.length, 2);
+
+  const status = await call('GET', `/api/sessions/${c.sessionId}/watch-status`, c.leader.token);
+  const member = status.data.find(m => m.user_id === c.members[0].id);
+  assert.equal(member.has_watched, 0);
+  assert.equal(member.personal_watch_date, null);
+});
+
+test('no re-spin once a review is posted', async () => {
+  const c = await pickedSession();
+  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.members[0].token, videoForm(20));
+  const view = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  assert.equal(view.data.can_respin, false);
+  const r = await call('POST', `/api/sessions/${c.sessionId}/respin`, c.leader.token);
+  assert.equal(r.status, 409);
+});
+
 test('Solo Mode moves to watching, so the review step is reachable', async () => {
   const c = await pickedSession();
   const s = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
@@ -413,10 +446,15 @@ test('Party Mode: voting again does not inflate counts, and the top slot wins', 
 
   const t1 = new Date(Date.now() + 3 * 86400000).toISOString();
   const t2 = new Date(Date.now() + 4 * 86400000).toISOString();
+  // Any member can offer times; repeats of the same time are merged
   const memberSlots = await call('POST', `/api/sessions/${c.sessionId}/vote-slots`, c.members[0].token, { proposedTimes: [t1] });
-  assert.equal(memberSlots.status, 403, 'only the leader proposes times');
+  assert.equal(memberSlots.status, 200, 'members can add times');
   const slots = await call('POST', `/api/sessions/${c.sessionId}/vote-slots`, c.leader.token, { proposedTimes: [t1, t2] });
+  assert.equal(slots.data.slots.length, 2);
   const [a, b] = slots.data.slots;
+  const outsider = await user('out');
+  const foreignAdd = await call('POST', `/api/sessions/${c.sessionId}/vote-slots`, outsider.token, { proposedTimes: [t1] });
+  assert.equal(foreignAdd.status, 403, 'non-members cannot add times');
 
   // Leader votes for A three times, then switches to B
   for (let i = 0; i < 3; i++) await call('POST', `/api/sessions/${c.sessionId}/vote`, c.leader.token, { slotIds: [a.id] });
@@ -429,6 +467,8 @@ test('Party Mode: voting again does not inflate counts, and the top slot wins', 
   const foreign = await call('POST', `/api/sessions/${c.sessionId}/vote`, c.leader.token, { slotIds: [999999] });
   assert.equal(foreign.status, 400);
 
+  const memberFinalize = await call('POST', `/api/sessions/${c.sessionId}/finalize-vote`, c.members[0].token);
+  assert.equal(memberFinalize.status, 403, 'only the leader locks in the time');
   const fin = await call('POST', `/api/sessions/${c.sessionId}/finalize-vote`, c.leader.token);
   assert.equal(fin.status, 200);
   assert.equal(fin.data.watchTime, t2);
