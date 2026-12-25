@@ -13,9 +13,9 @@ video reviews that unlock the chat, notifications, calendar export and leader co
 apps share one dark theme in Ruber+ blue (#027ac3). The home screen leads with your current
 movie night as a big banner (poster, status, and the spin or "open" button), with poster
 rows under it: other movie nights, past picks and your clubs. The app is renamed Reel
-Society, and invite links are now `reelsociety://join/CODE`. The new logo is a film reel in
-four deep colors, one per step (suggest, spin, watch, review), with a strip of film running
-off it; it's the web favicon and the Android and iOS app icons.
+Society, and invite links are now `reelsociety://join/CODE`. The new logo is a classic spoked
+film reel in four deep colors, one per step (suggest, spin, watch, review), with film wound
+inside the windows; it's the web favicon and the Android and iOS app icons.
 
 ## How
 
