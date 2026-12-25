@@ -112,13 +112,7 @@ p { margin: 0 0 var(--sp-3); }
 
 .brand { display: flex; align-items: center; gap: var(--sp-2); font-weight: 800; color: var(--text); font-size: var(--fs-md); }
 .brand:hover { text-decoration: none; }
-.brand-mark {
-  width: 26px; height: 26px; border-radius: 50%;
-  background: conic-gradient(var(--accent) 0 45deg, var(--surface-3) 45deg 90deg, var(--accent) 90deg 135deg,
-    var(--surface-3) 135deg 180deg, var(--accent) 180deg 225deg, var(--surface-3) 225deg 270deg,
-    var(--accent) 270deg 315deg, var(--surface-3) 315deg 360deg);
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--border);
-}
+.brand-mark { flex-shrink: 0; display: block; }
 .page { max-width: 1200px; margin: 0 auto; padding: 96px var(--sp-6) var(--sp-6); }
 .page.narrow { max-width: 440px; }
 .section { margin-bottom: var(--sp-6); }

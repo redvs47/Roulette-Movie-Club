@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -163,7 +165,9 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// The wheel mark: alternating accent and dark wedges
+/// The Reel Society mark: a film reel in four colors, one per step of a movie
+/// night (suggest, spin, watch, review), with a pointer so it also reads as the
+/// wheel. Same geometry as frontend/public/logo.svg (a 512 grid).
 class BrandMark extends StatelessWidget {
   final double size;
 
@@ -171,21 +175,52 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(width: size, height: size, child: CustomPaint(painter: _WheelPainter()));
+    return Semantics(
+      label: 'Reel Society logo',
+      child: SizedBox(width: size, height: size, child: CustomPaint(painter: _ReelPainter())),
+    );
   }
 }
 
-class _WheelPainter extends CustomPainter {
+class _ReelPainter extends CustomPainter {
+  static const _colors = [AppColors.warning, AppColors.accent, AppColors.danger, AppColors.success];
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    const wedges = 8;
-    const sweep = 2 * 3.1415926535 / wedges;
-    for (var i = 0; i < wedges; i++) {
-      final paint = Paint()..color = i.isEven ? AppColors.accent : AppColors.surface3;
-      canvas.drawArc(rect, i * sweep - 3.1415926535 / 2, sweep, true, paint);
+    final k = size.width / 512;
+    final c = Offset(256 * k, 256 * k);
+    final dark = Paint()..color = AppColors.bg;
+    const quarter = math.pi / 2;
+    final reel = Rect.fromCircle(center: c, radius: 200 * k);
+    for (var i = 0; i < 4; i++) {
+      canvas.drawArc(reel, -quarter + i * quarter, quarter, true, Paint()..color = _colors[i]);
     }
-    canvas.drawCircle(rect.center, size.width * 0.14, Paint()..color = AppColors.bg);
+    canvas.drawCircle(c, 174 * k, Paint()
+      ..color = AppColors.bg
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9 * k);
+    final seam = Paint()
+      ..color = AppColors.bg
+      ..strokeWidth = 9 * k;
+    canvas.drawLine(Offset(256 * k, 56 * k), Offset(256 * k, 456 * k), seam);
+    canvas.drawLine(Offset(56 * k, 256 * k), Offset(456 * k, 256 * k), seam);
+    for (var i = 0; i < 4; i++) {
+      final a = -quarter + i * quarter + quarter / 2;
+      canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * (108 * k), 38 * k, dark);
+    }
+    canvas.drawCircle(c, 34 * k, dark);
+    canvas.drawCircle(c, 13 * k, Paint()..color = AppColors.text);
+    final pointer = Path()
+      ..moveTo(256 * k, 94 * k)
+      ..lineTo(231 * k, 28 * k)
+      ..lineTo(281 * k, 28 * k)
+      ..close();
+    canvas.drawPath(pointer, Paint()
+      ..color = AppColors.bg
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9 * k
+      ..strokeJoin = StrokeJoin.round);
+    canvas.drawPath(pointer, Paint()..color = AppColors.text);
   }
 
   @override

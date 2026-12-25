@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import api from '../api';
 import Icon from './Icons';
+import Logo from './Logo';
 
-export function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true" />;
+export function BrandMark({ size = 30 }) {
+  return <Logo size={size} />;
 }
 
 function Layout({ user, onLogout, children }) {
