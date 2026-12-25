@@ -161,24 +161,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (ctx) => _Sheet(
         title: 'Join a club',
         children: [
+          const Text('Got an invite link? Tap it, or paste it here.', style: TextStyle(color: AppColors.text2)),
+          const SizedBox(height: AppSpace.md),
           TextField(
             controller: code,
             autofocus: true,
-            textCapitalization: TextCapitalization.characters,
+            keyboardType: TextInputType.url,
             autocorrect: false,
-            style: const TextStyle(letterSpacing: 2, fontWeight: FontWeight.w700),
-            decoration: const InputDecoration(labelText: 'Invite code or link', hintText: 'A1B2-C3D4'),
+            enableSuggestions: false,
+            decoration: const InputDecoration(labelText: 'Invite link', hintText: 'Paste an invite link'),
           ),
           const SizedBox(height: AppSpace.lg),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: const Text('See the club'),
+            child: const Text('Open invite'),
           ),
         ],
       ),
     );
-    if (go == true && normalizeInviteCode(code.text).length >= 4) await _join(code.text);
+    if (go == true && normalizeInviteCode(code.text).length >= 6) await _join(code.text);
   }
 
   Future<void> _startSession(Group g) async {
@@ -373,8 +375,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             EmptyState(
               icon: Icons.movie_outlined,
               title: 'No clubs yet',
-              message: 'Start one, or ask a friend for their invite code.',
-              action: OutlinedButton(onPressed: _showJoin, child: const Text('Join with a code')),
+              message: 'Start one, or ask a friend for an invite link.',
+              action: OutlinedButton(onPressed: _showJoin, child: const Text('Join with a link')),
             ),
           ...?_groups?.map((g) => Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.lg),
@@ -734,19 +736,9 @@ class _GroupCard extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: AppSpace.md),
-            Container(
-              padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.sm, AppSpace.sm),
-              decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Invite code', style: TextStyle(color: AppColors.text3, fontSize: 12, fontWeight: FontWeight.w700)),
-                    Text(formatInviteCode(group.inviteCode),
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2.5, fontFamily: 'monospace')),
-                  ]),
-                ),
-                FilledButton.tonalIcon(onPressed: onInvite, icon: const Icon(Icons.person_add_alt_1, size: 18), label: const Text('Invite')),
-              ]),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(onPressed: onInvite, icon: const Icon(Icons.person_add_alt_1, size: 18), label: const Text('Invite friends')),
             ),
             const SizedBox(height: AppSpace.md),
             SizedBox(

@@ -12,9 +12,9 @@ import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import 'club_art.dart';
 
-/// Invite friends: the code, a QR code to scan in person, and one-tap sharing to
-/// Messages (iPhone), Google Messages (Android), WhatsApp, Messenger or anything else.
-/// Returns the club with its new code if the leader made one.
+/// Invite friends with a link, like Discord: a QR code to scan in person, the link to
+/// copy, and one-tap sharing to Messages (iPhone), Google Messages (Android), WhatsApp,
+/// Messenger or anything else. Returns the club with its new link if the leader reset it.
 Future<Group?> showInviteSheet(BuildContext context, Group group) => showModalBottomSheet<Group>(
       context: context,
       isScrollControlled: true,
@@ -34,13 +34,12 @@ class InviteSheet extends StatefulWidget {
 
 class _InviteSheetState extends State<InviteSheet> {
   late Group _club = widget.group;
-  bool _scan = false;
   bool _confirmNew = false;
   String _note = '';
   bool _changed = false;
 
   String get _url => inviteUrlFor(_club.inviteCode, _club.inviteUrl, AppConfig.apiOrigin);
-  String get _message => inviteMessage(_club.name, _club.inviteCode, _url);
+  String get _message => inviteMessage(_club.name, _url);
 
   void _say(String text) {
     setState(() => _note = text);
@@ -81,7 +80,7 @@ class _InviteSheetState extends State<InviteSheet> {
         _confirmNew = false;
         _changed = true;
       });
-      _say('New code ready. The old code and link no longer work.');
+      _say('New link ready. The old link no longer works.');
     } on ApiException catch (e) {
       _say(e.message);
     }
@@ -90,8 +89,7 @@ class _InviteSheetState extends State<InviteSheet> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final links = shareLinks(_club.name, _club.inviteCode, _url);
-    final code = formatInviteCode(_club.inviteCode);
+    final links = shareLinks(_club.name, _url);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -100,7 +98,7 @@ class _InviteSheetState extends State<InviteSheet> {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(AppSpace.xl, AppSpace.sm, AppSpace.xl, AppSpace.xl),
+          padding: const EdgeInsets.fromLTRB(AppSpace.xl, AppSpace.sm, AppSpace.xl, AppSpace.lg),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Center(
               child: Container(width: 40, height: 5, decoration: BoxDecoration(color: AppColors.surface3, borderRadius: BorderRadius.circular(3))),
@@ -111,9 +109,8 @@ class _InviteSheetState extends State<InviteSheet> {
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Invite to ${_club.name}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                  Text(_club.isLeader ? 'You approve each person who asks to join' : 'The leader approves each person who asks to join',
-                      style: const TextStyle(color: AppColors.text2, fontSize: 13)),
+                  Text('Invite friends', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  Text('to ${_club.name}', style: const TextStyle(color: AppColors.text2, fontSize: 13)),
                 ]),
               ),
               IconButton(
@@ -122,86 +119,71 @@ class _InviteSheetState extends State<InviteSheet> {
                 icon: const Icon(Icons.close, color: AppColors.text2),
               ),
             ]),
-            const SizedBox(height: AppSpace.md),
+            const SizedBox(height: AppSpace.xl),
             Center(
-              child: SegmentedButton<bool>(
-                segments: const [ButtonSegment(value: false, label: Text('Share')), ButtonSegment(value: true, label: Text('Scan'))],
-                selected: {_scan},
-                showSelectedIcon: false,
-                onSelectionChanged: (v) => setState(() => _scan = v.first),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [BoxShadow(color: Color(0x33027AC3), blurRadius: 28, spreadRadius: 2)],
+                ),
+                padding: const EdgeInsets.all(16),
+                child: QrImageView(
+                  data: _url,
+                  size: 196,
+                  padding: EdgeInsets.zero,
+                  backgroundColor: Colors.white,
+                  errorCorrectionLevel: QrErrorCorrectLevel.M,
+                  semanticsLabel: 'QR code for the ${_club.name} invite link',
+                ),
               ),
             ),
+            const SizedBox(height: AppSpace.md),
+            const Text('Scan with a phone camera to join', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3, fontSize: 13)),
             const SizedBox(height: AppSpace.lg),
-            if (_scan) ...[
-              Center(
-                child: Container(
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.all(10),
-                  child: QrImageView(
-                    data: _url,
-                    size: 200,
-                    padding: EdgeInsets.zero,
-                    backgroundColor: Colors.white,
-                    errorCorrectionLevel: QrErrorCorrectLevel.M,
-                    semanticsLabel: 'QR code for the ${_club.name} invite link',
-                  ),
-                ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(AppSpace.lg, 6, 6, 6),
+              decoration: BoxDecoration(
+                color: AppColors.bg,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(color: AppColors.border),
               ),
-              const SizedBox(height: AppSpace.sm),
-              const Text('Friends point their phone camera here to open the invite.',
-                  textAlign: TextAlign.center, style: TextStyle(color: AppColors.text2, fontSize: 13)),
-            ] else
-              Semantics(
-                button: true,
-                label: 'Invite code $code. Copy',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => _copy(code, 'Code copied.'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    decoration: BoxDecoration(
-                      color: AppColors.bg,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.surface3),
-                    ),
-                    child: Text(code,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 4, fontFamily: 'monospace')),
-                  ),
+              child: Row(children: [
+                Expanded(
+                  child: Text(shortLink(_url), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
-              ),
+                const SizedBox(width: AppSpace.sm),
+                FilledButton.icon(
+                  onPressed: () => _copy(_url, 'Link copied.'),
+                  icon: const Icon(Icons.copy, size: 16),
+                  label: const Text('Copy'),
+                ),
+              ]),
+            ),
             const SizedBox(height: AppSpace.lg),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               _ShareButton(color: const Color(0xFF34C759), icon: Icons.sms_outlined, label: 'Text', onTap: () => _open(links['text']!, 'Messages')),
               _ShareButton(color: const Color(0xFF25D366), icon: Icons.chat_outlined, label: 'WhatsApp', onTap: () => _open(links['whatsapp']!, 'WhatsApp')),
               _ShareButton(color: const Color(0xFF0A7CFF), icon: Icons.forum_outlined, label: 'Messenger', onTap: () => _open(links['messenger']!, 'Messenger')),
-              _ShareButton(icon: Icons.link, label: 'Copy link', onTap: () => _copy(_url, 'Invite link copied.')),
               _ShareButton(icon: Icons.ios_share, label: 'More', onTap: _more),
             ]),
-            const SizedBox(height: AppSpace.lg),
-            Container(
-              padding: const EdgeInsets.all(AppSpace.md),
-              decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(14)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Message that gets shared', style: TextStyle(color: AppColors.text3, fontSize: 12, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text(_message, style: const TextStyle(color: AppColors.text2, fontSize: 14, height: 1.4)),
-              ]),
-            ),
+            const SizedBox(height: AppSpace.md),
+            Text(_club.isLeader ? 'You approve each person who asks to join.' : 'The leader approves each person who asks to join.',
+                textAlign: TextAlign.center, style: const TextStyle(color: AppColors.text3, fontSize: 13)),
             if (_club.isLeader) ...[
-              const SizedBox(height: AppSpace.sm),
+              const SizedBox(height: AppSpace.xs),
               if (_confirmNew)
                 Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: AppSpace.sm, children: [
-                  const Text('The old code and link stop working.', style: TextStyle(color: AppColors.text2, fontSize: 13)),
-                  OutlinedButton(onPressed: _newCode, child: const Text('Make new code')),
-                  TextButton(onPressed: () => setState(() => _confirmNew = false), child: const Text('Keep this one')),
+                  const Text('The current link stops working.', style: TextStyle(color: AppColors.text2, fontSize: 13)),
+                  OutlinedButton(onPressed: _newCode, child: const Text('Make new link')),
+                  TextButton(onPressed: () => setState(() => _confirmNew = false), child: const Text('Keep it')),
                 ])
               else
                 Center(
                   child: TextButton.icon(
                     onPressed: () => setState(() => _confirmNew = true),
                     icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Make a new code'),
+                    label: const Text('Reset link'),
                   ),
                 ),
             ],

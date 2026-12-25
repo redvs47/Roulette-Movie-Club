@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import api, { errorMessage } from '../api';
-import { formatInviteCode, groupInviteUrl, inviteMessage, shareLinks } from '../lib/session';
+import { groupInviteUrl, inviteMessage, shareLinks, shortLink } from '../lib/session';
 import ClubArt from './ClubArt';
 import Icon from './Icons';
 
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
-// Invite friends: the code, a QR code to scan in person, and one-tap sharing to
-// Messages (iPhone), Google Messages (Android), WhatsApp, Messenger or anything else.
+// Invite friends with a link, like Discord: a QR code to scan in person, the link to
+// copy, and one-tap sharing to Messages (iPhone), Google Messages (Android), WhatsApp,
+// Messenger or anything else. Leaders can reset the link.
 function InviteSheet({ group, onClose, onChanged }) {
   const [club, setClub] = useState(group);
-  const [view, setView] = useState('share');
   const [qr, setQr] = useState('');
   const [note, setNote] = useState('');
   const [confirmNew, setConfirmNew] = useState(false);
@@ -22,7 +22,7 @@ function InviteSheet({ group, onClose, onChanged }) {
 
   useEffect(() => {
     let live = true;
-    QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0b0b0e', light: '#ffffff' } })
+    QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#0b0b0e', light: '#ffffff' } })
       .then(svg => { if (live) setQr(svg); })
       .catch(() => { if (live) setQr(''); });
     return () => { live = false; };
@@ -52,20 +52,20 @@ function InviteSheet({ group, onClose, onChanged }) {
         await navigator.share({ title: `Join ${club.name} on Reel Society`, text: inviteMessage(club), url });
       } catch { /* closed the share menu */ }
     } else {
-      copy(inviteMessage(club), 'Invite message copied. Paste it anywhere.');
+      copy(inviteMessage(club), 'Invite copied. Paste it anywhere.');
     }
   };
 
-  const newCode = async () => {
+  const resetLink = async () => {
     try {
       const r = await api.post(`/groups/${club.id}/invite-code`);
       const next = { ...club, invite_code: r.data.invite_code, invite_url: r.data.invite_url };
       setClub(next);
       setConfirmNew(false);
-      say('New code ready. The old code and link no longer work.');
+      say('New link ready. The old link no longer works.');
       onChanged && onChanged(next);
     } catch (err) {
-      say(errorMessage(err, 'Could not make a new code'));
+      say(errorMessage(err, 'Could not make a new link'));
     }
   };
 
@@ -76,47 +76,46 @@ function InviteSheet({ group, onClose, onChanged }) {
         <header className="row" style={{ flexWrap: 'nowrap' }}>
           <ClubArt name={club.name} size={44} />
           <div className="grow">
-            <h2 id="invite-title" style={{ margin: 0 }}>Invite to {club.name}</h2>
-            <p className="subtle" style={{ margin: 0 }}>{isLeader ? 'You approve each person who asks to join' : 'The leader approves each person who asks to join'}</p>
+            <h2 id="invite-title" style={{ margin: 0 }}>Invite friends</h2>
+            <p className="subtle" style={{ margin: 0 }}>to {club.name}</p>
           </div>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="x" size={22} /></button>
         </header>
 
-        <div className="segmented" role="group" aria-label="Invite view">
-          <button type="button" aria-pressed={view === 'share'} onClick={() => setView('share')}>Share</button>
-          <button type="button" aria-pressed={view === 'scan'} onClick={() => setView('scan')}>Scan</button>
+        <div className="invite-qr">
+          {qr
+            ? <div className="qr" role="img" aria-label={`QR code for the ${club.name} invite link`} dangerouslySetInnerHTML={{ __html: qr }} />
+            : <div className="qr qr-empty">QR code unavailable</div>}
+          <p className="subtle">Scan with a phone camera to join</p>
         </div>
 
-        {view === 'scan' ? (
-          <div className="invite-qr">
-            {qr ? <div className="qr" role="img" aria-label={`QR code for the ${club.name} invite link`} dangerouslySetInnerHTML={{ __html: qr }} /> : <div className="qr qr-empty">QR code unavailable</div>}
-            <p className="subtle">Friends point their phone camera here to open the invite.</p>
-          </div>
-        ) : (
-          <button type="button" className="invite-code" onClick={() => copy(formatInviteCode(club.invite_code), 'Code copied.')} aria-label={`Invite code ${formatInviteCode(club.invite_code)}. Copy`}>
-            {formatInviteCode(club.invite_code)}
+        <div className="invite-link">
+          <span className="invite-link-text" title={url}>{shortLink(url)}</span>
+          <button type="button" className="btn btn-primary" onClick={() => copy(url, 'Link copied.')}>
+            <Icon name="copy" size={16} /> Copy
           </button>
-        )}
+        </div>
 
         <div className="share-row">
           <a className="share-app" href={links.text}><span style={{ background: '#34c759' }}><Icon name="message" size={22} /></span>Text</a>
           <a className="share-app" href={links.whatsapp} target="_blank" rel="noreferrer"><span style={{ background: '#25d366' }}><Icon name="message" size={22} /></span>WhatsApp</a>
           {isTouch() && <a className="share-app" href={links.messenger}><span style={{ background: '#0a7cff' }}><Icon name="message" size={22} /></span>Messenger</a>}
-          <button type="button" className="share-app" onClick={() => copy(url, 'Invite link copied.')}><span><Icon name="copy" size={22} /></span>Copy link</button>
           <button type="button" className="share-app" onClick={more}><span><Icon name="share" size={22} /></span>More</button>
         </div>
 
-        <p className="invite-preview"><span className="subtle">Message that gets shared</span>{inviteMessage(club)}</p>
+        <p className="subtle" style={{ margin: 0, textAlign: 'center' }}>
+          {isLeader ? 'You approve each person who asks to join.' : `The leader approves each person who asks to join.`}
+        </p>
 
         {isLeader && (confirmNew ? (
           <div className="row" style={{ justifyContent: 'center' }}>
-            <span className="subtle">The old code and link stop working.</span>
-            <button type="button" className="btn btn-secondary" onClick={newCode}>Make new code</button>
-            <button type="button" className="btn btn-ghost" onClick={() => setConfirmNew(false)}>Keep this one</button>
+            <span className="subtle">The current link stops working.</span>
+            <button type="button" className="btn btn-secondary" onClick={resetLink}>Make new link</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmNew(false)}>Keep it</button>
           </div>
         ) : (
           <button type="button" className="btn btn-ghost" style={{ alignSelf: 'center' }} onClick={() => setConfirmNew(true)}>
-            <Icon name="refresh" size={16} /> Make a new code
+            <Icon name="refresh" size={16} /> Reset link
           </button>
         ))}
         <p className="sheet-note" role="status" aria-live="polite">{note}</p>

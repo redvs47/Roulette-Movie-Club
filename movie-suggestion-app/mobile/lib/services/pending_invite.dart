@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// Holds an invite code from a link until the user is logged in and the
+/// Holds the invite token from a link until the user is logged in and the
 /// dashboard can send the join request
 class PendingInvite extends ChangeNotifier {
   String? code;

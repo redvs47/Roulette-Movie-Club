@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
-import { formatInviteCode, normalizeInviteCode } from '../lib/session';
+import { normalizeInviteCode } from '../lib/session';
 import ClubArt from './ClubArt';
 
 // Opened from an invite link or a typed code: /join/A1B2C3D4.
@@ -42,7 +42,7 @@ function JoinPage() {
       <div className="page narrow">
         <div className="card center stack">
           <h1>Couldn't open that invite</h1>
-          <p className="muted">{message} Code: {formatInviteCode(code)}</p>
+          <p className="muted">{message}</p>
           <Link to="/dashboard" className="btn btn-secondary">Go to your clubs</Link>
         </div>
       </div>

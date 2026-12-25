@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
-import { DEADLINE_OPTIONS, formatInviteCode } from '../lib/session';
+import { DEADLINE_OPTIONS } from '../lib/session';
 import ClubArt from './ClubArt';
 import Icon from './Icons';
 
@@ -46,15 +46,9 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
         </div>
       </div>
 
-      <div className="invite-row">
-        <div className="grow">
-          <div className="subtle">Invite code</div>
-          <div className="code" style={{ background: 'none', padding: 0, fontSize: 18 }}>{formatInviteCode(group.invite_code)}</div>
-        </div>
-        <button type="button" className="btn btn-secondary" onClick={onInvite} style={{ gap: 8 }}>
-          <Icon name="invite" size={18} /> Invite
-        </button>
-      </div>
+      <button type="button" className="btn btn-secondary" onClick={onInvite} style={{ gap: 8, alignSelf: 'flex-start' }}>
+        <Icon name="invite" size={18} /> Invite friends
+      </button>
 
       {session ? (
         <button type="button" className="btn btn-primary" onClick={onOpen}>

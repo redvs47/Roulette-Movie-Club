@@ -172,17 +172,17 @@ export function inviteLink(code, origin = (typeof window !== 'undefined' ? windo
   return `${origin}/join/${code}`;
 }
 
-// People type codes as "a1b2-c3d4", "A1B2 C3D4" or paste the whole link
+// Accepts a pasted link (https://host/join/TOKEN or reelsociety://join/TOKEN) or the token.
+// Tokens are case-sensitive, like Discord's.
 export function normalizeInviteCode(raw) {
   const text = String(raw || '').trim();
   const fromLink = text.match(/\/join\/([0-9A-Za-z-]+)/);
-  return (fromLink ? fromLink[1] : text).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 16);
+  return (fromLink ? fromLink[1] : text).replace(/[^0-9A-Za-z]/g, '').slice(0, 32);
 }
 
-// A1B2C3D4 -> A1B2-C3D4, easier to read out loud
-export function formatInviteCode(code) {
-  const c = normalizeInviteCode(code);
-  return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
+// The link without https://, for showing in a small space
+export function shortLink(url) {
+  return String(url || '').replace(/^https?:\/\//, '');
 }
 
 // The API gives each club a link that shows a preview card in message apps
@@ -191,7 +191,7 @@ export function groupInviteUrl(group) {
 }
 
 export function inviteMessage(group) {
-  return `Join my movie club ${group.name} on Reel Society! Tap ${groupInviteUrl(group)} or enter code ${formatInviteCode(group.invite_code)}.`;
+  return `Join my movie club ${group.name} on Reel Society! ${groupInviteUrl(group)}`;
 }
 
 // One-tap share links. sms:?&body= opens Messages on iPhone and Google Messages on Android.

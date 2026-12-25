@@ -24,11 +24,11 @@ void main() {
     );
   }
 
-  test('joining uses the invite-code route, not a group id', () async {
+  test('joining uses the invite route, not a group id', () async {
     final a = api((_) => {'groupName': 'Friday Club'});
-    final name = await a.joinGroup(' ab12-cd34 ');
+    final name = await a.joinGroup(' https://api.example.com/join/aB3dE5gH7k ');
     expect(sent.single.method, 'POST');
-    expect(sent.single.url.path, '/api/groups/join/AB12CD34');
+    expect(sent.single.url.path, '/api/groups/join/aB3dE5gH7k');
     expect(sent.single.headers['Authorization'], 'Bearer tok');
     expect(name, 'Friday Club');
   });
@@ -119,10 +119,10 @@ void main() {
   test('the club preview and a new code use the invite routes', () async {
     final a = api((req) => req.url.path.endsWith('/invite-code')
         ? {'invite_code': 'NEWC0DE1', 'invite_url': 'https://x/join/NEWC0DE1'}
-        : {'group_id': 4, 'name': 'Horror Hangout', 'leader': 'sam', 'member_count': 3, 'watch_model': 'party', 'invite_code': '5B3D88E1', 'is_member': false, 'is_pending': false});
-    final p = await a.getInvitePreview('5b3d-88e1');
+        : {'group_id': 4, 'name': 'Horror Hangout', 'leader': 'sam', 'member_count': 3, 'watch_model': 'party', 'invite_code': 'hRr6vGx3Nq', 'is_member': false, 'is_pending': false});
+    final p = await a.getInvitePreview('https://reelsociety.example/join/hRr6vGx3Nq');
     expect(sent.last.method, 'GET');
-    expect(sent.last.url.path, '/api/invites/5B3D88E1');
+    expect(sent.last.url.path, '/api/invites/hRr6vGx3Nq');
     expect(p.name, 'Horror Hangout');
     expect(p.memberCount, 3);
     final r = await a.newInviteCode(4);
@@ -137,10 +137,10 @@ void main() {
     final groups = await a.getGroups();
     expect(groups.map((g) => g.name), isNot(contains('Horror Hangout')));
     expect(groups.first.inviteUrl, endsWith('/join/${groups.first.inviteCode}'));
-    final p = await a.getInvitePreview('5B3D-88E1');
+    final p = await a.getInvitePreview('reelsociety.example/join/hRr6vGx3Nq');
     expect(p.isMember, false);
-    expect(await a.joinGroup('5b3d88e1'), 'Horror Hangout');
-    expect((await a.getInvitePreview('5B3D88E1')).isPending, true);
+    expect(await a.joinGroup('hRr6vGx3Nq'), 'Horror Hangout');
+    expect((await a.getInvitePreview('hRr6vGx3Nq')).isPending, true);
     final mine = groups.firstWhere((g) => g.isLeader);
     final fresh = await a.newInviteCode(mine.id);
     expect(fresh.code, isNot(mine.inviteCode));

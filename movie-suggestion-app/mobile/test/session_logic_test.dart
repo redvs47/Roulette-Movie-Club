@@ -121,8 +121,8 @@ void main() {
     });
 
     test('invite codes come out of app links and web links', () {
-      expect(inviteCodeFromUri(Uri.parse('reelsociety://join/ab12cd34')), 'AB12CD34');
-      expect(inviteCodeFromUri(Uri.parse('https://club.example.com/join/AB12CD34')), 'AB12CD34');
+      expect(inviteCodeFromUri(Uri.parse('reelsociety://join/aB3dE5gH7k')), 'aB3dE5gH7k');
+      expect(inviteCodeFromUri(Uri.parse('https://club.example.com/join/aB3dE5gH7k')), 'aB3dE5gH7k');
       expect(inviteCodeFromUri(Uri.parse('https://club.example.com/session/4')), isNull);
     });
 
@@ -182,26 +182,25 @@ void main() {
   });
 
   group('invites', () {
-    test('codes read as A1B2-C3D4 and accept dashes, spaces, lower case and whole links', () {
-      expect(formatInviteCode('a1b2c3d4'), 'A1B2-C3D4');
-      expect(normalizeInviteCode(' a1b2-c3d4 '), 'A1B2C3D4');
-      expect(normalizeInviteCode('https://api.example.com/join/a1b2c3d4'), 'A1B2C3D4');
-      expect(formatInviteCode('ABC'), 'ABC');
+    test('a pasted invite link gives back its token, keeping upper and lower case', () {
+      expect(normalizeInviteCode('https://api.example.com/join/aB3dE5gH7k'), 'aB3dE5gH7k');
+      expect(normalizeInviteCode(' reelsociety://join/aB3dE5gH7k '), 'aB3dE5gH7k');
+      expect(shortLink('https://api.example.com/join/aB3dE5gH7k'), 'api.example.com/join/aB3dE5gH7k');
     });
 
-    test('the shared message and links carry the club, link and code', () {
-      const url = 'https://api.example.com/join/A1B2C3D4';
-      final msg = inviteMessage('Friday Night Picks', 'A1B2C3D4', url);
-      expect(msg, 'Join my movie club Friday Night Picks on Reel Society! Tap $url or enter code A1B2-C3D4.');
-      final links = shareLinks('Friday Night Picks', 'A1B2C3D4', url);
+    test('the shared message is the club and the link, with no code to type', () {
+      const url = 'https://api.example.com/join/aB3dE5gH7k';
+      final msg = inviteMessage('Friday Night Picks', url);
+      expect(msg, 'Join my movie club Friday Night Picks on Reel Society! $url');
+      final links = shareLinks('Friday Night Picks', url);
       expect(links['text'].toString(), 'sms:?&body=${Uri.encodeComponent(msg)}');
       expect(links['whatsapp'].toString(), 'https://wa.me/?text=${Uri.encodeComponent(msg)}');
       expect(links['messenger'].toString(), 'fb-messenger://share/?link=${Uri.encodeComponent(url)}');
     });
 
     test('the share link falls back to the API address on an older server', () {
-      expect(inviteUrlFor('A1B2C3D4', null, 'http://10.0.2.2:3001'), 'http://10.0.2.2:3001/join/A1B2C3D4');
-      expect(inviteUrlFor('A1B2C3D4', 'https://x/join/A1B2C3D4', 'http://y'), 'https://x/join/A1B2C3D4');
+      expect(inviteUrlFor('aB3dE5gH7k', null, 'http://10.0.2.2:3001'), 'http://10.0.2.2:3001/join/aB3dE5gH7k');
+      expect(inviteUrlFor('aB3dE5gH7k', 'https://x/join/aB3dE5gH7k', 'http://y'), 'https://x/join/aB3dE5gH7k');
     });
   });
 }

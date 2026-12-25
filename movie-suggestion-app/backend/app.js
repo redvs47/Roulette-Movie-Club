@@ -53,15 +53,26 @@ function removeUpload(file) {
   if (file && file.path) fs.unlink(file.path, () => {});
 }
 
+// Invite links end in a random 10-character token (letters and digits, case matters),
+// like Discord's. Nobody types it, so it can be long enough that guessing is hopeless.
+const TOKEN_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 function generateInviteCode() {
-  return crypto.randomBytes(4).toString('hex').toUpperCase();
+  const bytes = crypto.randomBytes(10);
+  return Array.from(bytes, b => TOKEN_CHARS[b % TOKEN_CHARS.length]).join('');
 }
 
-// People type codes as "a1b2-c3d4", "A1B2 C3D4" or paste the whole link
+// Accepts a pasted link (https://host/join/TOKEN or reelsociety://join/TOKEN) or the token
 function normalizeInviteCode(raw) {
   const text = String(raw || '').trim();
   const fromLink = text.match(/\/join\/([0-9A-Za-z-]+)/);
-  return (fromLink ? fromLink[1] : text).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 16);
+  return (fromLink ? fromLink[1] : text).replace(/[^0-9A-Za-z]/g, '').slice(0, 32);
+}
+
+// Clubs made before links kept their 8-character codes, stored in capitals
+async function findGroupByInvite(token) {
+  if (!token) return null;
+  return (await db.getAsync('SELECT * FROM groups WHERE invite_code = ?', [token]))
+    || (/^[0-9A-Fa-f]{8}$/.test(token) ? db.getAsync('SELECT * FROM groups WHERE invite_code = ?', [token.toUpperCase()]) : null);
 }
 
 // The link people share. It points at this API, which serves a small page with
@@ -75,17 +86,19 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-async function invitePreview(code) {
+async function invitePreview(token) {
+  const group = await findGroupByInvite(token);
+  if (!group) return null;
   return db.getAsync(
-    `SELECT g.id, g.name, g.default_watch_model, u.username AS leader,
+    `SELECT g.id, g.name, g.invite_code, g.default_watch_model, u.username AS leader,
             (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS member_count,
             (SELECT s.movie_title FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
               WHERE ms.group_id = g.id AND ms.status != 'closed' ORDER BY ms.id DESC LIMIT 1) AS movie_title,
             (SELECT s.poster_path FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
               WHERE ms.group_id = g.id AND ms.status != 'closed' ORDER BY ms.id DESC LIMIT 1) AS poster_path
        FROM groups g JOIN users u ON u.id = g.created_by
-      WHERE g.invite_code = ?`,
-    [code]
+      WHERE g.id = ?`,
+    [group.id]
   );
 }
 
@@ -237,7 +250,7 @@ function createApp() {
     const members = club ? `${club.member_count} member${club.member_count === 1 ? '' : 's'}` : '';
     const description = club
       ? [members, club.movie_title ? `watching ${club.movie_title}` : 'a movie club'].join(' · ')
-      : 'This invite code does not match a club any more. Ask for a new link.';
+      : 'This invite link does not work any more. Ask for a new one.';
     const image = `${config.publicApiUrl.replace(/\/+$/, '')}/static/invite-card.png`;
     res.status(club ? 200 : 404).set('Cache-Control', 'no-store').type('html').send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -425,7 +438,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   app.get('/api/invites/:inviteCode', authenticateToken, ah(async (req, res) => {
     const code = normalizeInviteCode(req.params.inviteCode);
     const club = code && await invitePreview(code);
-    if (!club) throw new HttpError(404, 'That invite code does not match a club. It may have been replaced by a new one.');
+    if (!club) throw new HttpError(404, 'This invite link does not work any more. The leader may have made a new one.');
     const [member, pending] = await Promise.all([
       db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [club.id, req.user.id]),
       db.getAsync("SELECT 1 FROM pending_members WHERE group_id = ? AND user_id = ? AND status = 'pending'", [club.id, req.user.id]),
@@ -438,7 +451,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       watch_model: club.default_watch_model,
       movie_title: club.movie_title || null,
       poster_path: club.poster_path || null,
-      invite_code: code,
+      invite_code: club.invite_code,
       is_member: Boolean(member),
       is_pending: Boolean(pending),
     });
@@ -446,8 +459,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   app.post('/api/groups/join/:inviteCode', authenticateToken, ah(async (req, res) => {
     const code = normalizeInviteCode(req.params.inviteCode);
-    const group = await db.getAsync('SELECT * FROM groups WHERE invite_code = ?', [code]);
-    if (!group) throw new HttpError(404, 'Invalid invite code');
+    const group = await findGroupByInvite(code);
+    if (!group) throw new HttpError(404, 'This invite link does not work any more. The leader may have made a new one.');
 
     if (await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [group.id, req.user.id])) {
       throw new HttpError(400, 'Already a member of this group');

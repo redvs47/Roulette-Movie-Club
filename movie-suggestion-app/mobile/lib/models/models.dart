@@ -92,7 +92,7 @@ class Group {
       );
 }
 
-/// What an invite code opens, shown before someone asks to join
+/// What an invite link opens, shown before someone asks to join
 class InvitePreview {
   final int groupId;
   final String name;

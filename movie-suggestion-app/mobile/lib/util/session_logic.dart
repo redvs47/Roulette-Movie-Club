@@ -166,31 +166,28 @@ String posterUrl(String? path, {String size = 'w342'}) {
   return 'https://image.tmdb.org/t/p/$size$path';
 }
 
-/// People type codes as "a1b2-c3d4", "A1B2 C3D4" or paste the whole link
+/// Accepts a pasted link (https://host/join/TOKEN or reelsociety://join/TOKEN) or the token.
+/// Tokens are case-sensitive, like Discord's.
 String normalizeInviteCode(String raw) {
   final text = raw.trim();
   final fromLink = RegExp(r'/join/([0-9A-Za-z-]+)').firstMatch(text);
-  final code = (fromLink != null ? fromLink.group(1)! : text).toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
-  return code.length > 16 ? code.substring(0, 16) : code;
+  final code = (fromLink != null ? fromLink.group(1)! : text).replaceAll(RegExp(r'[^0-9A-Za-z]'), '');
+  return code.length > 32 ? code.substring(0, 32) : code;
 }
 
-/// A1B2C3D4 -> A1B2-C3D4, easier to read out loud
-String formatInviteCode(String code) {
-  final c = normalizeInviteCode(code);
-  return c.length == 8 ? '${c.substring(0, 4)}-${c.substring(4)}' : c;
-}
+/// The link without https://, for showing in a small space
+String shortLink(String url) => url.replaceFirst(RegExp(r'^https?://'), '');
 
 /// The link to share: the API's https link (shows a preview card in message apps),
 /// or one built from the API address for an older server.
 String inviteUrlFor(String code, String? inviteUrl, String apiOrigin) =>
     (inviteUrl != null && inviteUrl.isNotEmpty) ? inviteUrl : '$apiOrigin/join/$code';
 
-String inviteMessage(String clubName, String code, String url) =>
-    'Join my movie club $clubName on Reel Society! Tap $url or enter code ${formatInviteCode(code)}.';
+String inviteMessage(String clubName, String url) => 'Join my movie club $clubName on Reel Society! $url';
 
 /// One-tap share links. sms:?&body= opens Messages on iPhone and Google Messages on Android.
-Map<String, Uri> shareLinks(String clubName, String code, String url) {
-  final text = Uri.encodeComponent(inviteMessage(clubName, code, url));
+Map<String, Uri> shareLinks(String clubName, String url) {
+  final text = Uri.encodeComponent(inviteMessage(clubName, url));
   return {
     'text': Uri.parse('sms:?&body=$text'),
     'whatsapp': Uri.parse('https://wa.me/?text=$text'),
@@ -198,13 +195,13 @@ Map<String, Uri> shareLinks(String clubName, String code, String url) {
   };
 }
 
-/// Pulls an invite code out of reelsociety://join/CODE or https://host/join/CODE
+/// Pulls the invite token out of reelsociety://join/TOKEN or https://host/join/TOKEN
 String? inviteCodeFromUri(Uri uri) {
   final segments = [if (uri.host.isNotEmpty && uri.scheme != 'http' && uri.scheme != 'https') uri.host, ...uri.pathSegments];
   final i = segments.indexOf('join');
   if (i < 0 || i + 1 >= segments.length) return null;
-  final code = segments[i + 1].trim().toUpperCase();
-  return RegExp(r'^[A-Z0-9]{4,12}$').hasMatch(code) ? code : null;
+  final code = segments[i + 1].trim();
+  return RegExp(r'^[A-Za-z0-9]{4,32}$').hasMatch(code) ? code : null;
 }
 
 /// Club art: a fixed gradient per club picked from its name, same palette and

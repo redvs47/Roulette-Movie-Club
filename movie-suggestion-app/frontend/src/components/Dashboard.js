@@ -271,7 +271,7 @@ function Dashboard({ user }) {
         ) : groups.length === 0 ? (
           <div className="empty">
             <h2>No clubs yet</h2>
-            <p>Start one below, or ask a friend for their invite code.</p>
+            <p>Start one below, or ask a friend for an invite link.</p>
           </div>
         ) : (
           <div className="group-grid">
@@ -309,11 +309,12 @@ function Dashboard({ user }) {
 
         <form className="card" onSubmit={joinGroup}>
           <h2>Join a club</h2>
+          <p className="muted" style={{ marginTop: 0 }}>Got an invite link? Tap it, or paste it here.</p>
           <div className="field">
-            <label htmlFor="invite-code">Invite code</label>
-            <input id="invite-code" type="text" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="A1B2-C3D4 or a link" maxLength={200} autoCapitalize="characters" autoComplete="off" style={{ letterSpacing: '0.08em' }} />
+            <label htmlFor="invite-link">Invite link</label>
+            <input id="invite-link" type="url" inputMode="url" value={code} onChange={e => setCode(e.target.value)} placeholder="Paste an invite link" maxLength={300} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
           </div>
-          <button type="submit" className="btn btn-secondary" disabled={normalizeInviteCode(code).length < 4}>See the club</button>
+          <button type="submit" className="btn btn-secondary" disabled={normalizeInviteCode(code).length < 6}>Open invite</button>
         </form>
       </section>
       </div>
