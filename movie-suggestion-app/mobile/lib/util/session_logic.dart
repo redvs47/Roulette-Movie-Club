@@ -1,0 +1,169 @@
+import '../models/models.dart';
+
+/// Pure helpers for the movie night flow, mirrored from the web app's
+/// src/lib/session.js and covered by test/session_logic_test.dart.
+
+const int maxReviewSeconds = 180;
+
+const Map<String, String> statusLabels = {
+  'collecting_suggestions': 'Taking suggestions',
+  'voting': 'Voting on a time',
+  'watching': 'Watching',
+  'closed': 'Closed',
+};
+
+const List<MapEntry<int, String>> deadlineOptions = [
+  MapEntry(7, '1 week'),
+  MapEntry(14, '2 weeks'),
+  MapEntry(21, '3 weeks'),
+];
+
+class ReviewsResult {
+  final bool locked;
+  final List<ChatMessage> reviews;
+  final int reviewCount;
+
+  const ReviewsResult({required this.locked, required this.reviews, required this.reviewCount});
+}
+
+/// The reviews endpoint returns { locked, reviews }; an older server
+/// returned a bare list. Accept both.
+ReviewsResult normalizeReviews(dynamic data) {
+  List<ChatMessage> parse(List list) =>
+      list.map((r) => ChatMessage.fromJson({...Map<String, dynamic>.from(r as Map), 'message_type': 'video', 'is_review': 1})).toList();
+  if (data is List) return ReviewsResult(locked: false, reviews: parse(data), reviewCount: data.length);
+  if (data is Map) {
+    final list = data['reviews'] is List ? data['reviews'] as List : const [];
+    final count = data['review_count'];
+    return ReviewsResult(
+      locked: data['locked'] == true,
+      reviews: parse(list),
+      reviewCount: count is num ? count.toInt() : list.length,
+    );
+  }
+  return const ReviewsResult(locked: true, reviews: [], reviewCount: 0);
+}
+
+/// Body for POST /sessions/:id/suggestions. tmdbId is required by the server.
+Map<String, dynamic> suggestionPayload(MovieResult m) => {
+      'movieTitle': m.title,
+      'tmdbId': m.tmdbId,
+      'posterPath': m.posterPath,
+      'releaseYear': (m.releaseYear == null || m.releaseYear == 'N/A') ? null : m.releaseYear,
+      'voteAverage': m.voteAverage,
+      'overview': m.overview,
+    };
+
+String pendingActionPath(int groupId, int pendingId, String action) {
+  if (action != 'approve' && action != 'deny') throw ArgumentError('Unknown action $action');
+  return '/groups/$groupId/pending/$pendingId/$action';
+}
+
+List<Group> groupsWithPendingRequests(List<Group> groups) =>
+    groups.where((g) => g.isLeader && g.pendingCount > 0).toList();
+
+/// Which panels the session screen shows right now
+class SessionView {
+  final String stage; // suggest | voting | watching | closed
+  final bool picked;
+  final bool canChooseMode;
+  final bool needsWatchDate;
+  final bool canMarkWatched;
+  final bool canReview;
+  final bool chatUnlocked;
+  final bool showCalendar;
+  final bool isLeader;
+
+  SessionView({
+    required this.stage,
+    required this.picked,
+    required this.canChooseMode,
+    required this.needsWatchDate,
+    required this.canMarkWatched,
+    required this.canReview,
+    required this.chatUnlocked,
+    required this.showCalendar,
+    required this.isLeader,
+  });
+
+  factory SessionView.of(MovieSession s) {
+    final stage = s.status == 'collecting_suggestions' ? 'suggest' : s.status;
+    return SessionView(
+      stage: stage,
+      picked: s.isPicked,
+      canChooseMode: stage == 'suggest' && s.isLeader,
+      needsWatchDate: stage == 'watching' && s.isSolo && s.me.personalWatchDate == null,
+      canMarkWatched: stage == 'watching' && !s.me.hasWatched,
+      canReview: stage == 'watching' && !s.me.hasReviewed,
+      chatUnlocked: s.me.hasReviewed,
+      showCalendar: s.isPicked &&
+          ((!s.isSolo && s.scheduledWatchTime != null) || (s.isSolo && s.me.personalWatchDate != null)),
+      isLeader: s.isLeader,
+    );
+  }
+}
+
+bool canSpin(MovieSession s, List<Suggestion> suggestions) =>
+    s.status == 'collecting_suggestions' && suggestions.length >= 2;
+
+/// Slots grouped by local day, in time order
+List<MapEntry<DateTime, List<TimeSlot>>> groupSlotsByDay(List<TimeSlot> slots) {
+  final sorted = [...slots]..sort((a, b) => a.time.compareTo(b.time));
+  final days = <DateTime, List<TimeSlot>>{};
+  for (final s in sorted) {
+    final local = s.time.toLocal();
+    final key = DateTime(local.year, local.month, local.day);
+    days.putIfAbsent(key, () => []).add(s);
+  }
+  return days.entries.toList();
+}
+
+List<int> leadingSlotIds(List<TimeSlot> slots) {
+  if (slots.isEmpty) return const [];
+  final max = slots.map((s) => s.voteCount).reduce((a, b) => a > b ? a : b);
+  if (max == 0) return const [];
+  return slots.where((s) => s.voteCount == max).map((s) => s.id).toList();
+}
+
+/// A few laps through every poster, ending on the pick
+List<Suggestion> revealSequence(List<Suggestion> candidates, int selectedId, {int laps = 3}) {
+  if (candidates.isEmpty) return const [];
+  final seq = <Suggestion>[];
+  for (var i = 0; i < laps; i++) {
+    seq.addAll(candidates);
+  }
+  final idx = candidates.indexWhere((c) => c.id == selectedId);
+  seq.addAll(candidates.sublist(0, (idx < 0 ? 0 : idx) + 1));
+  return seq;
+}
+
+String timeLeft(DateTime? deadline, {DateTime? now}) {
+  if (deadline == null) return '';
+  final diff = deadline.difference(now ?? DateTime.now());
+  if (diff.isNegative) return 'Deadline passed';
+  if (diff.inHours < 24) {
+    final h = diff.inHours < 1 ? 1 : diff.inHours;
+    return '$h hour${h == 1 ? '' : 's'} left';
+  }
+  final d = diff.inDays;
+  return '$d day${d == 1 ? '' : 's'} left';
+}
+
+String formatSeconds(num total) {
+  final s = total < 0 ? 0 : total.floor();
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+}
+
+String initials(String name) => name.isEmpty ? '?' : name.substring(0, name.length < 2 ? name.length : 2).toUpperCase();
+
+String posterUrl(String? path, {String size = 'w342'}) =>
+    path == null || path.isEmpty ? '' : 'https://image.tmdb.org/t/p/$size$path';
+
+/// Pulls an invite code out of rouletteclub://join/CODE or https://host/join/CODE
+String? inviteCodeFromUri(Uri uri) {
+  final segments = [if (uri.host.isNotEmpty && uri.scheme != 'http' && uri.scheme != 'https') uri.host, ...uri.pathSegments];
+  final i = segments.indexOf('join');
+  if (i < 0 || i + 1 >= segments.length) return null;
+  final code = segments[i + 1].trim().toUpperCase();
+  return RegExp(r'^[A-Z0-9]{4,12}$').hasMatch(code) ? code : null;
+}

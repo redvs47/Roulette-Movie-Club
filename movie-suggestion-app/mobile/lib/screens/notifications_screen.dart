@@ -1,8 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../models/models.dart';
 import '../services/api_service.dart';
-import '../services/auth_service.dart';
-import 'package:intl/intl.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common.dart';
+
+const _typeLabels = {
+  'movie_selected': 'A movie was picked',
+  'user_watched': 'Someone watched the movie',
+  'review_submitted': 'New video reviews',
+  'chat_message': 'Chat messages',
+  'deadline_warning': 'Deadline warnings',
+  'missing_review': 'Review reminders',
+  'voting_opened': 'Voting opened',
+  'watch_time_selected': 'Watch time chosen',
+  'watch_time_reminder': 'Watch party reminders',
+  'pending_member': 'Join requests (leaders)',
+  'member_approved': 'You were accepted',
+  'member_joined': 'New members',
+  'member_denied': 'Requests declined',
+  'deadline_extended': 'Deadline extended',
+  'session_closed': 'Movie night closed',
+};
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -12,300 +32,126 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  List<Map<String, dynamic>> _notifications = [];
-  bool _isLoading = true;
+  List<AppNotification>? _items;
+  Map<String, bool> _prefs = {};
   String? _error;
+
+  ApiService get _api => context.read<ApiService>();
 
   @override
   void initState() {
     super.initState();
-    _loadNotifications();
+    _load();
+    _api.getPreferences().then((p) {
+      if (mounted) setState(() => _prefs = p);
+    }).catchError((_) {});
   }
 
-  Future<void> _loadNotifications() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
+  Future<void> _load() async {
     try {
-      final authService = context.read<AuthService>();
-      final apiService = context.read<ApiService>();
-
-      if (authService.token == null) {
-        throw Exception('Not authenticated');
-      }
-
-      final notifications = await apiService.getNotifications(authService.token!);
-      setState(() {
-        _notifications = notifications;
-        _isLoading = false;
+      final items = await _api.getNotifications();
+      if (mounted) setState(() {
+        _items = items;
+        _error = null;
       });
-    } catch (e) {
-      setState(() {
-        _error = e.toString().replaceAll('Exception: ', '');
-        _isLoading = false;
+    } on ApiException catch (e) {
+      if (mounted) setState(() {
+        _items ??= [];
+        _error = e.message;
       });
     }
   }
 
-  Future<void> _markAsRead(int notificationId) async {
+  Future<void> _open(AppNotification n) async {
+    if (!n.isRead) {
+      _api.markRead(n.id).catchError((_) {});
+      setState(() => _items = _items!.map((x) => x.id == n.id ? x.read() : x).toList());
+    }
+    if (n.sessionId != null) {
+      Navigator.pushNamed(context, '/session/${n.sessionId}');
+    } else if (n.groupId != null) {
+      Navigator.pop(context);
+    }
+  }
+
+  Future<void> _readAll() async {
     try {
-      final authService = context.read<AuthService>();
-      final apiService = context.read<ApiService>();
-
-      if (authService.token == null) return;
-
-      await apiService.markNotificationRead(authService.token!, notificationId);
-
-      // Update local state
-      setState(() {
-        final index = _notifications.indexWhere((n) => n['id'] == notificationId);
-        if (index != -1) {
-          _notifications[index]['is_read'] = true;
-        }
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Notification marked as read')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to mark as read: ${e.toString().replaceAll('Exception: ', '')}')),
-        );
-      }
+      await _api.markAllRead();
+      setState(() => _items = _items?.map((x) => x.read()).toList());
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
     }
   }
 
-  Future<void> _markAllAsRead() async {
+  Future<void> _toggle(String type, bool enabled) async {
+    setState(() => _prefs[type] = enabled);
     try {
-      final authService = context.read<AuthService>();
-      final apiService = context.read<ApiService>();
-
-      if (authService.token == null) return;
-
-      await apiService.markAllNotificationsRead(authService.token!);
-
-      // Update local state
-      setState(() {
-        for (var notification in _notifications) {
-          notification['is_read'] = true;
-        }
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('All notifications marked as read')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to mark all as read: ${e.toString().replaceAll('Exception: ', '')}')),
-        );
-      }
-    }
-  }
-
-  IconData _getNotificationIcon(String type) {
-    switch (type) {
-      case 'group_invite':
-        return Icons.group_add;
-      case 'join_request':
-        return Icons.person_add;
-      case 'join_approved':
-        return Icons.check_circle;
-      case 'session_created':
-        return Icons.event;
-      case 'movie_selected':
-        return Icons.movie;
-      case 'watch_date_set':
-        return Icons.calendar_today;
-      case 'review_posted':
-        return Icons.videocam;
-      case 'chat_message':
-        return Icons.chat;
-      case 'suggestion_added':
-        return Icons.add_circle;
-      case 'reminder':
-        return Icons.notification_important;
-      case 'system':
-        return Icons.info;
-      default:
-        return Icons.notifications;
-    }
-  }
-
-  Color _getNotificationColor(String type) {
-    switch (type) {
-      case 'group_invite':
-      case 'join_approved':
-        return Colors.green;
-      case 'join_request':
-        return Colors.blue;
-      case 'session_created':
-      case 'movie_selected':
-        return Colors.purple;
-      case 'watch_date_set':
-        return Colors.orange;
-      case 'review_posted':
-        return Colors.red;
-      case 'chat_message':
-        return Colors.teal;
-      case 'suggestion_added':
-        return Colors.indigo;
-      case 'reminder':
-        return Colors.amber;
-      case 'system':
-        return Colors.grey;
-      default:
-        return Colors.blueGrey;
-    }
-  }
-
-  String _formatDate(String dateStr) {
-    try {
-      final date = DateTime.parse(dateStr);
-      final now = DateTime.now();
-      final difference = now.difference(date);
-
-      if (difference.inDays == 0) {
-        if (difference.inHours == 0) {
-          if (difference.inMinutes == 0) {
-            return 'Just now';
-          }
-          return '${difference.inMinutes}m ago';
-        }
-        return '${difference.inHours}h ago';
-      } else if (difference.inDays == 1) {
-        return 'Yesterday';
-      } else if (difference.inDays < 7) {
-        return '${difference.inDays}d ago';
-      } else {
-        return DateFormat('MMM d').format(date);
-      }
-    } catch (e) {
-      return dateStr;
+      await _api.setPreference(type, enabled);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _prefs[type] = !enabled);
+      showMessage(context, e.message);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final unreadNotifications = _notifications.where((n) => !(n['is_read'] ?? false)).toList();
-    final hasUnread = unreadNotifications.isNotEmpty;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Notifications'),
-        actions: [
-          if (hasUnread)
-            TextButton.icon(
-              onPressed: _markAllAsRead,
-              icon: const Icon(Icons.done_all, color: Colors.white),
-              label: const Text('Mark All Read', style: TextStyle(color: Colors.white)),
-            ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadNotifications,
+    final unread = _items?.where((n) => !n.isRead).length ?? 0;
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Notifications'),
+          actions: [if (unread > 0) TextButton(onPressed: _readAll, child: const Text('Mark all read'))],
+          bottom: TabBar(tabs: [Tab(text: unread > 0 ? 'Inbox ($unread)' : 'Inbox'), const Tab(text: 'Settings')]),
+        ),
+        body: TabBarView(children: [
+          RefreshIndicator(
+            onRefresh: _load,
+            child: _items == null
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    children: [
+                      if (_error != null) ...[ErrorBanner(_error!, onRetry: _load), const SizedBox(height: AppSpace.md)],
+                      if (_items!.isEmpty)
+                        const EmptyState(icon: Icons.notifications_none, title: "You're all caught up")
+                      else
+                        ..._items!.map((n) => Padding(
+                              padding: const EdgeInsets.only(bottom: AppSpace.xs),
+                              child: Material(
+                                color: n.isRead ? Colors.transparent : AppColors.accentTint,
+                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                child: ListTile(
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                                  leading: Icon(n.isRead ? Icons.notifications_none : Icons.circle, size: n.isRead ? 24 : 10, color: AppColors.accentText),
+                                  title: Text(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text(n.message, style: const TextStyle(color: AppColors.text2)),
+                                    if (n.createdAt != null)
+                                      Text(formatDateTime(context, n.createdAt), style: const TextStyle(color: AppColors.text3, fontSize: 12)),
+                                  ]),
+                                  onTap: () => _open(n),
+                                ),
+                              ),
+                            )),
+                    ],
+                  ),
           ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _loadNotifications,
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.error_outline, size: 64, color: Colors.red.shade300),
-                        const SizedBox(height: 16),
-                        Text(_error!, style: const TextStyle(color: Colors.red)),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: _loadNotifications,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  )
-                : _notifications.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.notifications_none,
-                              size: 80,
-                              color: Colors.grey.shade400,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'No notifications',
-                              style: TextStyle(
-                                fontSize: 18,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'You\'re all caught up!',
-                              style: TextStyle(
-                                color: Colors.grey.shade500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: _notifications.length,
-                        itemBuilder: (context, index) {
-                          final notification = _notifications[index];
-                          final isRead = notification['is_read'] ?? false;
-                          final type = notification['type'] ?? 'system';
-
-                          return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            elevation: isRead ? 0 : 2,
-                            color: isRead ? Colors.grey.shade50 : Colors.white,
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: _getNotificationColor(type).withOpacity(0.2),
-                                child: Icon(
-                                  _getNotificationIcon(type),
-                                  color: _getNotificationColor(type),
-                                ),
-                              ),
-                              title: Text(
-                                notification['message'] ?? '',
-                                style: TextStyle(
-                                  fontWeight: isRead ? FontWeight.normal : FontWeight.bold,
-                                ),
-                              ),
-                              subtitle: Text(
-                                _formatDate(notification['created_at'] ?? ''),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                              trailing: !isRead
-                                  ? IconButton(
-                                      icon: Icon(Icons.check, color: Colors.green.shade600),
-                                      tooltip: 'Mark as read',
-                                      onPressed: () => _markAsRead(notification['id']),
-                                    )
-                                  : null,
-                              onTap: !isRead ? () => _markAsRead(notification['id']) : null,
-                            ),
-                          );
-                        },
-                      ),
+          ListView(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            children: [
+              const Text('Choose what you hear about. You can also mute a whole club from its card.', style: TextStyle(color: AppColors.text2)),
+              const SizedBox(height: AppSpace.md),
+              ..._typeLabels.entries.map((e) => SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(e.value),
+                    value: _prefs[e.key] ?? true,
+                    onChanged: (v) => _toggle(e.key, v),
+                  )),
+            ],
+          ),
+        ]),
       ),
     );
   }

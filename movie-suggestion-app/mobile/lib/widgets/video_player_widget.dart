@@ -1,212 +1,88 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../theme/app_theme.dart';
+
+/// Plays a signed review video. Tap to play or pause.
 class VideoPlayerWidget extends StatefulWidget {
   final String videoUrl;
+  final double aspectRatio;
 
-  const VideoPlayerWidget({super.key, required this.videoUrl});
+  const VideoPlayerWidget({super.key, required this.videoUrl, this.aspectRatio = 9 / 16});
 
   @override
   State<VideoPlayerWidget> createState() => _VideoPlayerWidgetState();
 }
 
 class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
-  late VideoPlayerController _controller;
-  bool _isInitialized = false;
-  bool _hasError = false;
-  String? _errorMessage;
+  VideoPlayerController? _controller;
+  bool _error = false;
 
   @override
   void initState() {
     super.initState();
-    _initializeVideo();
+    _init();
   }
 
-  Future<void> _initializeVideo() async {
+  Future<void> _init() async {
+    final c = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+    _controller = c;
     try {
-      _controller = VideoPlayerController.networkUrl(
-        Uri.parse(widget.videoUrl),
-      );
-
-      await _controller.initialize();
-
-      if (mounted) {
-        setState(() {
-          _isInitialized = true;
-        });
-      }
-
-      _controller.addListener(() {
-        if (mounted) {
-          setState(() {});
-        }
-      });
-    } catch (e) {
-      setState(() {
-        _hasError = true;
-        _errorMessage = e.toString();
-      });
+      await c.initialize();
+      c.addListener(_tick);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _error = true);
     }
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.removeListener(_tick);
+    _controller?.dispose();
     super.dispose();
-  }
-
-  String _formatDuration(Duration duration) {
-    String twoDigits(int n) => n.toString().padLeft(2, '0');
-    final minutes = twoDigits(duration.inMinutes.remainder(60));
-    final seconds = twoDigits(duration.inSeconds.remainder(60));
-    return '$minutes:$seconds';
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_hasError) {
-      return Container(
-        height: 200,
-        color: Colors.black,
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error, color: Colors.white, size: 48),
-              const SizedBox(height: 8),
-              const Text(
-                'Error loading video',
-                style: TextStyle(color: Colors.white),
-              ),
-              if (_errorMessage != null)
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Text(
-                    _errorMessage!,
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-            ],
-          ),
+    final c = _controller;
+    final ready = c != null && c.value.isInitialized;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: AspectRatio(
+        aspectRatio: ready ? c.value.aspectRatio : widget.aspectRatio,
+        child: Container(
+          color: Colors.black,
+          child: _error
+              ? const Center(
+                  child: Text('This video could not be loaded.\nPull to refresh for a new link.',
+                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.text2)),
+                )
+              : !ready
+                  ? const Center(child: CircularProgressIndicator())
+                  : GestureDetector(
+                      onTap: () => c.value.isPlaying ? c.pause() : c.play(),
+                      child: Stack(alignment: Alignment.center, children: [
+                        VideoPlayer(c),
+                        if (!c.value.isPlaying)
+                          Container(
+                            decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                            padding: const EdgeInsets.all(12),
+                            child: const Icon(Icons.play_arrow, color: Colors.white, size: 36),
+                          ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: VideoProgressIndicator(c, allowScrubbing: true, colors: const VideoProgressColors(playedColor: AppColors.accent)),
+                        ),
+                      ]),
+                    ),
         ),
-      );
-    }
-
-    if (!_isInitialized) {
-      return Container(
-        height: 200,
-        color: Colors.black,
-        child: const Center(
-          child: CircularProgressIndicator(color: Colors.white),
-        ),
-      );
-    }
-
-    return AspectRatio(
-      aspectRatio: _controller.value.aspectRatio,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          VideoPlayer(_controller),
-          // Play/Pause overlay
-          if (!_controller.value.isPlaying || _controller.value.position == _controller.value.duration)
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  if (_controller.value.position == _controller.value.duration) {
-                    _controller.seekTo(Duration.zero);
-                  }
-                  _controller.play();
-                });
-              },
-              child: Container(
-                color: Colors.black.withValues(alpha: 0.3),
-                child: const Center(
-                  child: Icon(
-                    Icons.play_circle_outline,
-                    size: 64,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          // Controls
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.7),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: Icon(
-                          _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
-                          color: Colors.white,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            if (_controller.value.isPlaying) {
-                              _controller.pause();
-                            } else {
-                              if (_controller.value.position == _controller.value.duration) {
-                                _controller.seekTo(Duration.zero);
-                              }
-                              _controller.play();
-                            }
-                          });
-                        },
-                      ),
-                      Text(
-                        _formatDuration(_controller.value.position),
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                      Expanded(
-                        child: Slider(
-                          value: _controller.value.position.inSeconds.toDouble(),
-                          max: _controller.value.duration.inSeconds.toDouble(),
-                          onChanged: (value) {
-                            _controller.seekTo(Duration(seconds: value.toInt()));
-                          },
-                          activeColor: Colors.white,
-                          inactiveColor: Colors.white.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      Text(
-                        _formatDuration(_controller.value.duration),
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          _controller.value.volume > 0 ? Icons.volume_up : Icons.volume_off,
-                          color: Colors.white,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _controller.setVolume(_controller.value.volume > 0 ? 0 : 1);
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

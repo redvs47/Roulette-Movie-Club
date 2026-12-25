@@ -1,36 +1,24 @@
-import 'dart:io';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+/// Where the app finds the API.
+///
+/// Pass your server at build time to override the defaults:
+///   flutter run --dart-define=API_URL=http://192.168.1.50:3001
+/// On a physical phone, use your computer's LAN address, not localhost.
 class AppConfig {
-  // API Configuration
-  // The app will automatically select the correct URL based on the platform
+  static const String _override = String.fromEnvironment('API_URL');
 
-  // For production, set this to your actual server URL
-  static const String productionUrl = 'https://your-production-server.com/api';
-
-  // Development URLs
-  static const String androidEmulatorUrl = 'http://10.0.2.2:3001/api';
-  static const String iosSimulatorUrl = 'http://localhost:3001/api';
-
-  // Set to true when deploying to production
-  static const bool isProduction = false;
-
-  // Get the appropriate base URL based on platform and environment
-  static String get baseUrl {
-    if (isProduction) {
-      return productionUrl;
-    }
-
-    // Development mode - auto-detect platform
-    if (Platform.isAndroid) {
-      return androidEmulatorUrl;
-    } else if (Platform.isIOS) {
-      return iosSimulatorUrl;
-    } else {
-      // Web or other platforms
-      return 'http://localhost:3001/api';
-    }
+  /// Server root without /api, e.g. http://10.0.2.2:3001
+  static String get apiOrigin {
+    if (_override.isNotEmpty) return _override.replaceAll(RegExp(r'/+$'), '');
+    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:3001'; // Android emulator
+    return 'http://localhost:3001'; // iOS simulator, desktop, web
   }
 
-  // For physical device testing, override with your computer's IP
-  // Example: static String get baseUrl => 'http://192.168.1.100:3001/api';
+  static String get baseUrl => '$apiOrigin/api';
+
+  /// Custom scheme for invite links: rouletteclub://join/CODE
+  static const String linkScheme = 'rouletteclub';
 }

@@ -1,7 +1,9 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/user.dart';
+
+import '../models/models.dart';
 
 class AuthService extends ChangeNotifier {
   final SharedPreferences _prefs;
@@ -9,20 +11,21 @@ class AuthService extends ChangeNotifier {
   User? _user;
 
   AuthService(this._prefs) {
-    _loadToken();
-  }
-
-  bool get isAuthenticated => _token != null;
-  String? get token => _token;
-  User? get user => _user;
-
-  void _loadToken() {
     _token = _prefs.getString('token');
     final userJson = _prefs.getString('user');
     if (userJson != null) {
-      _user = User.fromJson(json.decode(userJson));
+      try {
+        _user = User.fromJson(Map<String, dynamic>.from(json.decode(userJson)));
+      } catch (_) {
+        _token = null;
+      }
     }
+    if (_user == null) _token = null;
   }
+
+  bool get isAuthenticated => _token != null && _user != null;
+  String? get token => _token;
+  User? get user => _user;
 
   Future<void> setAuth(String token, User user) async {
     _token = token;
@@ -33,6 +36,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (_token == null && _user == null) return;
     _token = null;
     _user = null;
     await _prefs.remove('token');

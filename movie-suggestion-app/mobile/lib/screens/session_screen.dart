@@ -1,0 +1,379 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/models.dart';
+import '../services/api_service.dart';
+import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
+import '../util/session_logic.dart';
+import '../widgets/calendar_buttons.dart';
+import '../widgets/chat_view.dart';
+import '../widgets/common.dart';
+import '../widgets/leader_controls.dart';
+import '../widgets/movie_details_view.dart';
+import '../widgets/movie_search_sheet.dart';
+import '../widgets/review_recorder.dart';
+import '../widgets/reveal_overlay.dart';
+import '../widgets/voting_panel.dart';
+import '../widgets/watch_panel.dart';
+import 'dashboard_screen.dart' show ModePicker;
+
+class SessionScreen extends StatefulWidget {
+  final int sessionId;
+
+  const SessionScreen({super.key, required this.sessionId});
+
+  @override
+  State<SessionScreen> createState() => _SessionScreenState();
+}
+
+class _SessionScreenState extends State<SessionScreen> with SingleTickerProviderStateMixin {
+  MovieSession? _session;
+  List<Suggestion> _suggestions = [];
+  Map<String, dynamic>? _details;
+  Map<String, dynamic>? _providers;
+  bool _detailsUnavailable = false;
+  int? _detailsFor;
+  String? _error;
+  bool _spinning = false;
+  Timer? _poll;
+  late final TabController _tabs = TabController(length: 3, vsync: this);
+
+  ApiService get _api => context.read<ApiService>();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final results = await Future.wait([_api.getSession(widget.sessionId), _api.getSuggestions(widget.sessionId)]);
+      if (!mounted) return;
+      final s = results[0] as MovieSession;
+      setState(() {
+        _session = s;
+        _suggestions = results[1] as List<Suggestion>;
+        _error = null;
+      });
+      if (s.tmdbId != null && s.isPicked && _detailsFor != s.tmdbId) _loadDetails(s.tmdbId!);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _loadDetails(int tmdbId) async {
+    _detailsFor = tmdbId;
+    try {
+      final d = await _api.movieDetails(tmdbId);
+      final p = await _api.watchProviders(tmdbId).catchError((_) => null);
+      if (mounted) setState(() {
+        _details = d;
+        _providers = p;
+        _detailsUnavailable = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _detailsUnavailable = true);
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    try {
+      await action();
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _suggest() async {
+    final movie = await MovieSearchSheet.show(context);
+    if (movie == null || !mounted) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(movie.releaseYear != null ? '${movie.title} (${movie.releaseYear})' : movie.title),
+        content: Text((movie.overview ?? '').length > 240 ? '${movie.overview!.substring(0, 240)}…' : (movie.overview ?? '')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Pick another')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Suggest this movie')),
+        ],
+      ),
+    );
+    if (yes == true) await _run(() => _api.suggest(widget.sessionId, movie));
+  }
+
+  Future<void> _spin() async {
+    setState(() => _spinning = true);
+    try {
+      final result = await _api.spin(widget.sessionId);
+      if (!mounted) return;
+      await RevealOverlay.show(context, result);
+      await _load();
+      if (mounted) _tabs.animateTo(1);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+      await _load();
+    } finally {
+      if (mounted) setState(() => _spinning = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _session;
+    if (s == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: _error != null
+              ? Padding(padding: const EdgeInsets.all(AppSpace.xl), child: ErrorBanner(_error!, onRetry: _load))
+              : const CircularProgressIndicator(),
+        ),
+      );
+    }
+    final view = SessionView.of(s);
+
+    if (!view.picked) {
+      return Scaffold(
+        appBar: AppBar(title: Text(s.groupName)),
+        body: RefreshIndicator(onRefresh: _load, child: _suggestStage(s, view)),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.selectedMovieTitle ?? s.groupName, overflow: TextOverflow.ellipsis),
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: [
+            const Tab(text: 'Movie night'),
+            const Tab(text: 'Details'),
+            Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Chat'),
+              if (!view.chatUnlocked) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.lock_outline, size: 16)),
+            ])),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+          RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              children: [
+                _Hero(session: s, details: _details),
+                const SizedBox(height: AppSpace.md),
+                _StatusRow(session: s),
+                const SizedBox(height: AppSpace.lg),
+                if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: AppSpace.lg)],
+                if (view.stage == 'voting') VotingPanel(session: s, onChanged: _load),
+                if (view.stage == 'watching') WatchPanel(session: s, view: view, onChanged: _load),
+                if (view.stage == 'watching' && view.canReview) ...[
+                  const SizedBox(height: AppSpace.lg),
+                  ReviewRecorder(sessionId: s.id, onSubmitted: () async {
+                    await _load();
+                    if (mounted) _tabs.animateTo(2);
+                  }),
+                ],
+                if (view.stage == 'closed')
+                  const EmptyState(icon: Icons.check_circle_outline, title: 'This movie night is closed', message: 'Thanks for watching together.'),
+                if (view.showCalendar) ...[const SizedBox(height: AppSpace.lg), CalendarButtons(sessionId: s.id)],
+                if (view.isLeader && s.status != 'closed') ...[const SizedBox(height: AppSpace.lg), LeaderControls(session: s, onChanged: _load)],
+              ],
+            ),
+          ),
+          ListView(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            children: [
+              MovieDetailsView(session: s, details: _details, providers: _providers, unavailable: _detailsUnavailable),
+            ],
+          ),
+          ChatView(session: s, unlocked: view.chatUnlocked, canReview: view.canReview, onGoReview: () => _tabs.animateTo(0)),
+        ],
+      ),
+    );
+  }
+
+  Widget _suggestStage(MovieSession s, SessionView view) {
+    final me = context.read<AuthService>().user?.id;
+    final mine = _suggestions.where((x) => x.userId == me).toList();
+    final t = Theme.of(context).textTheme;
+    final columns = MediaQuery.of(context).size.width > 600 ? 4 : 3;
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      children: [
+        _Hero(session: s, details: null),
+        const SizedBox(height: AppSpace.md),
+        _StatusRow(session: s),
+        const SizedBox(height: AppSpace.lg),
+        if (view.canChooseMode) ...[
+          SectionCard(
+            title: 'Watch mode',
+            subtitle: "You're the leader, so you choose how the club watches.",
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ModePicker(value: s.watchModel, onChanged: (v) => _run(() => _api.setWatchMode(s.id, v))),
+              if (s.isSolo) ...[
+                const SizedBox(height: AppSpace.md),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  children: deadlineOptions
+                      .map((o) => ChoiceChip(
+                            label: Text(o.value),
+                            selected: s.deadlineDuration == o.key,
+                            onSelected: (_) => _run(() => _api.setWatchMode(s.id, 'solo', deadlineDays: o.key)),
+                          ))
+                      .toList(),
+                ),
+              ],
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                s.isSolo ? 'Everyone picks their own watch date before the deadline.' : 'You add a few times, everyone votes, and the most votes wins.',
+                style: const TextStyle(color: AppColors.text2),
+              ),
+            ]),
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
+        SectionCard(
+          title: mine.isEmpty ? 'Suggest a movie' : 'Your pick is in',
+          child: mine.isEmpty
+              ? ElevatedButton.icon(onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a movie'))
+              : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.', style: const TextStyle(color: AppColors.text2)),
+        ),
+        const SizedBox(height: AppSpace.xl),
+        Row(children: [
+          Expanded(child: Text('In the roulette (${_suggestions.length})', style: t.titleLarge)),
+          Text(_suggestions.length >= 2 ? 'Ready to spin' : '${2 - _suggestions.length} more to spin', style: const TextStyle(color: AppColors.text2)),
+        ]),
+        const SizedBox(height: AppSpace.md),
+        if (_suggestions.isEmpty)
+          const EmptyState(icon: Icons.local_movies_outlined, title: 'No suggestions yet', message: 'Be the first.')
+        else
+          GridView.count(
+            crossAxisCount: columns,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: AppSpace.md,
+            crossAxisSpacing: AppSpace.md,
+            childAspectRatio: 0.52,
+            children: _suggestions
+                .map((x) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Poster(path: x.posterPath, title: x.movieTitle),
+                      const SizedBox(height: AppSpace.xs),
+                      Text(x.movieTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      Text('from ${x.userId == me ? 'you' : x.username}', maxLines: 1, style: const TextStyle(color: AppColors.text3, fontSize: 12)),
+                    ]))
+                .toList(),
+          ),
+        const SizedBox(height: AppSpace.xl),
+        ElevatedButton(
+          onPressed: canSpin(s, _suggestions) && !_spinning ? _spin : null,
+          style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          child: Text(_spinning ? 'Spinning…' : 'Spin the roulette'),
+        ),
+        if (_suggestions.length < 2)
+          const Padding(
+            padding: EdgeInsets.only(top: AppSpace.sm),
+            child: Text('The roulette needs at least 2 suggestions.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
+          ),
+      ],
+    );
+  }
+}
+
+class _Hero extends StatelessWidget {
+  final MovieSession session;
+  final Map<String, dynamic>? details;
+
+  const _Hero({required this.session, required this.details});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final backdrop = details?['backdrop_url'] as String?;
+    final runtime = details?['runtime'];
+    final genres = (details?['genres'] as List?)?.take(3).map((g) => g['name']).join(', ');
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: Stack(children: [
+        Positioned.fill(
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x73027AC3), AppColors.surface]),
+            ),
+          ),
+        ),
+        if (backdrop != null)
+          Positioned.fill(
+            child: Opacity(opacity: 0.4, child: Image.network(backdrop, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+          ),
+        if (backdrop != null)
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x1A0B0B0E), AppColors.bg], stops: [0, 0.95]),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            if (session.isPicked) ...[
+              Poster(path: session.posterPath, title: session.selectedMovieTitle ?? '', width: 110, size: 'w342'),
+              const SizedBox(width: AppSpace.lg),
+            ],
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(height: session.isPicked ? 0 : AppSpace.xxl),
+                Text(session.groupName.toUpperCase(),
+                    style: const TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                const SizedBox(height: AppSpace.xs),
+                Text(session.isPicked ? (session.selectedMovieTitle ?? '') : 'What are we watching?', style: t.headlineMedium),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  session.isPicked
+                      ? [session.releaseYear, if (runtime is int && runtime > 0) '$runtime min', if (genres != null && genres.isNotEmpty) genres]
+                          .whereType<String>()
+                          .join(' · ')
+                      : 'Everyone suggests one movie. Then the roulette picks.',
+                  style: const TextStyle(color: AppColors.text2),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _StatusRow extends StatelessWidget {
+  final MovieSession session;
+
+  const _StatusRow({required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      StatusPill.accent(statusLabels[session.status] ?? session.status),
+      StatusPill(session.isSolo ? 'Solo Mode' : 'Party Mode'),
+      if (session.deadlineDate != null && session.status != 'closed') StatusPill.warning(timeLeft(session.deadlineDate)),
+      Text('${session.memberCount} members', style: const TextStyle(color: AppColors.text3, fontSize: 13)),
+    ]);
+  }
+}

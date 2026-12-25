@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Movie Suggestion App</string>
+	<string>Roulette Movie Club</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -48,12 +48,30 @@
 
 	<!-- Camera and Microphone Permissions -->
 	<key>NSCameraUsageDescription</key>
-	<string>This app needs camera access to record video reviews</string>
+	<string>Roulette Movie Club uses the camera to record your video reviews.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>This app needs microphone access to record audio for video reviews</string>
+	<string>Roulette Movie Club records sound with your video reviews.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app needs photo library access to upload existing videos</string>
+	<string>Roulette Movie Club lets you pick a video from your library to post as a review.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>This app needs permission to save videos to your photo library</string>
+	<!-- Invite links: rouletteclub://join/CODE -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>club.roulette.invite</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>rouletteclub</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Development only: allows http to a server on your local network -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

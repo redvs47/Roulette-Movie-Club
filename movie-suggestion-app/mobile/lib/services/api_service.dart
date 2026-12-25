@@ -1,414 +1,271 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+
 import '../config/app_config.dart';
-import '../models/group.dart';
-import '../models/movie_session.dart';
-import '../models/movie_suggestion.dart';
-import '../models/video_review.dart';
+import '../models/models.dart';
+import '../util/session_logic.dart';
 
+class ApiException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  ApiException(this.message, [this.statusCode]);
+
+  @override
+  String toString() => message;
+}
+
+/// Talks to the backend. The token comes from [tokenProvider] so the same
+/// instance follows logins and logouts. [onUnauthorized] fires on a 401.
 class ApiService {
-  // API URL is now configured in lib/config/app_config.dart
-  static String get baseUrl => AppConfig.baseUrl;
+  final http.Client _client;
+  final String Function() _baseUrl;
+  final String? Function() tokenProvider;
+  void Function()? onUnauthorized;
 
-  Map<String, String> _headers(String? token) {
+  ApiService({
+    http.Client? client,
+    String? baseUrl,
+    required this.tokenProvider,
+    this.onUnauthorized,
+  })  : _client = client ?? http.Client(),
+        _baseUrl = (() => baseUrl ?? AppConfig.baseUrl);
+
+  String get baseUrl => _baseUrl();
+
+  /// Absolute URL for a signed video path like /media/videos/x.mp4?t=...
+  static String mediaUrl(String path, {String? origin}) {
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    return '${origin ?? AppConfig.apiOrigin}$path';
+  }
+
+  Map<String, String> _headers({bool json = true}) {
+    final token = tokenProvider();
     return {
-      'Content-Type': 'application/json',
+      if (json) 'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
     };
   }
 
-  // Authentication
-  Future<Map<String, dynamic>> register(
-    String username,
-    String email,
-    String password,
-  ) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/register'),
-      headers: _headers(null),
-      body: json.encode({
-        'username': username,
-        'email': email,
-        'password': password,
-      }),
-    );
+  Uri _uri(String path, [Map<String, String>? query]) =>
+      Uri.parse('$baseUrl$path').replace(queryParameters: query == null || query.isEmpty ? null : query);
 
-    if (response.statusCode == 201) {
-      return json.decode(response.body);
-    } else {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Registration failed');
+  dynamic _decode(http.Response res) {
+    dynamic body;
+    try {
+      body = res.body.isEmpty ? null : json.decode(res.body);
+    } catch (_) {
+      body = null;
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return body;
+    final isAuthCall = res.request?.url.path.contains('/auth/') ?? false;
+    if (res.statusCode == 401 && !isAuthCall) onUnauthorized?.call();
+    final message = body is Map && body['error'] is String ? body['error'] as String : 'Something went wrong (${res.statusCode})';
+    throw ApiException(message, res.statusCode);
+  }
+
+  Future<dynamic> _send(Future<http.Response> Function() call) async {
+    try {
+      final res = await call().timeout(const Duration(seconds: 30));
+      return _decode(res);
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw ApiException("The server took too long to answer.");
+    } catch (_) {
+      throw ApiException("Can't reach the server. Check your connection and the API address.");
     }
   }
 
-  Future<Map<String, dynamic>> login(String username, String password) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/login'),
-      headers: _headers(null),
-      body: json.encode({
-        'username': username,
-        'password': password,
-      }),
-    );
+  Future<dynamic> get(String path, [Map<String, String>? query]) =>
+      _send(() => _client.get(_uri(path, query), headers: _headers()));
 
-    if (response.statusCode == 200) {
-      return json.decode(response.body);
-    } else {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Login failed');
+  Future<dynamic> post(String path, [Object? body]) =>
+      _send(() => _client.post(_uri(path), headers: _headers(), body: body == null ? null : json.encode(body)));
+
+  Future<dynamic> put(String path, Object body) =>
+      _send(() => _client.put(_uri(path), headers: _headers(), body: json.encode(body)));
+
+  Future<dynamic> _multipart(String path, String filePath, Map<String, String> fields) async {
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(_headers(json: false))
+      ..fields.addAll(fields)
+      ..files.add(await http.MultipartFile.fromPath('video', filePath, contentType: _videoMediaType(filePath)));
+    return _send(() async => http.Response.fromStream(await _client.send(req)));
+  }
+
+  /// multer checks the extension and a video/* type
+  static MediaType _videoMediaType(String path) {
+    final ext = path.split('.').last.toLowerCase();
+    switch (ext) {
+      case 'mov':
+        return MediaType('video', 'quicktime');
+      case 'webm':
+        return MediaType('video', 'webm');
+      case 'mkv':
+        return MediaType('video', 'x-matroska');
+      default:
+        return MediaType('video', 'mp4');
     }
   }
 
-  // Groups
-  Future<List<Group>> getGroups(String token) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/groups'),
-      headers: _headers(token),
-    );
-
-    if (response.statusCode == 200) {
-      final List<dynamic> data = json.decode(response.body);
-      return data.map((json) => Group.fromJson(json)).toList();
-    } else {
-      throw Exception('Failed to load groups');
-    }
+  // ---------- auth ----------
+  Future<(String, User)> login(String username, String password) async {
+    final d = await post('/auth/login', {'username': username, 'password': password});
+    return (d['token'] as String, User.fromJson(Map<String, dynamic>.from(d['user'])));
   }
 
-  Future<Group> createGroup(String token, String name) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/groups'),
-      headers: _headers(token),
-      body: json.encode({'name': name}),
-    );
-
-    if (response.statusCode == 201) {
-      return Group.fromJson(json.decode(response.body));
-    } else {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to create group');
-    }
+  Future<(String, User)> register(String username, String email, String password) async {
+    final d = await post('/auth/register', {'username': username, 'email': email, 'password': password});
+    return (d['token'] as String, User.fromJson(Map<String, dynamic>.from(d['user'])));
   }
 
-  Future<void> joinGroup(String token, String inviteCode) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/groups/join/$inviteCode'),
-      headers: _headers(token),
-    );
+  // ---------- groups ----------
+  Future<List<Group>> getGroups() async =>
+      ((await get('/groups')) as List).map((g) => Group.fromJson(Map<String, dynamic>.from(g))).toList();
 
-    if (response.statusCode != 200) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to join group');
-    }
+  Future<void> createGroup(String name, String watchModel) => post('/groups', {'name': name, 'watchModel': watchModel});
+
+  /// Joins by invite code (the old /groups/:id/join route no longer exists)
+  Future<String> joinGroup(String inviteCode) async {
+    final d = await post('/groups/join/${Uri.encodeComponent(inviteCode.trim().toUpperCase())}');
+    return (d['groupName'] ?? 'the group') as String;
   }
 
-  // Sessions
-  Future<MovieSession?> getActiveSession(String token, int groupId) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/groups/$groupId/active-session'),
-      headers: _headers(token),
-    );
+  Future<List<PendingRequest>> getPending(int groupId) async => ((await get('/groups/$groupId/pending')) as List)
+      .map((p) => PendingRequest.fromJson(Map<String, dynamic>.from(p)))
+      .toList();
 
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      if (data == null) return null;
-      return MovieSession.fromJson(data);
-    } else {
-      throw Exception('Failed to load session');
-    }
+  Future<void> decidePending(int groupId, int pendingId, String action) =>
+      post(pendingActionPath(groupId, pendingId, action));
+
+  Future<bool> getMuted(int groupId) async => ((await get('/groups/$groupId/mute'))['muted'] ?? 0) == 1;
+
+  Future<void> setMuted(int groupId, bool muted) => post('/groups/$groupId/mute', {'muted': muted});
+
+  // ---------- sessions ----------
+  Future<int> createSession(int groupId, {String? watchModel, int? deadlineDays}) async {
+    final d = await post('/sessions', {
+      'groupId': groupId,
+      if (watchModel != null) 'watchModel': watchModel,
+      if (deadlineDays != null) 'deadlineDuration': deadlineDays,
+    });
+    return d['id'] as int;
   }
 
-  Future<MovieSession> createSession(String token, int groupId) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/sessions'),
-      headers: _headers(token),
-      body: json.encode({'groupId': groupId}),
-    );
+  Future<MovieSession> getSession(int id) async =>
+      MovieSession.fromJson(Map<String, dynamic>.from(await get('/sessions/$id')));
 
-    if (response.statusCode == 201) {
-      final data = json.decode(response.body);
-      // Return a minimal session object with the ID
-      return MovieSession(
-        id: data['id'],
-        groupId: groupId,
-        status: 'collecting_suggestions',
-        createdAt: DateTime.now().toIso8601String(),
+  Future<void> setWatchMode(int id, String watchModel, {int? deadlineDays}) =>
+      put('/sessions/$id/watch-mode', {'watchModel': watchModel, if (deadlineDays != null) 'deadlineDuration': deadlineDays});
+
+  Future<List<Suggestion>> getSuggestions(int id) async => ((await get('/sessions/$id/suggestions')) as List)
+      .map((s) => Suggestion.fromJson(Map<String, dynamic>.from(s)))
+      .toList();
+
+  Future<void> suggest(int id, MovieResult movie) => post('/sessions/$id/suggestions', suggestionPayload(movie));
+
+  Future<PickResult> spin(int id) async =>
+      PickResult.fromJson(Map<String, dynamic>.from(await post('/sessions/$id/select-movie')));
+
+  Future<List<MemberStatus>> getWatchStatus(int id) async => ((await get('/sessions/$id/watch-status')) as List)
+      .map((m) => MemberStatus.fromJson(Map<String, dynamic>.from(m)))
+      .toList();
+
+  Future<void> setWatchDate(int id, DateTime date) =>
+      post('/sessions/$id/watch-date', {'watchDate': date.toUtc().toIso8601String()});
+
+  /// Takes no body: the personal watch date is kept on the server
+  Future<void> markWatched(int id) => post('/sessions/$id/mark-watched');
+
+  Future<List<TimeSlot>> getSlots(int id) async => ((await get('/sessions/$id/vote-slots')) as List)
+      .map((s) => TimeSlot.fromJson(Map<String, dynamic>.from(s)))
+      .toList();
+
+  Future<void> addSlots(int id, List<DateTime> times) =>
+      post('/sessions/$id/vote-slots', {'proposedTimes': times.map((t) => t.toUtc().toIso8601String()).toList()});
+
+  Future<void> vote(int id, List<int> slotIds) => post('/sessions/$id/vote', {'slotIds': slotIds});
+
+  Future<void> finalizeVote(int id) => post('/sessions/$id/finalize-vote');
+
+  Future<ReviewsResult> getReviews(int id) async => normalizeReviews(await get('/sessions/$id/reviews'));
+
+  Future<void> uploadReview(int id, String filePath, {double? durationSeconds}) => _multipart(
+        '/sessions/$id/reviews',
+        filePath,
+        {if (durationSeconds != null) 'durationSeconds': durationSeconds.toStringAsFixed(1)},
       );
-    } else {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to create session');
-    }
-  }
 
-  Future<MovieSession> getSession(String token, int sessionId) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/sessions/$sessionId'),
-      headers: _headers(token),
+  /// Returns (locked, messages)
+  Future<(bool, List<ChatMessage>)> getChat(int id, {int after = 0}) async {
+    final d = await get('/sessions/$id/chat', {if (after > 0) 'after': '$after'});
+    final list = (d is Map && d['messages'] is List) ? d['messages'] as List : const [];
+    return (
+      d is Map && d['locked'] == true,
+      list.map((m) => ChatMessage.fromJson(Map<String, dynamic>.from(m))).toList(),
     );
-
-    if (response.statusCode == 200) {
-      return MovieSession.fromJson(json.decode(response.body));
-    } else {
-      throw Exception('Failed to load session');
-    }
   }
 
-  // Suggestions
-  Future<List<MovieSuggestion>> getSuggestions(
-    String token,
-    int sessionId,
-  ) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/sessions/$sessionId/suggestions'),
-      headers: _headers(token),
-    );
-
-    if (response.statusCode == 200) {
-      final List<dynamic> data = json.decode(response.body);
-      return data.map((json) => MovieSuggestion.fromJson(json)).toList();
-    } else {
-      throw Exception('Failed to load suggestions');
-    }
+  /// The server reads "content" (not "message")
+  Future<ChatMessage> sendChatText(int id, String content) async {
+    final d = await post('/sessions/$id/chat', {'content': content});
+    return ChatMessage.fromJson(Map<String, dynamic>.from(d['data']));
   }
 
-  Future<void> submitSuggestion(
-    String token,
-    int sessionId,
-    String movieTitle,
-  ) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/sessions/$sessionId/suggestions'),
-      headers: _headers(token),
-      body: json.encode({'movieTitle': movieTitle}),
-    );
-
-    if (response.statusCode != 201) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to submit suggestion');
-    }
+  Future<ChatMessage> sendChatVideo(int id, String filePath, {double? durationSeconds}) async {
+    final d = await _multipart('/sessions/$id/chat', filePath, {
+      if (durationSeconds != null) 'durationSeconds': durationSeconds.toStringAsFixed(1),
+    });
+    return ChatMessage.fromJson(Map<String, dynamic>.from(d['data']));
   }
 
-  Future<String> selectMovie(String token, int sessionId) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/sessions/$sessionId/select-movie'),
-      headers: _headers(token),
-    );
+  Future<void> extendDeadline(int id, int days) => post('/sessions/$id/extend-deadline', {'days': days});
 
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return data['selectedMovie'];
-    } else {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to select movie');
-    }
+  Future<void> closeSession(int id) => post('/sessions/$id/close');
+
+  // ---------- calendar ----------
+  Future<String> googleCalendarUrl(int id) async => (await get('/sessions/$id/calendar/google-url'))['url'] as String;
+
+  /// webcal:// link for Apple Calendar and an https .ics link; both are signed
+  Future<(String, String)> appleCalendarUrls(int id) async {
+    final d = await get('/sessions/$id/calendar/apple-url');
+    return (d['url'] as String, d['icsUrl'] as String);
   }
 
-  Future<void> markWatched(String token, int sessionId, String date) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/sessions/$sessionId/mark-watched'),
-      headers: _headers(token),
-      body: json.encode({'watchDate': date}),
-    );
+  // ---------- TMDB ----------
+  Future<List<MovieResult>> searchMovies(String query) async =>
+      ((await get('/tmdb/search', {'query': query})) as List)
+          .map((m) => MovieResult.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
 
-    if (response.statusCode != 200) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to mark as watched');
-    }
+  Future<Map<String, dynamic>> movieDetails(int tmdbId) async =>
+      Map<String, dynamic>.from(await get('/tmdb/movie/$tmdbId'));
+
+  Future<Map<String, dynamic>?> watchProviders(int tmdbId) async {
+    final d = await get('/tmdb/movie/$tmdbId/providers');
+    return d == null ? null : Map<String, dynamic>.from(d);
   }
 
-  // Reviews
-  Future<List<VideoReview>> getReviews(String token, int sessionId) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/sessions/$sessionId/reviews'),
-      headers: _headers(token),
-    );
+  // ---------- notifications ----------
+  Future<List<AppNotification>> getNotifications() async => ((await get('/notifications')) as List)
+      .map((n) => AppNotification.fromJson(Map<String, dynamic>.from(n)))
+      .toList();
 
-    if (response.statusCode == 200) {
-      final List<dynamic> data = json.decode(response.body);
-      return data.map((json) => VideoReview.fromJson(json)).toList();
-    } else {
-      throw Exception('Failed to load reviews');
-    }
+  Future<int> unreadCount() async => ((await get('/notifications/unread-count'))['count'] ?? 0) as int;
+
+  Future<void> markRead(int id) => post('/notifications/$id/read');
+
+  Future<void> markAllRead() => post('/notifications/read-all');
+
+  Future<Map<String, bool>> getPreferences() async {
+    final list = (await get('/notification-preferences')) as List;
+    return {for (final p in list) p['notification_type'] as String: p['enabled'] == 1 || p['enabled'] == true};
   }
 
-  Future<void> uploadReview(
-    String token,
-    int sessionId,
-    File videoFile,
-  ) async {
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('$baseUrl/sessions/$sessionId/reviews'),
-    );
-
-    request.headers['Authorization'] = 'Bearer $token';
-    request.files.add(
-      await http.MultipartFile.fromPath('video', videoFile.path),
-    );
-
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
-
-    if (response.statusCode != 201) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to upload review');
-    }
-  }
-
-  // TMDB
-  Future<List<Map<String, dynamic>>> searchMovies(String query) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/tmdb/search?query=${Uri.encodeComponent(query)}'),
-    );
-
-    if (response.statusCode == 200) {
-      final List<dynamic> data = json.decode(response.body);
-      return data.cast<Map<String, dynamic>>();
-    } else {
-      throw Exception('Failed to search movies');
-    }
-  }
-
-  Future<Map<String, dynamic>> getMovieDetails(int tmdbId) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/tmdb/movie/$tmdbId'),
-    );
-
-    if (response.statusCode == 200) {
-      return json.decode(response.body);
-    } else {
-      throw Exception('Failed to get movie details');
-    }
-  }
-
-  // Notifications
-  Future<List<Map<String, dynamic>>> getNotifications(String token) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/notifications'),
-      headers: _headers(token),
-    );
-
-    if (response.statusCode == 200) {
-      final List<dynamic> data = json.decode(response.body);
-      return data.cast<Map<String, dynamic>>();
-    } else {
-      throw Exception('Failed to load notifications');
-    }
-  }
-
-  Future<int> getUnreadCount(String token) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/notifications/unread-count'),
-      headers: _headers(token),
-    );
-
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return data['count'];
-    } else {
-      throw Exception('Failed to get unread count');
-    }
-  }
-
-  Future<void> markNotificationRead(String token, int notificationId) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/notifications/$notificationId/read'),
-      headers: _headers(token),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to mark notification as read');
-    }
-  }
-
-  Future<void> markAllNotificationsRead(String token) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/notifications/read-all'),
-      headers: _headers(token),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to mark all as read');
-    }
-  }
-
-  // Chat
-  Future<List<Map<String, dynamic>>> getChatMessages(
-    String token,
-    int sessionId,
-  ) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/sessions/$sessionId/chat'),
-      headers: _headers(token),
-    );
-
-    if (response.statusCode == 200) {
-      final List<dynamic> data = json.decode(response.body);
-      return data.cast<Map<String, dynamic>>();
-    } else {
-      throw Exception('Failed to load chat messages');
-    }
-  }
-
-  Future<void> sendChatMessage(
-    String token,
-    int sessionId,
-    String message,
-  ) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/sessions/$sessionId/chat'),
-      headers: _headers(token),
-      body: json.encode({'message': message}),
-    );
-
-    if (response.statusCode != 201) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to send message');
-    }
-  }
-
-  Future<void> sendChatVideo(
-    String token,
-    int sessionId,
-    File videoFile, {
-    String? message,
-  }) async {
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('$baseUrl/sessions/$sessionId/chat'),
-    );
-
-    request.headers['Authorization'] = 'Bearer $token';
-    request.files.add(
-      await http.MultipartFile.fromPath('video', videoFile.path),
-    );
-    if (message != null && message.isNotEmpty) {
-      request.fields['message'] = message;
-    }
-
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
-
-    if (response.statusCode != 201) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Failed to send video message');
-    }
-  }
-
-  // Calendar
-  String getGoogleCalendarUrl(int sessionId) {
-    // Remove /api from baseUrl for full URL
-    final base = baseUrl.replaceAll('/api', '');
-    return '$base/api/sessions/$sessionId/calendar/google-url';
-  }
-
-  String getAppleCalendarUrl(int sessionId) {
-    final base = baseUrl.replaceAll('/api', '');
-    return '$base/api/sessions/$sessionId/calendar/apple-url';
-  }
-
-  String getIcsUrl(int sessionId) {
-    final base = baseUrl.replaceAll('/api', '');
-    return '$base/api/sessions/$sessionId/calendar.ics';
-  }
+  Future<void> setPreference(String type, bool enabled) =>
+      post('/notification-preferences', {'notificationType': type, 'enabled': enabled});
 }
