@@ -50,15 +50,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _load() async {
     try {
       final items = await _api.getNotifications();
-      if (mounted) setState(() {
-        _items = items;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _items = items;
+          _error = null;
+        });
+      }
     } on ApiException catch (e) {
-      if (mounted) setState(() {
-        _items ??= [];
-        _error = e.message;
-      });
+      if (mounted) {
+        setState(() {
+          _items ??= [];
+          _error = e.message;
+        });
+      }
     }
   }
 

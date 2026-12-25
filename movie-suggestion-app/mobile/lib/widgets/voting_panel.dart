@@ -116,7 +116,7 @@ class _VotingPanelState extends State<VotingPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (days.isEmpty)
-            EmptyState(
+            const EmptyState(
               icon: Icons.event_outlined,
               title: 'No times yet. Add a few to open the vote',
             ),

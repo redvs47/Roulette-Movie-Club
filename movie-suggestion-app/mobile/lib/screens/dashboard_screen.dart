@@ -272,13 +272,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return tiles;
   }
 
-  HomeNight? _activeFor(Group g) {
-    for (final a in _home.active) {
-      if (a.groupId == g.id) return a;
-    }
-    return null;
-  }
-
   Widget _homeTab(String username) {
     final groups = _groups ?? const <Group>[];
     final featured = featuredNight(_home.active);

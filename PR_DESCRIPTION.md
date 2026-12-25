@@ -44,11 +44,15 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 - `backend`: `npm test` passes, 31 of 31 (node:test, throwaway database): security checks,
   one test per core-flow bug, member time slots and the leader re-spin.
 - `frontend`: `npm test` passes, 19 of 19; `CI=true npm run build` compiles with no warnings.
+- `mobile` (Flutter 3.50.4): `flutter analyze` finds no errors or warnings (only notices that
+  `package:flutter/material.dart` is deprecated in favor of `material_ui`); `flutter test` passes,
+  29 of 29; the whole app compiles with `flutter build web` (in a scratch copy).
 
 ## Not tested yet
 
 - Nobody has clicked through the web app in a browser.
-- The Flutter app has not been built or run; `flutter test` has not been run.
+- The Flutter app has not been run on a phone. Android and iOS builds were not made: the
+  build machine couldn't reach Google's Android SDK download, and iOS needs a Mac with Xcode.
 - No real TMDB calls: a new key or read access token is needed in `backend/.env`.
 - Push notifications are not included (in-app only).
 

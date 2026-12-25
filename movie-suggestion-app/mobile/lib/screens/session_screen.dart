@@ -78,11 +78,13 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
     try {
       final d = await _api.movieDetails(tmdbId);
       final p = await _api.watchProviders(tmdbId).catchError((_) => null);
-      if (mounted) setState(() {
-        _details = d;
-        _providers = p;
-        _detailsUnavailable = false;
-      });
+      if (mounted) {
+        setState(() {
+          _details = d;
+          _providers = p;
+          _detailsUnavailable = false;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _detailsUnavailable = true);
     }
