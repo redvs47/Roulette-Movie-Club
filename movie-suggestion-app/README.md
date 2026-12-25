@@ -1,315 +1,136 @@
-# Movie Suggestion App
+# Roulette Movie Club
 
-A full-stack application for groups to collaboratively suggest movies, randomly select one, plan watch dates, and share video reviews. Available as both a web application and mobile apps for iOS and Android.
+A movie club for friends, on the web and on iOS and Android. Everyone suggests a
+movie, a roulette picks one, the club watches it (on their own or together), and
+each member posts a short video review. Posting your review unlocks everyone
+else's reviews and the group chat.
 
-## Features
+## How it works
 
-- **User Authentication**: Full registration and login system
-- **Group Management**: Create and join groups to watch movies together
-- **Movie Suggestions**: Each user can submit their movie suggestion
-- **Random Selection**: Automatically picks a random movie once 2+ people submit suggestions
-- **Watch Date Planning**: Set the date when the group plans to watch the selected movie
-- **Video Reviews**: Upload video reviews (max 3 minutes) and share them with the group
-- **Real-time Updates**: See suggestions and reviews from all group members
+1. **Join a club** with an invite code or link. The leader approves new members.
+2. **Suggest** one movie each, with TMDB search.
+3. **Spin** once there are at least 2 suggestions. A reveal lands on the pick, then
+   the details page shows cast, crew and where to stream it.
+4. **Watch.** The leader chooses the mode:
+   - **Solo Mode:** a 1, 2 or 3 week deadline; each member sets their own watch date.
+   - **Party Mode:** the leader offers times, members vote, the most votes wins.
+5. **Tap "I've watched the movie"**. A board shows who has watched and reviewed.
+6. **Post a video review** (3 minutes max). That unlocks the reviews and the chat.
+7. **Chat** like a group text, with text and video. Reviews post into it automatically.
 
-## Platforms
+Also: 15 notification types with per-type settings and per-club mute, Add to Google
+or Apple Calendar (or a .ics file), and leader controls to extend the deadline or
+close the movie night.
 
-This application is available on multiple platforms:
+## Stack
 
-- **Web Application** (`/frontend`): React-based web interface
-- **Mobile App** (`/mobile`): Flutter app for iOS and Android with camera integration
-- **Backend API** (`/backend`): Node.js/Express server used by all platforms
+| Part | Tech | Folder |
+|---|---|---|
+| API | Node 18+, Express, SQLite, JWT, multer | `backend/` |
+| Web | React 18 (Create React App), react-router, axios | `frontend/` |
+| Mobile | Flutter 3.32+, provider, http | `mobile/` |
 
-## Tech Stack
+## Run it
 
-### Backend (Shared by all platforms)
-- **Node.js** with **Express.js**
-- **SQLite** database
-- **JWT** authentication
-- **bcrypt** for password hashing
-- **Multer** for video file uploads
+### 1. Backend
 
-### Web Frontend
-- **React** 18
-- **React Router** for navigation
-- **Axios** for API requests
-- Modern, responsive UI with custom CSS
-
-### Mobile App (iOS & Android)
-- **Flutter** 3.0+
-- **Provider** for state management
-- **Camera** integration for video recording
-- **Video Player** for playback
-- Material Design 3 UI
-
-## Database Schema
-
-- `users`: User accounts with authentication
-- `groups`: Movie watching groups
-- `group_members`: Many-to-many relationship between users and groups
-- `movie_sessions`: Individual movie selection sessions
-- `movie_suggestions`: Movie titles suggested by users
-- `video_reviews`: Video review submissions
-
-## Installation
-
-### Prerequisites
-- Node.js (v14 or higher)
-- npm or yarn
-
-### Backend Setup
-
-1. Navigate to the backend directory:
 ```bash
-cd backend
-```
-
-2. Install dependencies:
-```bash
+cd movie-suggestion-app/backend
+cp .env.example .env
+# In .env: set JWT_SECRET (the command is in the file) and a TMDB key or token
 npm install
+npm start          # http://localhost:3001
 ```
 
-3. The `.env` file is already configured with default settings. For production, update the JWT_SECRET:
-```
-PORT=3001
-JWT_SECRET=your-secret-key-change-this-in-production
-NODE_ENV=development
-```
+The server won't start without a strong `JWT_SECRET`. Movie search needs a TMDB key;
+see [TMDB_SETUP.md](TMDB_SETUP.md). Everything else works without one.
 
-4. Start the backend server:
+### 2. Web
+
 ```bash
-npm start
-```
-
-Or for development with auto-reload:
-```bash
-npm run dev
-```
-
-The backend will run on `http://localhost:3001`
-
-### Frontend Setup
-
-1. Navigate to the frontend directory:
-```bash
-cd frontend
-```
-
-2. Install dependencies:
-```bash
+cd movie-suggestion-app/frontend
 npm install
+npm start          # http://localhost:3000, proxies to :3001
 ```
 
-3. Start the development server:
+To point the web app at an API on another host, set `REACT_APP_API_URL`.
+
+### 3. Mobile
+
 ```bash
-npm start
-```
-
-The frontend will run on `http://localhost:3000`
-
-### Mobile App Setup
-
-1. Install Flutter (v3.0 or higher):
-   - Follow the [official Flutter installation guide](https://docs.flutter.dev/get-started/install)
-
-2. Navigate to the mobile directory:
-```bash
-cd mobile
-```
-
-3. Install dependencies:
-```bash
+cd movie-suggestion-app/mobile
 flutter pub get
-```
-
-4. Configure the backend URL:
-   - Edit `lib/services/api_service.dart` and update `baseUrl`
-   - For Android emulator: `http://10.0.2.2:3001/api`
-   - For iOS simulator: `http://localhost:3001/api`
-   - For physical device: `http://YOUR_IP:3001/api`
-
-5. Run the app:
-```bash
 flutter run
 ```
 
-For detailed mobile setup instructions, see `mobile/README.md`
+On a real phone, run with `--dart-define=API_URL=http://<your computer's LAN IP>:3001`
+and set `PUBLIC_API_URL` in `backend/.env` to the same address. See `mobile/README.md`.
 
-## Usage Guide
+## Tests
 
-### 1. Registration and Login
-- Open `http://localhost:3000` in your browser
-- Register a new account with username, email, and password
-- Or login if you already have an account
-
-### 2. Create or Join a Group
-- After logging in, you'll see the dashboard
-- Create a new group by clicking "Create New Group"
-- Or join an existing group using its Group ID
-
-### 3. Start a Movie Session
-- Click on any group card to start or continue a session
-- Each group can have one active session at a time
-
-### 4. Submit Movie Suggestions
-- In the session, submit your movie suggestion
-- Wait for at least 2 people to submit suggestions
-- Once 2+ suggestions are submitted, click "Randomly Select Movie"
-
-### 5. Set Watch Date
-- After a movie is selected, set the date when you plan to watch it
-- This helps coordinate with group members
-
-### 6. Submit Video Review
-- After watching the movie, record a video review (max 3 minutes)
-- Upload the video through the interface
-- View reviews from other group members
-
-## API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login user
-
-### Groups
-- `POST /api/groups` - Create new group
-- `GET /api/groups` - Get user's groups
-- `POST /api/groups/:groupId/join` - Join group
-- `GET /api/groups/:groupId/active-session` - Get active session
-
-### Sessions
-- `POST /api/sessions` - Create new session
-- `GET /api/sessions/:sessionId` - Get session details
-- `POST /api/sessions/:sessionId/suggestions` - Submit movie suggestion
-- `GET /api/sessions/:sessionId/suggestions` - Get all suggestions
-- `POST /api/sessions/:sessionId/select-movie` - Randomly select movie
-- `POST /api/sessions/:sessionId/watch-date` - Set watch date
-- `POST /api/sessions/:sessionId/reviews` - Upload video review
-- `GET /api/sessions/:sessionId/reviews` - Get all reviews
-
-## File Structure
-
-```
-movie-suggestion-app/
-├── backend/
-│   ├── middleware/
-│   │   └── auth.js              # JWT authentication middleware
-│   ├── .env                      # Environment variables
-│   ├── database.js               # SQLite database setup
-│   ├── package.json              # Backend dependencies
-│   ├── server.js                 # Main Express server
-│   └── movie_app.db             # SQLite database (created on first run)
-├── frontend/                     # Web application
-│   ├── public/
-│   │   └── index.html           # HTML template
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Login.js         # Login component
-│   │   │   ├── Register.js      # Registration component
-│   │   │   ├── Dashboard.js     # Group dashboard
-│   │   │   └── MovieSession.js  # Main session interface
-│   │   ├── App.js               # Main app component
-│   │   ├── index.js             # React entry point
-│   │   └── index.css            # Global styles
-│   └── package.json             # Frontend dependencies
-├── mobile/                       # iOS & Android app
-│   ├── lib/
-│   │   ├── models/              # Data models
-│   │   ├── screens/             # UI screens
-│   │   ├── services/            # API and auth services
-│   │   ├── widgets/             # Video recorder & player
-│   │   └── main.dart            # App entry point
-│   ├── android/                 # Android config
-│   ├── ios/                     # iOS config
-│   ├── pubspec.yaml             # Flutter dependencies
-│   └── README.md                # Mobile setup guide
-├── uploads/
-│   └── videos/                  # Uploaded video reviews
-└── README.md                    # This file
-```
-
-## Features in Detail
-
-### User Authentication
-- Secure password hashing with bcrypt
-- JWT token-based authentication
-- Token stored in localStorage for persistent sessions
-
-### Group System
-- Users can create multiple groups
-- Users can join groups using Group ID
-- Each group maintains its own movie sessions
-
-### Movie Selection Flow
-1. **Collecting Suggestions**: Users submit their movie suggestions
-2. **Random Selection**: After 2+ suggestions, randomly pick one
-3. **Watch Date**: Set when the group will watch the movie
-4. **Video Reviews**: Members upload their video reviews after watching
-
-### Video Upload
-- Client-side validation for 3-minute maximum duration
-- Server-side file type validation
-- Videos stored in local file system
-- Supports common video formats (MP4, MOV, AVI, MKV, WebM)
-
-## Security Features
-
-- Password hashing with bcrypt (10 salt rounds)
-- JWT tokens with 7-day expiration
-- Protected API routes with authentication middleware
-- File type validation for video uploads
-- SQL injection prevention with parameterized queries
-
-## Development
-
-### Backend Development
 ```bash
-cd backend
-npm run dev  # Uses nodemon for auto-reload
+cd backend && npm test        # API: security checks and every core-flow fix
+cd frontend && npm test       # web flow logic
+cd mobile && flutter test     # mobile flow logic and request shapes
 ```
 
-### Frontend Development
-```bash
-cd frontend
-npm start  # React development server with hot reload
-```
+The backend tests use a throwaway database and need no running server or TMDB key.
 
-## Troubleshooting
+## Security notes
 
-### Port Already in Use
-If port 3001 (backend) or 3000 (frontend) is already in use:
-- Change the PORT in `backend/.env`
-- Or kill the process using the port
+- Every group and session route checks that you're a member; leader actions check
+  that you lead the group.
+- Review videos are served only through short-lived signed links, so the review lock
+  can't be bypassed and videos aren't public.
+- Calendar feeds for Apple Calendar use a signed link, because calendar apps can't
+  send a login header.
+- `backend/.env` is not tracked. Keep your secrets there.
 
-### Database Issues
-If you encounter database errors:
-- Delete `backend/movie_app.db`
-- Restart the backend server to recreate the database
+## Design
 
-### Video Upload Fails
-- Ensure video is under 3 minutes
-- Check file size is under 50MB
-- Verify video format is supported
+One dark theme for both apps, built on Ruber+ blue (`#027ac3`). The values live in
+`frontend/src/index.css` (CSS variables) and `mobile/lib/theme/app_theme.dart`.
 
-### CORS Issues
-- The backend is configured with CORS enabled
-- Frontend proxy is set to `http://localhost:3001`
+| Token | Value |
+|---|---|
+| Background / surfaces | `#0b0b0e`, `#141418`, `#1e1e24`, `#2a2a32` |
+| Text | `#f5f5f7`, secondary `#a7a7b0`, muted `#8a8a94` |
+| Accent (buttons, white text 4.6:1) | `#027ac3`, pressed `#0369a8` |
+| Accent text on dark (7:1) | `#4aa8e8` |
+| Corners | 6, 12, 20 px, pill buttons |
+| Spacing | 4, 8, 12, 16, 24, 32, 48 |
 
-## Future Enhancements
+## API overview
 
-Possible features to add:
-- Email notifications for movie selection and watch dates
-- Movie ratings and comments
-- Integration with movie APIs (TMDB, OMDB) for movie details
-- Social features (reactions, comments on reviews)
-- Mobile app version
-- Video streaming instead of download
-- Group chat functionality
+All routes are under `/api` and need `Authorization: Bearer <token>` except register
+and login.
 
-## License
+- Auth: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
+- Groups: `GET/POST /groups`, `GET /groups/:id`, `POST /groups/join/:code`,
+  `GET /groups/:id/members`, `GET /groups/:id/pending`,
+  `POST /groups/:id/pending/:pendingId/approve|deny`, `GET/POST /groups/:id/mute`
+- Sessions: `POST /sessions`, `GET /sessions/:id`, `PUT /sessions/:id/watch-mode`,
+  `GET /groups/:id/active-session`, `GET /groups/:id/sessions`
+- Picking: `GET/POST /sessions/:id/suggestions`, `POST /sessions/:id/select-movie`
+- Watching: `GET /sessions/:id/watch-status`, `POST /sessions/:id/watch-date`,
+  `POST /sessions/:id/mark-watched`
+- Party Mode: `GET/POST /sessions/:id/vote-slots`, `POST /sessions/:id/vote`,
+  `POST /sessions/:id/finalize-vote`
+- Reviews and chat: `GET/POST /sessions/:id/reviews`, `GET/POST /sessions/:id/chat`
+- Leader: `POST /sessions/:id/extend-deadline`, `POST /sessions/:id/close`
+- Calendar: `GET /sessions/:id/calendar.ics`, `/calendar/google-url`, `/calendar/apple-url`
+- Notifications: `GET /notifications`, `GET /notifications/unread-count`,
+  `POST /notifications/:id/read`, `POST /notifications/read-all`,
+  `GET/POST /notification-preferences`
+- TMDB: `GET /tmdb/search?query=`, `GET /tmdb/movie/:id`, `GET /tmdb/movie/:id/providers`
 
-MIT License - feel free to use this project for learning or personal use.
+Session status goes `collecting_suggestions` → `voting` (Party Mode only) →
+`watching` → `closed`.
 
-## Support
+## Known limits
 
-For issues or questions, please create an issue in the repository.
+- Videos are stored on the server's disk (`uploads/videos`). Back that folder up.
+- The 3-minute limit is read from the video file. Browser recordings that don't
+  record their length fall back to the length the app reports.
+- Notifications are in-app only (no push yet). The scheduler that sends deadline and
+  watch-time reminders runs inside the API process every 15 minutes.
