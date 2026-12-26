@@ -110,7 +110,7 @@ class ThemeOption extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       checked: selected,
       button: true,
-      label: '${p.name}, ${p.variant}. ${p.note}',
+      label: '${p.name}. ${p.note}',
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -158,7 +158,7 @@ class ThemeOption extends StatelessWidget {
             const SizedBox(width: AppSpace.md),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${p.name}, ${p.variant}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 const SizedBox(height: 2),
                 Text(p.note, style: TextStyle(color: AppColors.text2, fontSize: 13)),
               ]),

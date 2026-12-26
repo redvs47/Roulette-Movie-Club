@@ -102,7 +102,7 @@ function Settings({ user, onLogout }) {
               onKeyDown={e => onThemeKey(e, i)}
             >
               <ThemeSwatch theme={t} />
-              <span className="theme-name">{t.name}, {t.variant}{theme === t.id && <span className="pill accent">In Use</span>}</span>
+              <span className="theme-name">{t.label}{theme === t.id && <span className="pill accent">In Use</span>}</span>
               <span className="theme-note">{t.note}</span>
             </button>
           ))}

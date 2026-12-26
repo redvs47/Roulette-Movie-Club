@@ -8,7 +8,6 @@ class ReelPalette {
   const ReelPalette({
     required this.id,
     required this.name,
-    required this.variant,
     required this.note,
     required this.brightness,
     required this.bg,
@@ -31,8 +30,8 @@ class ReelPalette {
   });
 
   final ReelThemeId id;
+  /// What the theme is called in Settings.
   final String name;
-  final String variant;
   final String note;
   final Brightness brightness;
   final Color bg, surface, surface2, surface3, border;
@@ -70,7 +69,7 @@ class ReelPalette {
   String headline(String s) => isMarquee ? s.toUpperCase() : s;
 
   static const marqueeBlue = ReelPalette(
-    id: ReelThemeId.marqueeBlue, name: 'Marquee', variant: 'Ruber+ Blue', note: 'Cinema lights, tall lettering, dark',
+    id: ReelThemeId.marqueeBlue, name: 'Marquee Blue', note: 'Cinema lights, tall lettering, dark',
     brightness: Brightness.dark,
     bg: Color(0xFF0B0E12), surface: Color(0xFF141A21), surface2: Color(0xFF1C242D), surface3: Color(0xFF26303B), border: Color(0xFF2A3540),
     text: Color(0xFFEEF3F8), text2: Color(0xFF9AA7B4), text3: Color(0xFF7F8C99),
@@ -79,7 +78,7 @@ class ReelPalette {
     success: Color(0xFF3DD68C), warning: Color(0xFFF5B544), danger: Color(0xFFFF5A5F), banner: Color(0xFF16314D),
   );
   static const marqueeGold = ReelPalette(
-    id: ReelThemeId.marqueeGold, name: 'Marquee', variant: 'Gold', note: 'Cinema lights, tall lettering, dark',
+    id: ReelThemeId.marqueeGold, name: 'Marquee Gold', note: 'Cinema lights, tall lettering, dark',
     brightness: Brightness.dark,
     bg: Color(0xFF100E0C), surface: Color(0xFF1B1815), surface2: Color(0xFF26221D), surface3: Color(0xFF322C25), border: Color(0xFF3A342C),
     text: Color(0xFFF4EDE3), text2: Color(0xFFA99F91), text3: Color(0xFF8C8275),
@@ -88,7 +87,7 @@ class ReelPalette {
     success: Color(0xFF3DD68C), warning: Color(0xFFF5B544), danger: Color(0xFFFF5A5F), banner: Color(0xFF3A2A14),
   );
   static const programLight = ReelPalette(
-    id: ReelThemeId.programLight, name: 'Program', variant: 'Light', note: 'Like a printed film program, on cream paper',
+    id: ReelThemeId.programLight, name: 'Light Mode', note: 'Serif headlines and thin lines, on cream paper',
     brightness: Brightness.light,
     bg: Color(0xFFF3EEE5), surface: Color(0xFFEBE4D8), surface2: Color(0xFFE2D9CA), surface3: Color(0xFFD6CCBB), border: Color(0xFFCFC5B4),
     text: Color(0xFF1C1A17), text2: Color(0xFF5F584D), text3: Color(0xFF6F6759),
@@ -97,7 +96,7 @@ class ReelPalette {
     success: Color(0xFF2C7A4B), warning: Color(0xFF8A5A00), danger: Color(0xFFB0443B), banner: Color(0xFFEFE7DA),
   );
   static const programDark = ReelPalette(
-    id: ReelThemeId.programDark, name: 'Program', variant: 'Dark', note: 'The printed program, in dark mode',
+    id: ReelThemeId.programDark, name: 'Dark Mode', note: 'Serif headlines and thin lines, on a dark page',
     brightness: Brightness.dark,
     bg: Color(0xFF16140F), surface: Color(0xFF201D17), surface2: Color(0xFF2A261F), surface3: Color(0xFF353028), border: Color(0xFF3B362E),
     text: Color(0xFFEFE8DC), text2: Color(0xFFA69D8F), text3: Color(0xFF8F8679),
