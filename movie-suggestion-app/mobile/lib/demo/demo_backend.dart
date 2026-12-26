@@ -269,7 +269,7 @@ class DemoBackend {
         ..._msg(id, userId, '', hoursAgo),
         'message_type': voice ? 'voice' : 'video',
         'review_kind': voice ? 'voice' : 'video',
-        'video_url': Uri.base.resolve(voice ? 'assets/demo/voice1.m4a' : 'assets/demo/review$clip.mp4').toString(),
+        'video_url': Uri.base.resolve(voice ? 'assets/demo/voice1.mp3' : 'assets/demo/review$clip.mp4').toString(),
         'is_review': 1,
         'review_id': clip,
         'captions': 'WEBVTT\n\n00:00.000 --> 00:06.000\n$said\n',
