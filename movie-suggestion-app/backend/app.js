@@ -641,8 +641,11 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       othersLeft = (await db.allAsync('SELECT id, tmdb_id FROM movie_suggestions WHERE session_id = ?', [sessionId]))
         .filter(x => x.id !== session.selected_movie_id && !vetoed.has(x.id) && !watched.has(x.tmdb_id)).length;
     }
+    const groupRow = await db.getAsync('SELECT theme_kind, theme_value, theme_label, theme_until, club_layout FROM groups WHERE id = ?', [session.group_id]);
     return {
       ...session,
+      theme: themeOf(groupRow),
+      club_layout: groupRow && groupRow.club_layout === 'stubs' ? 'stubs' : 'poster',
       is_leader: isLeader ? 1 : 0,
       member_count: memberCount,
       review_count: reviewCount,
@@ -749,13 +752,23 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       if ((await clubWatchedTmdbIds(req.movieSession.group_id, sessionId)).has(tmdbId)) {
         throw new HttpError(409, 'Your club has already watched that one. Pick something new.');
       }
+      // Genres and director feed the theme check and the profile stats
+      let details = null;
+      if (tmdbService.isConfigured()) details = await tmdbService.getMovieDetails(tmdbId).catch(() => null);
+      const theme = themeOf(req.group);
+      if (theme && fitsTheme(theme, details) === false) {
+        throw new HttpError(409, `This month's theme is ${theme.label}. Pick a movie that fits it.`);
+      }
+      const genreIds = details && details.genres ? details.genres.map(g => g.id).join(',') : (Array.isArray(b.genreIds) ? b.genreIds.filter(Number.isInteger).join(',') : null);
+      const director = details && details.crew ? details.crew.find(c => c.job === 'Director') : null;
 
       try {
         const { lastID } = await db.runAsync(
           `INSERT INTO movie_suggestions
-             (session_id, user_id, movie_title, tmdb_id, poster_path, release_year, vote_average, overview)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [sessionId, req.user.id, movieTitle, tmdbId, posterPath, releaseYear, voteAverage, overview]
+             (session_id, user_id, movie_title, tmdb_id, poster_path, release_year, vote_average, overview, genre_ids, director_id, director_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [sessionId, req.user.id, movieTitle, tmdbId, posterPath, releaseYear, voteAverage, overview,
+            genreIds || null, director ? director.id : null, director ? director.name : null]
         );
         res.status(201).json({ id: lastID, poster_path: posterPath, message: 'Suggestion submitted successfully' });
       } catch (err) {
@@ -765,11 +778,14 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     }));
 
   app.get('/api/sessions/:sessionId/suggestions', authenticateToken, requireSessionMember, ah(async (req, res) => {
-    res.json(await db.allAsync(
+    const rows = await db.allAsync(
       `SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id
         WHERE s.session_id = ? ORDER BY s.created_at ASC, s.id ASC`,
       [req.movieSession.id]
-    ));
+    );
+    // "Seen it" is only about me, from my own imported history; it never blocks a movie
+    const seen = await seenKeys(req.user.id);
+    res.json(rows.map(r => ({ ...r, me_seen: seen.has(`${titleKey(r.movie_title)}|${r.release_year || ''}`) || seen.has(`${titleKey(r.movie_title)}|`) })));
   }));
 
   // Picks one suggestion at random, once per session
@@ -855,9 +871,9 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         const nextStatus = session.watch_model === 'party' ? 'voting' : 'watching';
 
         const { changes } = await db.runAsync(
-          `UPDATE movie_sessions SET status = ?, selected_movie_id = ?, deadline_date = ?
+          `UPDATE movie_sessions SET status = ?, selected_movie_id = ?, deadline_date = ?, theme_label = ?
             WHERE id = ? AND status = 'collecting_suggestions'`,
-          [nextStatus, selected.id, deadline, session.id]
+          [nextStatus, selected.id, deadline, (themeOf(req.group) || {}).label || null, session.id]
         );
         if (changes === 0) throw new HttpError(409, 'A movie has already been picked');
         return { selected, suggestions, deadline, nextStatus };
@@ -920,6 +936,95 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         ORDER BY u.username COLLATE NOCASE`,
       { '@s': req.movieSession.id, '@g': req.movieSession.group_id }
     ));
+  }));
+
+  // ---------- Themed months ----------
+  const GENRES = [
+    [28, 'Action'], [12, 'Adventure'], [16, 'Animation'], [35, 'Comedy'], [80, 'Crime'], [99, 'Documentary'],
+    [18, 'Drama'], [10751, 'Family'], [14, 'Fantasy'], [36, 'History'], [27, 'Horror'], [10402, 'Music'],
+    [9648, 'Mystery'], [10749, 'Romance'], [878, 'Science Fiction'], [53, 'Thriller'], [10752, 'War'], [37, 'Western'],
+  ];
+  const GENRE_NAMES = Object.fromEntries(GENRES);
+
+  function themeOf(group, now = new Date()) {
+    if (!group || !group.theme_kind || !group.theme_until) return null;
+    if (new Date(group.theme_until) <= now) return null;
+    return { kind: group.theme_kind, value: group.theme_value, label: group.theme_label, until: group.theme_until };
+  }
+
+  // Does a movie (TMDB details) fit the theme? null when it can't be told
+  function fitsTheme(theme, details) {
+    if (!theme || !details) return null;
+    if (theme.kind === 'genre') return (details.genres || []).some(g => String(g.id) === String(theme.value));
+    if (theme.kind === 'decade') {
+      const y = Number(String(details.release_date || '').slice(0, 4));
+      const d = Number(theme.value);
+      return Boolean(y) && y >= d && y <= d + 9;
+    }
+    if (theme.kind === 'director') return (details.crew || []).some(c => c.job === 'Director' && String(c.id) === String(theme.value));
+    return null;
+  }
+
+  app.get('/api/tmdb/genres', authenticateToken, (req, res) => {
+    res.json(GENRES.map(([id, name]) => ({ id, name })));
+  });
+
+  app.get('/api/tmdb/directors', authenticateToken, ah(async (req, res) => {
+    const query = String(req.query.query || '').trim().slice(0, 100);
+    if (query.length < 2) return res.json([]);
+    res.json(await tmdbService.searchDirectors(query));
+  }));
+
+  app.get('/api/tmdb/movie/:tmdbId/trailer', authenticateToken, ah(async (req, res) => {
+    const title = String(req.query.title || '').trim().slice(0, 200);
+    res.json(await tmdbService.getTrailer(toId(req.params.tmdbId, 'TMDB id'), title));
+  }));
+
+  // The leader sets a theme for a while (by default, to the end of this month), or clears it
+  app.put('/api/groups/:groupId/theme', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
+    const b = req.body || {};
+    if (!b.kind) {
+      await db.runAsync('UPDATE groups SET theme_kind = NULL, theme_value = NULL, theme_label = NULL, theme_until = NULL WHERE id = ?', [req.group.id]);
+      return res.json({ theme: null });
+    }
+    let value; let label;
+    if (b.kind === 'genre') {
+      value = Number(b.value);
+      if (!GENRE_NAMES[value]) throw new HttpError(400, 'Pick one of the listed genres');
+      label = GENRE_NAMES[value];
+    } else if (b.kind === 'decade') {
+      value = Number(b.value);
+      if (!Number.isInteger(value) || value % 10 !== 0 || value < 1920 || value > 2020) throw new HttpError(400, 'Pick a decade from the 1920s to the 2020s');
+      label = `The ${value}s`;
+    } else if (b.kind === 'director') {
+      value = toId(b.value, 'director');
+      label = String(b.label || '').trim().slice(0, 80);
+      if (!label) throw new HttpError(400, "Add the director's name");
+    } else {
+      throw new HttpError(400, 'A theme is a genre, a decade or a director');
+    }
+    const now = new Date();
+    let until = b.until ? new Date(b.until) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    if (Number.isNaN(until.getTime()) || until <= now || until - now > 366 * 86400000) {
+      throw new HttpError(400, 'The theme needs an end date within the next year');
+    }
+    await db.runAsync('UPDATE groups SET theme_kind = ?, theme_value = ?, theme_label = ?, theme_until = ? WHERE id = ?',
+      [b.kind, String(value), label, until.toISOString(), req.group.id]);
+    res.json({ theme: { kind: b.kind, value: String(value), label, until: until.toISOString() } });
+  }));
+
+  // Movies that fit the club's theme, leaving out ones the club has watched
+  app.get('/api/groups/:groupId/theme/suggestions', authenticateToken, requireGroupMember, ah(async (req, res) => {
+    const theme = themeOf(req.group);
+    if (!theme) return res.json({ theme: null, movies: [] });
+    if (!tmdbService.isConfigured()) return res.json({ theme, movies: [], note: 'Add a TMDB key to see suggestions' });
+    const watched = await clubWatchedTmdbIds(req.group.id);
+    const movies = await tmdbService.discover({
+      genreId: theme.kind === 'genre' ? Number(theme.value) : null,
+      decade: theme.kind === 'decade' ? Number(theme.value) : null,
+      directorId: theme.kind === 'director' ? Number(theme.value) : null,
+    }, watched);
+    res.json({ theme, movies });
   }));
 
   // ---------- Ratings and written reviews ----------
@@ -1125,6 +1230,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         invite_url: inviteUrl(g.invite_code),
         leader: leader ? displayName(leader.username) : null,
         member_count: members.length,
+        theme: themeOf(g),
       },
       members: members.map(m => ({ id: m.id, username: displayName(m.username) })),
       active: activeOut,
@@ -1132,6 +1238,220 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       year: { year, ...(await clubYear(g.id, year)) },
     });
   }));
+
+  // ---------- Profile: favorites, watchlist, Letterboxd, stats, taste match, badges ----------
+  const titleKey = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
+  const cleanPoster = p => (typeof p === 'string' && /^\/[A-Za-z0-9._-]+$/.test(p) ? p : null);
+  const cleanYear = y => (/^\d{4}$/.test(String(y ?? '')) ? String(y) : null);
+
+  function cleanMovie(m) {
+    const tmdbId = Number(m && (m.tmdbId ?? m.tmdb_id));
+    const title = String((m && (m.title ?? m.movie_title)) || '').trim().slice(0, 200);
+    if (!Number.isInteger(tmdbId) || tmdbId <= 0 || !title) throw new HttpError(400, 'Each movie needs a TMDB id and a title');
+    return { tmdbId, title, posterPath: cleanPoster(m.posterPath ?? m.poster_path), releaseYear: cleanYear(m.releaseYear ?? m.release_year) };
+  }
+
+  // Up to four favorites, in order
+  app.put('/api/me/favorites', authenticateToken, ah(async (req, res) => {
+    const list = Array.isArray(req.body && req.body.favorites) ? req.body.favorites : null;
+    if (!list || list.length > 4) throw new HttpError(400, 'Pick up to 4 favorites');
+    const movies = list.map(cleanMovie);
+    if (new Set(movies.map(m => m.tmdbId)).size !== movies.length) throw new HttpError(400, 'Each favorite can only be picked once');
+    await db.transaction(async () => {
+      await db.runAsync('DELETE FROM favorites WHERE user_id = ?', [req.user.id]);
+      for (const [i, m] of movies.entries()) {
+        await db.runAsync('INSERT INTO favorites (user_id, slot, tmdb_id, title, poster_path, release_year) VALUES (?, ?, ?, ?, ?, ?)',
+          [req.user.id, i + 1, m.tmdbId, m.title, m.posterPath, m.releaseYear]);
+      }
+    });
+    res.json(await db.allAsync('SELECT slot, tmdb_id, title, poster_path, release_year FROM favorites WHERE user_id = ? ORDER BY slot', [req.user.id]));
+  }));
+
+  app.get('/api/me/watchlist', authenticateToken, ah(async (req, res) => {
+    res.json(await watchlistFor(req.user.id));
+  }));
+
+  async function watchlistFor(userId) {
+    const own = await db.allAsync('SELECT id, tmdb_id, title, poster_path, release_year, added_at FROM watchlist WHERE user_id = ? ORDER BY added_at DESC, id DESC', [userId]);
+    const imported = await db.allAsync(
+      "SELECT title, year FROM personal_films WHERE user_id = ? AND on_watchlist = 1 ORDER BY title COLLATE NOCASE LIMIT 500", [userId]);
+    const ownKeys = new Set(own.map(w => `${titleKey(w.title)}|${w.release_year || ''}`));
+    return [
+      ...own.map(w => ({ ...w, source: 'app' })),
+      ...imported.filter(f => !ownKeys.has(`${titleKey(f.title)}|${f.year || ''}`))
+        .map(f => ({ id: null, tmdb_id: null, title: f.title, poster_path: null, release_year: f.year, source: 'letterboxd' })),
+    ];
+  }
+
+  app.post('/api/me/watchlist', authenticateToken, ah(async (req, res) => {
+    const m = cleanMovie(req.body);
+    const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM watchlist WHERE user_id = ?', [req.user.id]);
+    if (count >= 500) throw new HttpError(400, 'Your watchlist is full (500 movies)');
+    await db.runAsync(
+      `INSERT INTO watchlist (user_id, tmdb_id, title, poster_path, release_year) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, tmdb_id) DO NOTHING`, [req.user.id, m.tmdbId, m.title, m.posterPath, m.releaseYear]);
+    res.status(201).json(await watchlistFor(req.user.id));
+  }));
+
+  app.delete('/api/me/watchlist/:tmdbId', authenticateToken, ah(async (req, res) => {
+    await db.runAsync('DELETE FROM watchlist WHERE user_id = ? AND tmdb_id = ?', [req.user.id, toId(req.params.tmdbId, 'TMDB id')]);
+    res.json(await watchlistFor(req.user.id));
+  }));
+
+  // Letterboxd import: rows read from its export's watched, ratings and watchlist files.
+  // Adds to what's already there; importing the same file again changes nothing.
+  app.post('/api/me/letterboxd', authenticateToken, ah(async (req, res) => {
+    const b = req.body || {};
+    const lists = { watched: b.watched, ratings: b.ratings, watchlist: b.watchlist };
+    const total = Object.values(lists).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
+    if (total === 0) throw new HttpError(400, 'No movies found. Use watched.csv, ratings.csv or watchlist.csv from your Letterboxd export.');
+    if (total > 20000) throw new HttpError(400, 'That export is too big to import at once');
+    let added = 0;
+    await db.transaction(async () => {
+      for (const [kind, rows] of Object.entries(lists)) {
+        if (!Array.isArray(rows)) continue;
+        for (const r of rows) {
+          const title = String((r && r.name) || '').trim().slice(0, 200);
+          const key = titleKey(title);
+          if (!key) continue;
+          const year = cleanYear(r.year);
+          const watchedOn = /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) ? String(r.date) : null;
+          let rating = Number(r.rating);
+          rating = kind === 'ratings' && rating >= 0.5 && rating <= 5 ? Math.round(rating * 2) / 2 : null;
+          const result = await db.runAsync(
+            `INSERT INTO personal_films (user_id, title, title_key, year, rating, watched_on, seen, on_watchlist)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(user_id, title_key, year) DO UPDATE SET
+               rating = COALESCE(excluded.rating, personal_films.rating),
+               watched_on = COALESCE(personal_films.watched_on, excluded.watched_on),
+               seen = MAX(personal_films.seen, excluded.seen),
+               on_watchlist = CASE WHEN excluded.seen = 1 THEN 0 ELSE MAX(personal_films.on_watchlist, excluded.on_watchlist) END`,
+            [req.user.id, title, key, year, rating, kind === 'watchlist' ? null : watchedOn,
+              kind === 'watchlist' ? 0 : 1, kind === 'watchlist' ? 1 : 0]);
+          added += result.changes > 0 ? 1 : 0;
+        }
+      }
+    });
+    res.json({ imported: added, summary: await letterboxdSummary(req.user.id) });
+  }));
+
+  app.delete('/api/me/letterboxd', authenticateToken, ah(async (req, res) => {
+    await db.runAsync("DELETE FROM personal_films WHERE user_id = ? AND source = 'letterboxd'", [req.user.id]);
+    res.json({ summary: await letterboxdSummary(req.user.id) });
+  }));
+
+  async function letterboxdSummary(userId) {
+    const r = await db.getAsync(
+      `SELECT SUM(seen) AS watched, SUM(CASE WHEN rating IS NOT NULL THEN 1 ELSE 0 END) AS rated, SUM(on_watchlist) AS watchlist
+         FROM personal_films WHERE user_id = ?`, [userId]);
+    return { watched: r.watched || 0, rated: r.rated || 0, watchlist: r.watchlist || 0 };
+  }
+
+  // Letterboxd films, newest first, for the profile's own history
+  app.get('/api/me/letterboxd', authenticateToken, ah(async (req, res) => {
+    const films = await db.allAsync(
+      `SELECT title, year, rating, watched_on FROM personal_films WHERE user_id = ? AND seen = 1
+        ORDER BY watched_on IS NULL, watched_on DESC, title COLLATE NOCASE LIMIT 500`, [req.user.id]);
+    res.json({ summary: await letterboxdSummary(req.user.id), films });
+  }));
+
+  const BADGES = [
+    ['first_spin', 'First Spin', 'Suggested a movie for your first movie night'],
+    ['lucky_pick', 'Lucky Pick', 'The wheel landed on your suggestion'],
+    ['movies_10', '10 Movies', 'Watched 10 movies with your clubs'],
+    ['movies_50', '50 Movies', 'Watched 50 movies with your clubs'],
+    ['movies_100', '100 Movies', 'Watched 100 movies with your clubs'],
+    ['critic', 'Critic', 'Wrote 10 reviews'],
+    ['five_stars', 'Five Stars', 'Gave a movie five stars'],
+    ['veto_power', 'Veto Power', 'Used a veto'],
+    ['party_goer', 'Party Goer', 'Watched a movie in Party Mode'],
+    ['theme_month', 'Theme Night', 'Watched a movie during a themed month'],
+    ['horror_month', 'Survived a Horror Month', 'Watched a movie during a Horror month'],
+  ];
+
+  // Everything the profile shows beyond the watched list and Year in Review
+  app.get('/api/me/profile', authenticateToken, ah(async (req, res) => {
+    const me = req.user.id;
+    const favorites = await db.allAsync('SELECT slot, tmdb_id, title, poster_path, release_year FROM favorites WHERE user_id = ? ORDER BY slot', [me]);
+    const watched = await db.allAsync(
+      `${WATCHED_SELECT.replace('SELECT ms.id AS session_id', 'SELECT ms.id AS session_id, ms.watch_model, ms.theme_label, s.genre_ids, s.director_name, s.user_id AS picker_id')}`,
+      { '@me': me });
+    const rated = watched.filter(w => w.stars);
+    const avg = list => list.length ? Math.round((list.reduce((t, x) => t + x, 0) / list.length) * 10) / 10 : null;
+
+    const genreCount = {};
+    for (const w of watched) for (const id of String(w.genre_ids || '').split(',').filter(Boolean)) {
+      if (GENRE_NAMES[id]) genreCount[GENRE_NAMES[id]] = (genreCount[GENRE_NAMES[id]] || 0) + 1;
+    }
+    const favoriteGenres = Object.entries(genreCount).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, count]) => ({ name, count }));
+    const directorCount = {};
+    for (const w of watched) if (w.director_name) directorCount[w.director_name] = (directorCount[w.director_name] || 0) + 1;
+    const topDirector = Object.entries(directorCount).sort((a, b) => b[1] - a[1])[0];
+
+    // Taste match: how close your stars are to each clubmate's, on movies you both rated
+    const pairs = await db.allAsync(
+      `SELECT o.user_id, u.username, m.stars AS mine, o.stars AS theirs
+         FROM movie_ratings m
+         JOIN movie_ratings o ON o.session_id = m.session_id AND o.user_id != m.user_id
+         JOIN users u ON u.id = o.user_id
+        WHERE m.user_id = ?
+          AND EXISTS (SELECT 1 FROM movie_sessions ms JOIN group_members a ON a.group_id = ms.group_id AND a.user_id = m.user_id
+                       JOIN group_members b ON b.group_id = ms.group_id AND b.user_id = o.user_id WHERE ms.id = m.session_id)`, [me]);
+    const byUser = {};
+    for (const p of pairs) (byUser[p.user_id] = byUser[p.user_id] || { username: p.username, diffs: [] }).diffs.push(Math.abs(p.mine - p.theirs));
+    const MIN_SHARED = 3;
+    const tasteMatch = Object.entries(byUser)
+      .filter(([, v]) => v.diffs.length >= MIN_SHARED)
+      .map(([id, v]) => ({
+        user_id: Number(id),
+        username: displayName(v.username),
+        match: Math.round(100 - (v.diffs.reduce((t, d) => t + d, 0) / v.diffs.length) * 25),
+        shared: v.diffs.length,
+      }))
+      .sort((a, b) => b.match - a.match || b.shared - a.shared);
+
+    const counts = await db.getAsync(
+      `SELECT (SELECT COUNT(*) FROM movie_suggestions WHERE user_id = @me) AS suggestions,
+              (SELECT COUNT(*) FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id WHERE s.user_id = @me) AS lucky,
+              (SELECT COUNT(*) FROM movie_ratings WHERE user_id = @me AND review IS NOT NULL AND review != '') AS reviews,
+              (SELECT COUNT(*) FROM session_vetoes WHERE user_id = @me) AS vetoes`, { '@me': me });
+    const earned = {
+      first_spin: counts.suggestions > 0,
+      lucky_pick: counts.lucky > 0,
+      movies_10: watched.length >= 10,
+      movies_50: watched.length >= 50,
+      movies_100: watched.length >= 100,
+      critic: counts.reviews >= 10,
+      five_stars: rated.some(w => w.stars === 5),
+      veto_power: counts.vetoes > 0,
+      party_goer: watched.some(w => w.watch_model === 'party'),
+      theme_month: watched.some(w => w.theme_label),
+      horror_month: watched.some(w => w.theme_label === 'Horror'),
+    };
+
+    res.json({
+      favorites,
+      stats: {
+        watched: watched.length,
+        average_rating: avg(rated.map(w => w.stars)),
+        favorite_genres: favoriteGenres,
+        top_director: topDirector ? { name: topDirector[0], count: topDirector[1] } : null,
+      },
+      taste_match: tasteMatch,
+      taste_match_min: MIN_SHARED,
+      badges: BADGES.map(([id, name, description]) => ({ id, name, description, earned: Boolean(earned[id]) })),
+      watchlist: await watchlistFor(me),
+      letterboxd: await letterboxdSummary(me),
+    });
+  }));
+
+  // Seen-it marks for me only: which of these suggestions are in my own history
+  async function seenKeys(userId) {
+    const rows = await db.allAsync('SELECT title_key, year FROM personal_films WHERE user_id = ? AND seen = 1', [userId]);
+    const set = new Set();
+    for (const r of rows) { set.add(`${r.title_key}|${r.year || ''}`); set.add(`${r.title_key}|`); }
+    return set;
+  }
 
   // Year in Review: my year, and each of my clubs' year
   app.get('/api/me/year', authenticateToken, ah(async (req, res) => {

@@ -892,3 +892,105 @@ test('movie night reminders go out the day before and an hour before, once each'
   const party = await db.allAsync("SELECT user_id FROM notifications WHERE session_id = ? AND type = 'watch_time_reminder'", [p.sessionId]);
   assert.equal(party.length, 2, 'one per member');
 });
+
+// ==================== THEMES AND TRAILERS ====================
+test('only the leader sets a theme; it shows on the club page and the movie night, and can be cleared', async () => {
+  const c = await pickedSession();
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/theme`, c.members[0].token, { kind: 'genre', value: 27 })).status, 403);
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/theme`, c.leader.token, { kind: 'genre', value: 1 })).status, 400);
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/theme`, c.leader.token, { kind: 'decade', value: 1985 })).status, 400);
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/theme`, c.leader.token, { kind: 'genre', value: 27, until: '2001-01-01' })).status, 400);
+  const set = await call('PUT', `/api/groups/${c.group.id}/theme`, c.leader.token, { kind: 'genre', value: 27 });
+  assert.equal(set.status, 200);
+  assert.equal(set.data.theme.label, 'Horror');
+  assert.ok(new Date(set.data.theme.until) > new Date());
+  const page = await call('GET', `/api/groups/${c.group.id}/page`, c.members[0].token);
+  assert.equal(page.data.group.theme.label, 'Horror');
+  const night = await call('GET', `/api/sessions/${c.sessionId}`, c.members[0].token);
+  assert.equal(night.data.theme.kind, 'genre');
+  // Without a TMDB key there are no suggestions, but the call works
+  const sug = await call('GET', `/api/groups/${c.group.id}/theme/suggestions`, c.members[0].token);
+  assert.equal(sug.status, 200);
+  assert.deepEqual(sug.data.movies, []);
+  const decade = await call('PUT', `/api/groups/${c.group.id}/theme`, c.leader.token, { kind: 'decade', value: 1980 });
+  assert.equal(decade.data.theme.label, 'The 1980s');
+  const cleared = await call('PUT', `/api/groups/${c.group.id}/theme`, c.leader.token, { kind: null });
+  assert.equal(cleared.data.theme, null);
+  assert.equal((await call('GET', `/api/groups/${c.group.id}/page`, c.leader.token)).data.group.theme, null);
+});
+
+test('the trailer link falls back to a YouTube search without a TMDB key', async () => {
+  const u = await user('t');
+  const r = await call('GET', '/api/tmdb/movie/949/trailer?title=Heat', u.token);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.kind, 'search');
+  assert.match(r.data.url, /^https:\/\/www\.youtube\.com\/results\?search_query=Heat%20trailer$/);
+  assert.equal((await call('GET', '/api/tmdb/genres', u.token)).data.length, 18);
+});
+
+// ==================== PROFILE EXTRAS ====================
+test('favorites, watchlist and Letterboxd import belong to you, and seen movies never block the club', async () => {
+  const c = await club(1);
+  const me = c.members[0];
+  const fav = await call('PUT', '/api/me/favorites', me.token, { favorites: [{ tmdbId: 949, title: 'Heat', posterPath: '/heat.jpg' }, { tmdbId: 348, title: 'Alien' }] });
+  assert.equal(fav.status, 200);
+  assert.deepEqual(fav.data.map(f => f.slot), [1, 2]);
+  assert.equal((await call('PUT', '/api/me/favorites', me.token, { favorites: new Array(5).fill({ tmdbId: 1, title: 'x' }) })).status, 400);
+
+  const wl = await call('POST', '/api/me/watchlist', me.token, { tmdbId: 14160, title: 'Up', releaseYear: '2009' });
+  assert.equal(wl.status, 201);
+  assert.equal(wl.data[0].title, 'Up');
+
+  const imp = await call('POST', '/api/me/letterboxd', me.token, {
+    watched: [{ name: 'Heat', year: '1995', date: '2024-01-05' }, { name: 'The Lion King', year: '1994', date: '2023-06-01' }],
+    ratings: [{ name: 'Heat', year: '1995', rating: '4.5', date: '2024-01-05' }],
+    watchlist: [{ name: 'Paris, Texas', year: '1984' }],
+  });
+  assert.equal(imp.status, 200, JSON.stringify(imp.data));
+  assert.deepEqual(imp.data.summary, { watched: 2, rated: 1, watchlist: 1 });
+  const again = await call('POST', '/api/me/letterboxd', me.token, { watched: [{ name: 'Heat', year: '1995' }] });
+  assert.equal(again.data.summary.watched, 2, 'importing again adds nothing new');
+
+  // Having seen The Lion King doesn't stop anyone suggesting it, and only I see the mark
+  const s = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id, watchModel: 'solo', deadlineDuration: 7 });
+  const sug = await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.leader.token, { movieTitle: 'The Lion King', tmdbId: 8587, releaseYear: '1994' });
+  assert.equal(sug.status, 201);
+  const mine = await call('GET', `/api/sessions/${s.data.id}/suggestions`, me.token);
+  assert.equal(mine.data[0].me_seen, true);
+  const theirs = await call('GET', `/api/sessions/${s.data.id}/suggestions`, c.leader.token);
+  assert.equal(theirs.data[0].me_seen, false);
+
+  const profile = await call('GET', '/api/me/profile', me.token);
+  assert.equal(profile.status, 200, JSON.stringify(profile.data));
+  assert.equal(profile.data.favorites.length, 2);
+  assert.equal(profile.data.letterboxd.watched, 2);
+  assert.ok(profile.data.watchlist.some(w => w.source === 'letterboxd' && w.title === 'Paris, Texas'));
+  assert.ok(profile.data.badges.length >= 10);
+  assert.equal(profile.data.badges.find(b => b.id === 'first_spin').earned, false);
+  const lead = await call('GET', '/api/me/profile', c.leader.token);
+  assert.equal(lead.data.badges.find(b => b.id === 'first_spin').earned, true);
+  assert.deepEqual(lead.data.letterboxd, { watched: 0, rated: 0, watchlist: 0 }, "someone else's import isn't yours");
+});
+
+test('taste match needs at least 3 movies you both rated', async () => {
+  const c = await club(1);
+  const rate = async (a, b) => {
+    const s = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id, watchModel: 'solo', deadlineDuration: 7 });
+    await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.leader.token, { movieTitle: `L${counter}${a}`, tmdbId: 100000 + counter * 10 + a });
+    await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.members[0].token, { movieTitle: `M${counter}${b}`, tmdbId: 200000 + counter * 10 + b });
+    await call('POST', `/api/sessions/${s.data.id}/select-movie`, c.leader.token);
+    await call('PUT', `/api/sessions/${s.data.id}/rating`, c.leader.token, { stars: a });
+    await call('PUT', `/api/sessions/${s.data.id}/rating`, c.members[0].token, { stars: b });
+    await call('POST', `/api/sessions/${s.data.id}/close`, c.leader.token);
+    counter += 1;
+  };
+  await rate(5, 5);
+  await rate(4, 3);
+  let p = await call('GET', '/api/me/profile', c.leader.token);
+  assert.deepEqual(p.data.taste_match, [], 'two in common is too few');
+  await rate(2, 2);
+  p = await call('GET', '/api/me/profile', c.leader.token);
+  assert.equal(p.data.taste_match.length, 1);
+  assert.equal(p.data.taste_match[0].shared, 3);
+  assert.equal(p.data.taste_match[0].match, 92); // average gap of 1/3 star
+});

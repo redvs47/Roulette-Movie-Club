@@ -91,6 +91,7 @@ class TMDBService {
         crew: movie.credits?.crew?.filter(person =>
           person.job === 'Director' || person.job === 'Producer' || person.job === 'Writer'
         ).map(person => ({
+          id: person.id,
           name: person.name,
           job: person.job,
           profile_path: person.profile_path
@@ -107,6 +108,71 @@ class TMDBService {
       const err = new Error(error.response?.status === 404 ? 'Movie not found' : 'Failed to get movie details');
       err.status = error.response?.status === 404 ? 404 : 502;
       throw err;
+    }
+  }
+
+  // Movies that fit a club theme: by genre, decade or director, most popular first
+  async discover({ genreId, decade, directorId }, exclude = new Set()) {
+    const params = { language: 'en-US', include_adult: false, sort_by: 'popularity.desc', 'vote_count.gte': 200, page: 1 };
+    if (genreId) params.with_genres = String(genreId);
+    if (decade) {
+      params['primary_release_date.gte'] = `${decade}-01-01`;
+      params['primary_release_date.lte'] = `${decade + 9}-12-31`;
+    }
+    if (directorId) {
+      params.with_crew = String(directorId);
+      params['vote_count.gte'] = 20;
+    }
+    try {
+      const response = await this.request('/discover/movie', params);
+      return response.data.results
+        .filter(m => !exclude.has(m.id))
+        .slice(0, 12)
+        .map(movie => ({
+          tmdb_id: movie.id,
+          title: movie.title,
+          release_year: movie.release_date ? movie.release_date.substring(0, 4) : 'N/A',
+          poster_path: movie.poster_path,
+          poster_url: movie.poster_path ? `${this.imageBaseURL}/w185${movie.poster_path}` : null,
+          vote_average: movie.vote_average,
+          overview: movie.overview,
+        }));
+    } catch (error) {
+      if (error.status) throw error;
+      console.error('TMDB discover error:', error.message);
+      throw new Error('Failed to find movies for the theme');
+    }
+  }
+
+  // Directors by name, for a director theme
+  async searchDirectors(query) {
+    try {
+      const response = await this.request('/search/person', { query, include_adult: false, language: 'en-US', page: 1 });
+      return response.data.results
+        .filter(p => p.known_for_department === 'Directing')
+        .slice(0, 8)
+        .map(p => ({ id: p.id, name: p.name, known_for: (p.known_for || []).map(k => k.title).filter(Boolean).slice(0, 3) }));
+    } catch (error) {
+      if (error.status) throw error;
+      console.error('TMDB person search error:', error.message);
+      throw new Error('Failed to search directors');
+    }
+  }
+
+  // The movie's YouTube trailer, or a YouTube search when TMDB lists none
+  async getTrailer(tmdbId, title = '') {
+    const search = q => ({ kind: 'search', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${q} trailer`)}` });
+    if (!this.isConfigured()) return title ? search(title) : null;
+    try {
+      const response = await this.request(`/movie/${Number(tmdbId)}/videos`, { language: 'en-US' });
+      const videos = response.data.results || [];
+      const pick = videos.find(v => v.site === 'YouTube' && v.type === 'Trailer' && v.official)
+        || videos.find(v => v.site === 'YouTube' && v.type === 'Trailer')
+        || videos.find(v => v.site === 'YouTube' && v.type === 'Teaser');
+      if (pick && /^[A-Za-z0-9_-]{6,20}$/.test(pick.key)) return { kind: 'trailer', url: `https://www.youtube.com/watch?v=${pick.key}`, name: pick.name };
+      return title ? search(title) : null;
+    } catch (error) {
+      return title ? search(title) : null;
     }
   }
 

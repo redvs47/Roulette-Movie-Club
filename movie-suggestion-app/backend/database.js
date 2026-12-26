@@ -219,6 +219,45 @@ const TABLES = [
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE(session_id, user_id)
   )`,
+  // Your four favorite movies, pinned to the top of your profile
+  `CREATE TABLE IF NOT EXISTS favorites (
+    user_id INTEGER NOT NULL,
+    slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 4),
+    tmdb_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    poster_path TEXT,
+    release_year TEXT,
+    PRIMARY KEY (user_id, slot),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`,
+  // Movies you want to see, ready to suggest in any club
+  `CREATE TABLE IF NOT EXISTS watchlist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    poster_path TEXT,
+    release_year TEXT,
+    added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE(user_id, tmdb_id)
+  )`,
+  // Your own film history imported from Letterboxd. It only shows on your
+  // profile; it never stops anyone suggesting or spinning a movie.
+  `CREATE TABLE IF NOT EXISTS personal_films (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    title_key TEXT NOT NULL,
+    year TEXT,
+    rating REAL,
+    watched_on TEXT,
+    seen INTEGER DEFAULT 0,
+    on_watchlist INTEGER DEFAULT 0,
+    source TEXT DEFAULT 'letterboxd',
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE(user_id, title_key, year)
+  )`,
   // One veto per member per movie night: the vetoed movie leaves the wheel and it spins again
   `CREATE TABLE IF NOT EXISTS session_vetoes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -248,6 +287,14 @@ const COLUMN_MIGRATIONS = [
   `ALTER TABLE movie_suggestions ADD COLUMN overview TEXT`,
   `ALTER TABLE video_reviews ADD COLUMN duration_seconds REAL`,
   `ALTER TABLE groups ADD COLUMN club_layout TEXT DEFAULT 'poster'`,
+  `ALTER TABLE groups ADD COLUMN theme_kind TEXT`,
+  `ALTER TABLE groups ADD COLUMN theme_value TEXT`,
+  `ALTER TABLE groups ADD COLUMN theme_label TEXT`,
+  `ALTER TABLE groups ADD COLUMN theme_until TEXT`,
+  `ALTER TABLE movie_suggestions ADD COLUMN genre_ids TEXT`,
+  `ALTER TABLE movie_suggestions ADD COLUMN director_id INTEGER`,
+  `ALTER TABLE movie_suggestions ADD COLUMN director_name TEXT`,
+  `ALTER TABLE movie_sessions ADD COLUMN theme_label TEXT`,
 ];
 
 // Data fixes for databases written by the old status logic
