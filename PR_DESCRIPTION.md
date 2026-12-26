@@ -60,6 +60,14 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
   logos page and the notice "This product uses the TMDB API but is not endorsed or certified by TMDB."
 - **Videos:** the phone's chat video button offers Record a Video or Choose from Library, and both
   screens say plainly when there is no camera (as in the iOS Simulator).
+- **Club page:** each club has its own page in one of two designs, Poster Header or Ticket Stubs. The creator picks
+  one when making the club, and the leader can change it later. Shows the next movie night with a countdown and the
+  Party Mode time vote, past picks with stars and reviews, and the club's year.
+- **Vetoes and no repeats:** each member gets one veto per movie night, which spins the wheel again without that
+  movie. A club can't suggest or spin a movie it has already watched.
+- **Reminders:** the day before and an hour before a movie night (Party Mode time, or each member's own Solo Mode date).
+- **Cloud iPhone builds:** `codemagic.yaml` builds a signed release and uploads it to TestFlight; setup steps are in
+  `movie-suggestion-app/mobile/README.md`.
 - **Profile and ratings:** tabs are Home, Clubs, Alerts and Profile on the phone and the website. After a movie night,
   each member gives 1 to 5 stars and an optional written review. Profile lists every movie you've watched with your
   rating and review (tap one for a pop-up with the full review), plus your Year in Review and each club's year.
@@ -81,7 +89,7 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 
 ## What was tested
 
-- `backend`: `npm test` passes, 46 of 46 (node:test, throwaway database): security checks,
+- `backend`: `npm test` passes, 52 of 52 (node:test, throwaway database): security checks,
   one test per core-flow bug, member time slots, the leader re-spin and invites (club preview,
   link tokens, resetting the link, old codes still working, the link-preview page escaping club
   names), the password length limit and the security headers. `npm audit --omit=dev`: one high
@@ -89,7 +97,7 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 - `frontend`: `npm test` passes, 26 of 26; `CI=true npm run build` compiles with no warnings.
 - `mobile` (Flutter 3.50.4): `flutter analyze` finds no errors or warnings (only notices that
   `package:flutter/material.dart` is deprecated in favor of `material_ui`); `flutter test` passes,
-  51 of 51 on Flutter 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
+  53 of 53 on Flutter 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
   and home, clubs and Settings render in all four themes in widget-test screenshots.
 
 ## Not tested yet

@@ -105,3 +105,37 @@ as the token. To join on a device where the link can't be tapped, paste it into 
 
 `reelsociety://join/TOKEN` opens the app on the same join screen. The scheme is set
 up in `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist`.
+
+## Cloud build with Codemagic (no new Mac needed)
+
+`codemagic.yaml` at the root of the repository builds a signed iPhone release on
+Codemagic's Mac and uploads it to TestFlight. Codemagic's free personal plan
+comes with a monthly allowance of Mac build minutes; check its pricing page for
+the current amount. TestFlight needs a paid Apple Developer Program membership.
+
+One-time setup:
+
+1. In App Store Connect, create the app with bundle id `club.reelsociety.app`
+   (or your own, and change it in Xcode and `codemagic.yaml`).
+2. In App Store Connect > Users and Access > Integrations, make an API key with
+   App Manager access. Download the `.p8` file once, and note the Issuer ID and Key ID.
+3. In Codemagic: Team integrations > Developer Portal > Manage keys > Add key. Give it
+   the name you put in `codemagic.yaml` under `app_store_connect`.
+4. In Codemagic: codemagic.yaml settings > Code signing identities. Under iOS
+   certificates, choose Generate certificate. Under iOS provisioning profiles,
+   choose Fetch profiles.
+5. In Codemagic: add an environment variable group named `reel_society` with
+   `API_URL` set to your server's public https address, for example
+   `https://reelsociety.example.com` (no `/api` at the end).
+6. Fill in `APP_STORE_APPLE_ID` in `codemagic.yaml`, push, and start the
+   `ios-testflight` workflow.
+
+### Which server the app talks to
+
+The app reads its server from `--dart-define=API_URL=...` at build time
+(`lib/config/app_config.dart`). Without it, it uses `http://localhost:3001`,
+which only works in the Simulator on the same Mac as the server. A TestFlight
+build for friends needs a server their phones can reach over the internet,
+on https: iOS blocks plain http except on your local network. On that server,
+set `PUBLIC_API_URL` to the same https address (it's used in calendar links)
+and `APP_URL` to the website's address (it's used in invite links).
