@@ -605,3 +605,5 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .theme-name { font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
 .theme-note { color: var(--text-2); font-size: 13px; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+.tmdb-plate { display: inline-flex; align-items: center; background: #fff; border-radius: 6px; padding: 8px 10px; }
+.tmdb-plate img { display: block; height: 16px; width: auto; }

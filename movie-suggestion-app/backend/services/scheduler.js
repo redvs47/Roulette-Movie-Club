@@ -15,6 +15,8 @@ async function markSent(sessionId, kind, userId = 0) {
 }
 
 async function runOnce(now = new Date()) {
+  // Watchmode's free plan allows keeping its data for 30 days at most
+  await require('./watchmodeService').prune().catch(() => {});
   const sessions = await db.allAsync(
     `SELECT ms.*, s.movie_title
        FROM movie_sessions ms

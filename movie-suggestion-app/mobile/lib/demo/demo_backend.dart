@@ -374,6 +374,26 @@ class DemoBackend {
           'trailer': null,
         };
       }
+      if (seg.length == 4 && seg[3] == 'providers') {
+        // Made-up services, as the films are made up; shaped like the server's Watchmode answer
+        return {
+          'source': 'watchmode',
+          'region': 'US',
+          'flatrate': [
+            {'name': 'Reelflix', 'web_url': null, 'formats': ['HD', '4K'], 'price': null},
+            {'name': 'StreamBox', 'web_url': null, 'formats': ['HD'], 'price': null},
+          ],
+          'free': [
+            {'name': 'Open Cinema', 'web_url': null, 'formats': ['SD'], 'price': null},
+          ],
+          'rent': [
+            {'name': 'Corner Video', 'web_url': null, 'formats': ['HD'], 'price': 3.99},
+          ],
+          'buy': [
+            {'name': 'Corner Video', 'web_url': null, 'formats': ['HD'], 'price': 14.99},
+          ],
+        };
+      }
       if (seg.length == 4) return null;
     }
 

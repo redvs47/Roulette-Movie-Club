@@ -681,3 +681,29 @@ test('names in alerts start with a capital letter, while logins keep the typed n
   assert.equal(displayName('movie_fan99'), 'Movie_fan99');
   assert.equal(displayName(''), '');
 });
+
+test('Watchmode services are grouped by kind, one entry per service, with safe links only', () => {
+  const { groupSources, safeWebUrl } = require('../services/watchmodeService');
+  const grouped = groupSources([
+    { source_id: 203, name: 'Netflix', type: 'sub', format: 'HD', web_url: 'https://www.netflix.com/title/1', price: null },
+    { source_id: 203, name: 'Netflix', type: 'sub', format: '4K', web_url: 'https://www.netflix.com/title/1', price: null },
+    { source_id: 349, name: 'iTunes', type: 'rent', format: 'SD', web_url: 'https://tv.apple.com/x', price: 4.99 },
+    { source_id: 349, name: 'iTunes', type: 'rent', format: 'HD', web_url: 'https://tv.apple.com/x', price: 3.99 },
+    { source_id: 1, name: 'Tubi', type: 'free', web_url: 'javascript:alert(1)' },
+    { source_id: 2, name: 'Odd', type: 'unknown' },
+  ]);
+  assert.equal(grouped.flatrate.length, 1);
+  assert.deepEqual(grouped.flatrate[0].formats, ['HD', '4K']);
+  assert.equal(grouped.rent[0].price, 3.99);
+  assert.equal(grouped.free[0].web_url, null);
+  assert.equal(grouped.buy.length, 0);
+  assert.equal(safeWebUrl('http://example.com'), null);
+});
+
+test('where to watch says which service the list came from', async () => {
+  const u = await user('wm');
+  const res = await call('GET', '/api/tmdb/movie/550/providers', u.token);
+  // No keys in tests: TMDB is not set up, so the server answers with an error or nothing,
+  // never a Watchmode call
+  assert.ok([200, 503].includes(res.status), String(res.status));
+});

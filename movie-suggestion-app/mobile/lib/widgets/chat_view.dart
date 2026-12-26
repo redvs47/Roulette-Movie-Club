@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import 'common.dart';
 import 'review_recorder.dart' show localVideoSeconds;
+import 'video_source.dart';
 import 'video_player_widget.dart';
 
 /// Reviews plus an iMessage-style group thread, unlocked by your own review
@@ -115,8 +116,10 @@ class _ChatViewState extends State<ChatView> {
   }
 
   Future<void> _sendVideo() async {
-    final file = await _picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(seconds: maxReviewSeconds));
-    if (file == null) return;
+    final source = await VideoSource.ask(context);
+    if (source == null || !mounted) return;
+    final file = await VideoSource.pick(context, source, picker: _picker);
+    if (file == null || !mounted) return;
     final seconds = await localVideoSeconds(file.path);
     if (seconds != null && seconds > maxReviewSeconds + 1) {
       if (mounted) showMessage(context, 'Videos can be up to 3 minutes.');

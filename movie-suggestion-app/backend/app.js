@@ -12,6 +12,7 @@ const config = require('./config');
 const db = require('./database');
 const { authenticateToken } = require('./middleware/auth');
 const { displayName } = require('./services/names');
+const watchmodeService = require('./services/watchmodeService');
 const tmdbService = require('./services/tmdbService');
 const notificationService = require('./services/notificationService');
 const calendarService = require('./services/calendarService');
@@ -379,9 +380,19 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     res.json(await tmdbService.getMovieDetails(toId(req.params.tmdbId, 'TMDB id')));
   }));
 
+  // Where to watch: Watchmode when its key is set, otherwise TMDB's list (from JustWatch)
   app.get('/api/tmdb/movie/:tmdbId/providers', authenticateToken, ah(async (req, res) => {
-    const region = /^[A-Z]{2}$/.test(String(req.query.region || '')) ? req.query.region : 'US';
-    res.json(await tmdbService.getWatchProviders(toId(req.params.tmdbId, 'TMDB id'), region));
+    const tmdbId = toId(req.params.tmdbId, 'TMDB id');
+    const region = /^[A-Z]{2}$/.test(String(req.query.region || '')) ? req.query.region : config.watchmode.region;
+    if (watchmodeService.isConfigured()) {
+      try {
+        return res.json(await watchmodeService.getStreaming(tmdbId, region));
+      } catch (err) {
+        console.error('Watchmode error:', err.response ? err.response.status : err.message);
+      }
+    }
+    const tmdb = await tmdbService.getWatchProviders(tmdbId, region);
+    res.json(tmdb ? { source: 'tmdb', region, ...tmdb } : null);
   }));
 
   // ==================== GROUPS ====================

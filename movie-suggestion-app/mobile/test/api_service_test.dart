@@ -145,4 +145,13 @@ void main() {
     final fresh = await a.newInviteCode(mine.id);
     expect(fresh.code, isNot(mine.inviteCode));
   });
+
+  test('the demo shows sample streaming services with Watchmode credit', () async {
+    final demo = DemoBackend();
+    final api = ApiService(client: demo.client(), baseUrl: 'https://demo.invalid/api', tokenProvider: () => 'demo');
+    final p = await api.watchProviders(91001);
+    expect(p?['source'], 'watchmode');
+    expect((p?['flatrate'] as List).isNotEmpty, isTrue);
+    expect((p?['rent'] as List).first['price'], 3.99);
+  });
 }

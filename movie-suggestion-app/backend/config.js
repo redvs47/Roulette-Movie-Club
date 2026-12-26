@@ -46,6 +46,11 @@ const config = {
     readAccessToken: isPlaceholder(process.env.TMDB_READ_ACCESS_TOKEN) ? null : process.env.TMDB_READ_ACCESS_TOKEN,
     apiKey: isPlaceholder(process.env.TMDB_API_KEY) ? null : process.env.TMDB_API_KEY,
   },
+  // Streaming availability ("where to watch"). Optional: without it the app falls back to TMDB's list.
+  watchmode: {
+    apiKey: isPlaceholder(process.env.WATCHMODE_API_KEY) ? null : process.env.WATCHMODE_API_KEY,
+    region: /^[A-Z]{2}$/.test(process.env.WATCHMODE_REGION || '') ? process.env.WATCHMODE_REGION : 'US',
+  },
   maxReviewSeconds: 180,
   maxVideoBytes: 150 * 1024 * 1024,
   schedulerIntervalMs: Number(process.env.SCHEDULER_INTERVAL_MS) || 15 * 60 * 1000,

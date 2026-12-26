@@ -116,17 +116,21 @@ class _Providers extends StatelessWidget {
 
   const _Providers(this.providers);
 
+  static String _price(Map prov) => prov['price'] is num ? ' · \$${(prov['price'] as num).toStringAsFixed(2)}' : '';
+
   @override
   Widget build(BuildContext context) {
     final p = providers;
     final groups = <String, List>{
       'Streaming': (p?['flatrate'] as List?) ?? const [],
+      'Free': (p?['free'] as List?) ?? const [],
       'Rent': (p?['rent'] as List?) ?? const [],
       'Buy': (p?['buy'] as List?) ?? const [],
     }..removeWhere((_, v) => v.isEmpty);
     if (groups.isEmpty) {
       return Text('No streaming options listed for your region yet.', style: TextStyle(color: AppColors.text2));
     }
+    final watchmode = p?['source'] == 'watchmode';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -137,17 +141,34 @@ class _Providers extends StatelessWidget {
             spacing: AppSpace.sm,
             runSpacing: AppSpace.sm,
             children: entry.value.map<Widget>((prov) {
-              return Chip(
-                avatar: prov['logo_url'] != null
-                    ? ClipOval(child: Image.network(prov['logo_url'], width: 24, height: 24, errorBuilder: (_, __, ___) => const SizedBox()))
-                    : null,
-                label: Text(prov['name'] ?? ''),
-              );
+              final url = prov['web_url'] is String ? Uri.tryParse(prov['web_url'] as String) : null;
+              final label = Text('${prov['name'] ?? ''}${_price(prov)}');
+              final avatar = prov['logo_url'] != null
+                  ? ClipOval(child: Image.network(prov['logo_url'], width: 24, height: 24, errorBuilder: (_, __, ___) => const SizedBox()))
+                  : null;
+              if (url != null && url.scheme == 'https') {
+                return ActionChip(
+                  avatar: avatar,
+                  label: label,
+                  onPressed: () => launchUrl(url, mode: LaunchMode.externalApplication),
+                );
+              }
+              return Chip(avatar: avatar, label: label);
             }).toList(),
           ),
           const SizedBox(height: AppSpace.md),
         ],
-        Text('Streaming data from JustWatch via TMDB.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
+        if (watchmode)
+          InkWell(
+            onTap: () => launchUrl(Uri.parse('https://www.watchmode.com/'), mode: LaunchMode.externalApplication),
+            child: Text.rich(TextSpan(style: TextStyle(color: AppColors.text3, fontSize: 12), children: [
+              const TextSpan(text: 'Streaming data from '),
+              TextSpan(text: 'Watchmode', style: TextStyle(color: AppColors.accentText, decoration: TextDecoration.underline)),
+              const TextSpan(text: '.'),
+            ])),
+          )
+        else
+          Text('Streaming data from JustWatch, through TMDB.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
       ],
     );
   }

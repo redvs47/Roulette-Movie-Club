@@ -73,6 +73,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: _prefs![e.key] ?? true,
                   onChanged: (v) => _toggle(e.key, v),
                 )),
+          _heading('About'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.info_outline),
+            title: const Text('About Reel Society'),
+            subtitle: Text('Credits for movie and streaming data', style: TextStyle(color: AppColors.text2)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(context, '/about'),
+          ),
           _heading('Account'),
           Row(children: [
             Expanded(

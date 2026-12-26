@@ -199,6 +199,13 @@ const TABLES = [
     sent_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(session_id, kind, user_id)
   )`,
+  // Watchmode answers, kept for a while so the free plan's monthly credits last.
+  // Its terms allow keeping this data for up to 30 days on the free plan.
+  `CREATE TABLE IF NOT EXISTS watchmode_cache (
+    cache_key TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL
+  )`,
 ];
 
 // Columns added after the first release, for databases created earlier

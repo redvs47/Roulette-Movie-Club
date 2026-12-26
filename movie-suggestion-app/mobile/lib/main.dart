@@ -11,6 +11,7 @@ import 'screens/auth_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/about_screen.dart';
 import 'screens/session_screen.dart';
 import 'services/api_service.dart';
 import 'services/auth_service.dart';
@@ -127,6 +128,7 @@ class _MovieClubAppState extends State<MovieClubApp> {
       routes: {
         '/notifications': (_) => const NotificationsScreen(),
         '/settings': (_) => const SettingsScreen(),
+        '/about': (_) => const AboutScreen(),
       },
       onGenerateRoute: (settings) {
         final name = settings.name ?? '';

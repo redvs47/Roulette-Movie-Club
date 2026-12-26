@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme';
 import { displayName } from '../lib/session';
@@ -127,6 +127,14 @@ function Settings({ user, onLogout }) {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="settings-section" aria-labelledby="about-title">
+        <h2 id="about-title">About</h2>
+        <div className="settings-row">
+          <span>Credits for movie and streaming data</span>
+          <Link to="/about" className="btn btn-secondary btn-sm">About Reel Society</Link>
+        </div>
       </section>
 
       <section className="settings-section" aria-labelledby="account-title">

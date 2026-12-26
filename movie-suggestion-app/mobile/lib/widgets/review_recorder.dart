@@ -9,6 +9,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import 'common.dart';
+import 'video_source.dart';
 
 /// Reads a local video's length, or null if the player can't tell
 Future<double?> localVideoSeconds(String path) async {
@@ -50,13 +51,9 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
   }
 
   Future<void> _get(ImageSource source) async {
+    final file = await VideoSource.pick(context, source, picker: _picker);
+    if (file == null || !mounted) return;
     try {
-      final file = await _picker.pickVideo(
-        source: source,
-        maxDuration: const Duration(seconds: maxReviewSeconds),
-        preferredCameraDevice: CameraDevice.front,
-      );
-      if (file == null) return;
       final seconds = await localVideoSeconds(file.path);
       if (seconds != null && seconds > maxReviewSeconds + 1) {
         if (mounted) showMessage(context, 'That video is ${formatSeconds(seconds)} long. Reviews can be up to 3 minutes.');
@@ -75,7 +72,7 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
         _preview = preview;
       });
     } catch (_) {
-      if (mounted) showMessage(context, 'Could not open the camera or your videos. Check the app permissions.');
+      if (mounted) showMessage(context, 'Could not play that video. Try another one.');
     }
   }
 
@@ -114,10 +111,21 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (preview == null) ...[
-            ElevatedButton.icon(
-              onPressed: () => _get(ImageSource.camera),
-              icon: const Icon(Icons.videocam_outlined),
-              label: const Text('Record a Review'),
+            ValueListenableBuilder<bool>(
+              valueListenable: VideoSource.noCamera,
+              builder: (context, missing, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                ElevatedButton.icon(
+                  onPressed: missing ? null : () => _get(ImageSource.camera),
+                  icon: const Icon(Icons.videocam_outlined),
+                  label: const Text('Record a Review'),
+                ),
+                if (missing)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.xs),
+                    child: Text('This device has no camera. You can choose a video instead.',
+                        style: TextStyle(color: AppColors.text3, fontSize: 12), textAlign: TextAlign.center),
+                  ),
+              ]),
             ),
             const SizedBox(height: AppSpace.sm),
             OutlinedButton.icon(

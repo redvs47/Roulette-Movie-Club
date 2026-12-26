@@ -1,21 +1,33 @@
 import React from 'react';
 import { initials } from '../../lib/session';
 
+function priceLabel(p) {
+  return typeof p.price === 'number' ? ` · $${p.price.toFixed(2)}` : '';
+}
+
 function ProviderList({ title, list }) {
   if (!list || !list.length) return null;
   return (
     <div style={{ marginBottom: 'var(--sp-4)' }}>
       <p className="subtle" style={{ marginBottom: 6 }}>{title}</p>
       <div className="provider-row">
-        {list.map(p => (
-          <span className="provider" key={p.name}>
-            {p.logo_url && <img src={p.logo_url} alt="" />}
-            {p.name}
-          </span>
-        ))}
+        {list.map(p => {
+          const body = <>{p.logo_url && <img src={p.logo_url} alt="" />}{p.name}{priceLabel(p)}</>;
+          return p.web_url
+            ? <a className="provider" key={p.name} href={p.web_url} target="_blank" rel="noopener noreferrer">{body}</a>
+            : <span className="provider" key={p.name}>{body}</span>;
+        })}
       </div>
     </div>
   );
+}
+
+// Watchmode's free plan asks for credit wherever its data shows; TMDB's list comes from JustWatch
+export function ProviderCredit({ source }) {
+  if (source === 'watchmode') {
+    return <p className="subtle" style={{ marginBottom: 0 }}>Streaming data from <a href="https://www.watchmode.com/" target="_blank" rel="noopener noreferrer">Watchmode</a>.</p>;
+  }
+  return <p className="subtle" style={{ marginBottom: 0 }}>Streaming data from JustWatch, through TMDB.</p>;
 }
 
 function MovieDetails({ details, session }) {
@@ -71,12 +83,13 @@ function MovieDetails({ details, session }) {
       <aside className="stack" style={{ gap: 'var(--sp-5)' }}>
         <section className="card">
           <h2>Where to Watch</h2>
-          {providers && (providers.flatrate || providers.rent || providers.buy) ? (
+          {providers && ['flatrate', 'free', 'rent', 'buy'].some(k => providers[k] && providers[k].length) ? (
             <>
               <ProviderList title="Streaming" list={providers.flatrate} />
+              <ProviderList title="Free" list={providers.free} />
               <ProviderList title="Rent" list={providers.rent} />
               <ProviderList title="Buy" list={providers.buy} />
-              <p className="subtle" style={{ marginBottom: 0 }}>Streaming data from JustWatch via TMDB.</p>
+              <ProviderCredit source={providers.source} />
             </>
           ) : (
             <p className="muted" style={{ marginBottom: 0 }}>No streaming options listed for your region yet.</p>

@@ -46,6 +46,13 @@ npm start          # http://localhost:3001
 The server won't start without a strong `JWT_SECRET`. Movie search needs a TMDB key;
 see [TMDB_SETUP.md](TMDB_SETUP.md). Everything else works without one.
 
+"Where to Watch" uses Watchmode when `WATCHMODE_API_KEY` is in `backend/.env`
+(free key at https://api.watchmode.com; set `WATCHMODE_REGION` if you're not in the
+US). Without it, the list comes from TMDB. The server caches Watchmode answers in the
+database (a movie's id for 30 days, its services for a day) so the free plan's
+2,500 monthly credits last; the free plan is for non-commercial use and the apps
+credit Watchmode next to the list and on the About page.
+
 ### 2. Web
 
 ```bash
@@ -124,7 +131,7 @@ and login.
 - Notifications: `GET /notifications`, `GET /notifications/unread-count`,
   `POST /notifications/:id/read`, `POST /notifications/read-all`,
   `GET/POST /notification-preferences`
-- TMDB: `GET /tmdb/search?query=`, `GET /tmdb/movie/:id`, `GET /tmdb/movie/:id/providers`
+- TMDB: `GET /tmdb/search?query=`, `GET /tmdb/movie/:id`, `GET /tmdb/movie/:id/providers` (Watchmode when its key is set, otherwise TMDB; says which in `source`)
 
 Session status goes `collecting_suggestions` → `voting` (Party Mode only) →
 `watching` → `closed`.
