@@ -86,7 +86,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 auth.logout();
                 Navigator.of(context).popUntil((r) => r.isFirst);
               },
-              child: const Text('Log out'),
+              child: const Text('Log Out'),
             ),
           ]),
         ],
@@ -140,7 +140,7 @@ class ThemeOption extends StatelessWidget {
                   ])
                 else
                   Container(height: 1, color: p.text),
-                Text(p.headline('Movie night'),
+                Text(p.headline('Movie Night'),
                     maxLines: 1,
                     style: TextStyle(
                         fontFamily: p.displayFont,

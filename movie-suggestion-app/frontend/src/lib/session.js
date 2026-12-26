@@ -241,3 +241,9 @@ export function homeLine(night, now = new Date()) {
   const left = timeLeft(night.deadline_date, now);
   return left ? `Watching · ${left}` : 'Watching';
 }
+
+// People's names start with a capital letter on screen. Logins still match what was typed.
+export function displayName(name) {
+  const s = String(name || '').trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
+}

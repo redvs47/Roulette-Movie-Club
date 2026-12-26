@@ -76,7 +76,7 @@ function InviteSheet({ group, onClose, onChanged }) {
         <header className="row" style={{ flexWrap: 'nowrap' }}>
           <ClubArt name={club.name} size={44} />
           <div className="grow">
-            <h2 id="invite-title" style={{ margin: 0 }}>Invite friends</h2>
+            <h2 id="invite-title" style={{ margin: 0 }}>Invite Friends</h2>
             <p className="subtle" style={{ margin: 0 }}>to {club.name}</p>
           </div>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="x" size={22} /></button>
@@ -110,8 +110,8 @@ function InviteSheet({ group, onClose, onChanged }) {
         {isLeader && (confirmNew ? (
           <div className="row" style={{ justifyContent: 'center' }}>
             <span className="subtle">The current link stops working.</span>
-            <button type="button" className="btn btn-secondary" onClick={resetLink}>Make new link</button>
-            <button type="button" className="btn btn-ghost" onClick={() => setConfirmNew(false)}>Keep it</button>
+            <button type="button" className="btn btn-secondary" onClick={resetLink}>Make New Link</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setConfirmNew(false)}>Keep It</button>
           </div>
         ) : (
           <button type="button" className="btn btn-ghost" style={{ alignSelf: 'center' }} onClick={() => setConfirmNew(true)}>

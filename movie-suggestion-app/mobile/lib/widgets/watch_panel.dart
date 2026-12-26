@@ -97,7 +97,7 @@ class _WatchPanelState extends State<WatchPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionCard(
-          title: s.isSolo ? 'Your plan' : 'Watch party',
+          title: s.isSolo ? 'Your Plan' : 'Watch Party',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -112,7 +112,7 @@ class _WatchPanelState extends State<WatchPanel> {
                           : 'You\u2019re watching on ${formatDateTime(context, s.me.personalWatchDate)}.',
                     ),
                   ),
-                  TextButton(onPressed: _pickDate, child: Text(s.me.personalWatchDate == null ? 'Pick a date' : 'Change')),
+                  TextButton(onPressed: _pickDate, child: Text(s.me.personalWatchDate == null ? 'Pick a Date' : 'Change')),
                 ]),
               const SizedBox(height: AppSpace.md),
               if (v.canMarkWatched)
@@ -135,7 +135,7 @@ class _WatchPanelState extends State<WatchPanel> {
         ),
         const SizedBox(height: AppSpace.lg),
         SectionCard(
-          title: "Who's watched",
+          title: "Who's Watched",
           trailing: members == null ? null : Text('$watched/${members.length} · $reviewed reviewed', style: TextStyle(color: AppColors.text2, fontSize: 13)),
           child: members == null
               ? const Center(child: CircularProgressIndicator())

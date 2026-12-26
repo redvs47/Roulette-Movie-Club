@@ -61,7 +61,7 @@ function MovieSearch({ onSelect, disabled }) {
 
   return (
     <div className="search" ref={boxRef}>
-      <label htmlFor="movie-search" className="visually-hidden">Search for a movie</label>
+      <label htmlFor="movie-search" className="visually-hidden">Search for a Movie</label>
       <input
         id="movie-search"
         type="text"

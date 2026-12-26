@@ -137,10 +137,10 @@ class _ChatViewState extends State<ChatView> {
     if (!widget.unlocked) {
       return EmptyState(
         icon: Icons.lock_outline,
-        title: 'Reviews and chat are locked',
+        title: 'Reviews and Chat Are Locked',
         message: '${_reviewCount > 0 ? '$_reviewCount review${_reviewCount == 1 ? ' is' : 's are'} waiting. ' : ''}'
             "Post your own video review to see everyone else's and join the conversation.",
-        action: widget.canReview ? ElevatedButton(onPressed: widget.onGoReview, child: const Text('Record my review')) : null,
+        action: widget.canReview ? ElevatedButton(onPressed: widget.onGoReview, child: const Text('Record My Review')) : null,
       );
     }
 
@@ -178,7 +178,7 @@ class _ChatViewState extends State<ChatView> {
                         if (m.isReview)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 2),
-                            child: Text('Video review', style: TextStyle(color: AppColors.accentText, fontSize: 12, fontWeight: FontWeight.w800)),
+                            child: Text('Video Review', style: TextStyle(color: AppColors.accentText, fontSize: 12, fontWeight: FontWeight.w800)),
                           ),
                         _Bubble(message: m, mine: mine),
                         const SizedBox(height: AppSpace.sm),
@@ -195,7 +195,7 @@ class _ChatViewState extends State<ChatView> {
             child: closed
                 ? Padding(padding: const EdgeInsets.all(AppSpace.sm), child: Text('This movie night is closed.', style: TextStyle(color: AppColors.text2)))
                 : Row(children: [
-                    IconButton(tooltip: 'Send a video', onPressed: _sending ? null : _sendVideo, icon: const Icon(Icons.movie_creation_outlined)),
+                    IconButton(tooltip: 'Send a Video', onPressed: _sending ? null : _sendVideo, icon: const Icon(Icons.movie_creation_outlined)),
                     Expanded(
                       child: TextField(
                         controller: _text,

@@ -72,9 +72,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       appBar: AppBar(
         title: Text(AppColors.current.headline('Notifications')),
         actions: [
-          if (unread > 0) TextButton(onPressed: _readAll, child: const Text('Mark all read')),
+          if (unread > 0) TextButton(onPressed: _readAll, child: const Text('Mark All Read')),
           IconButton(
-            tooltip: 'Choose what you hear about',
+            tooltip: 'Choose What You Hear About',
             icon: const Icon(Icons.tune),
             onPressed: () => Navigator.pushNamed(context, '/settings'),
           ),
@@ -89,7 +89,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 children: [
                   if (_error != null) ...[ErrorBanner(_error!, onRetry: _load), const SizedBox(height: AppSpace.md)],
                   if (_items!.isEmpty)
-                    const EmptyState(icon: Icons.notifications_none, title: "You're all caught up")
+                    const EmptyState(icon: Icons.notifications_none, title: "You're All Caught Up")
                   else
                     ..._items!.map((n) => Padding(
                           padding: const EdgeInsets.only(bottom: AppSpace.xs),

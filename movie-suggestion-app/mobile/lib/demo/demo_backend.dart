@@ -13,7 +13,7 @@ class DemoBackend {
   final _rand = Random();
   final _now = DateTime.now().toUtc();
 
-  late final Map<int, String> users = {1: 'ruben', 2: 'devon', 3: 'maya', 4: 'priya', 5: 'jordan', 6: 'sam'};
+  late final Map<int, String> users = {1: 'Ruben', 2: 'Devon', 3: 'Maya', 4: 'Priya', 5: 'Jordan', 6: 'Sam'};
 
   late final List<Map<String, dynamic>> groups = [
     {'id': 1, 'name': 'Friday Night Picks', 'created_by': 1, 'invite_code': 'fNp7Kq2xRm', 'default_watch_model': 'solo', 'members': [1, 2, 3, 4, 5]},
@@ -79,8 +79,8 @@ class DemoBackend {
   int _nextId = 5000;
 
   late final List<Map<String, dynamic>> notifications = [
-    {'id': 1, 'type': 'review_submitted', 'title': 'New video review', 'message': 'maya posted a review of Midnight Ferry.', 'session_id': 101, 'group_id': 1, 'is_read': 0, 'created_at': _iso(_now.subtract(const Duration(hours: 26)))},
-    {'id': 2, 'type': 'pending_member', 'title': 'Join request', 'message': 'sam wants to join Family Movie Sundays.', 'session_id': null, 'group_id': 3, 'is_read': 0, 'created_at': _iso(_now.subtract(const Duration(hours: 5)))},
+    {'id': 1, 'type': 'review_submitted', 'title': 'New video review', 'message': 'Maya posted a review of Midnight Ferry.', 'session_id': 101, 'group_id': 1, 'is_read': 0, 'created_at': _iso(_now.subtract(const Duration(hours: 26)))},
+    {'id': 2, 'type': 'pending_member', 'title': 'Join request', 'message': 'Sam wants to join Family Movie Sundays.', 'session_id': null, 'group_id': 3, 'is_read': 0, 'created_at': _iso(_now.subtract(const Duration(hours: 5)))},
     {'id': 3, 'type': 'movie_selected', 'title': 'The wheel picked a movie', 'message': 'Friday Night Picks is watching Midnight Ferry.', 'session_id': 101, 'group_id': 1, 'is_read': 1, 'created_at': _iso(_now.subtract(const Duration(days: 2)))},
   ];
 

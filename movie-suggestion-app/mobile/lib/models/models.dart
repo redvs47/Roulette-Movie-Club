@@ -1,5 +1,7 @@
 // Plain data classes for API responses. Fields mirror the backend's JSON.
 
+import '../util/names.dart';
+
 int _int(dynamic v, [int fallback = 0]) {
   if (v is int) return v;
   if (v is num) return v.toInt();
@@ -35,7 +37,7 @@ class User {
   User({required this.id, required this.username, required this.email});
 
   factory User.fromJson(Map<String, dynamic> j) =>
-      User(id: _int(j['id']), username: j['username'] ?? '', email: j['email'] ?? '');
+      User(id: _int(j['id']), username: displayName(j['username']), email: j['email'] ?? '');
 
   Map<String, dynamic> toJson() => {'id': id, 'username': username, 'email': email};
 }
@@ -121,7 +123,7 @@ class InvitePreview {
   factory InvitePreview.fromJson(Map<String, dynamic> j) => InvitePreview(
         groupId: _int(j['group_id']),
         name: j['name'] ?? '',
-        leader: j['leader'] ?? '',
+        leader: displayName(j['leader']),
         memberCount: _int(j['member_count'], 1),
         watchModel: j['watch_model'] ?? 'solo',
         movieTitle: j['movie_title'],
@@ -140,7 +142,7 @@ class PendingRequest {
   PendingRequest({required this.id, required this.userId, required this.username});
 
   factory PendingRequest.fromJson(Map<String, dynamic> j) =>
-      PendingRequest(id: _int(j['id']), userId: _int(j['user_id']), username: j['username'] ?? '');
+      PendingRequest(id: _int(j['id']), userId: _int(j['user_id']), username: displayName(j['username']));
 }
 
 class MyStatus {
@@ -255,7 +257,7 @@ class Suggestion {
   factory Suggestion.fromJson(Map<String, dynamic> j) => Suggestion(
         id: _int(j['id']),
         userId: _int(j['user_id']),
-        username: j['username'] ?? '',
+        username: displayName(j['username']),
         movieTitle: j['movie_title'] ?? '',
         tmdbId: _intOrNull(j['tmdb_id']),
         posterPath: j['poster_path'],
@@ -326,7 +328,7 @@ class MemberStatus {
 
   factory MemberStatus.fromJson(Map<String, dynamic> j) => MemberStatus(
         userId: _int(j['user_id']),
-        username: j['username'] ?? '',
+        username: displayName(j['username']),
         hasWatched: _bool(j['has_watched']),
         hasReviewed: _bool(j['has_reviewed']),
         personalWatchDate: parseServerTime(j['personal_watch_date']),
@@ -359,7 +361,7 @@ class ChatMessage {
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         id: _int(j['id']),
         userId: _int(j['user_id']),
-        username: j['username'] ?? '',
+        username: displayName(j['username']),
         type: j['message_type'] ?? 'text',
         content: j['content'],
         videoUrl: j['video_url'],

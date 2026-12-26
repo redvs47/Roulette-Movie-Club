@@ -70,7 +70,7 @@ function MovieDetails({ details, session }) {
 
       <aside className="stack" style={{ gap: 'var(--sp-5)' }}>
         <section className="card">
-          <h2>Where to watch</h2>
+          <h2>Where to Watch</h2>
           {providers && (providers.flatrate || providers.rent || providers.buy) ? (
             <>
               <ProviderList title="Streaming" list={providers.flatrate} />
@@ -85,8 +85,8 @@ function MovieDetails({ details, session }) {
         {(directors.length > 0 || writers.length > 0) && (
           <section className="card">
             <h2>Crew</h2>
-            {directors.length > 0 && <p><span className="subtle">Directed by</span><br />{directors.map(d => d.name).join(', ')}</p>}
-            {writers.length > 0 && <p style={{ marginBottom: 0 }}><span className="subtle">Written by</span><br />{writers.map(d => d.name).join(', ')}</p>}
+            {directors.length > 0 && <p><span className="subtle">Directed By</span><br />{directors.map(d => d.name).join(', ')}</p>}
+            {writers.length > 0 && <p style={{ marginBottom: 0 }}><span className="subtle">Written By</span><br />{writers.map(d => d.name).join(', ')}</p>}
           </section>
         )}
       </aside>

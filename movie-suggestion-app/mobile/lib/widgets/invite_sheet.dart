@@ -109,7 +109,7 @@ class _InviteSheetState extends State<InviteSheet> {
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Invite friends', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  Text('Invite Friends', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                   Text('to ${_club.name}', style: TextStyle(color: AppColors.text2, fontSize: 13)),
                 ]),
               ),
@@ -175,15 +175,15 @@ class _InviteSheetState extends State<InviteSheet> {
               if (_confirmNew)
                 Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: AppSpace.sm, children: [
                   Text('The current link stops working.', style: TextStyle(color: AppColors.text2, fontSize: 13)),
-                  OutlinedButton(onPressed: _newCode, child: const Text('Make new link')),
-                  TextButton(onPressed: () => setState(() => _confirmNew = false), child: const Text('Keep it')),
+                  OutlinedButton(onPressed: _newCode, child: const Text('Make New Link')),
+                  TextButton(onPressed: () => setState(() => _confirmNew = false), child: const Text('Keep It')),
                 ])
               else
                 Center(
                   child: TextButton.icon(
                     onPressed: () => setState(() => _confirmNew = true),
                     icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Reset link'),
+                    label: const Text('Reset Link'),
                   ),
                 ),
             ],
@@ -317,7 +317,7 @@ class _JoinPreviewState extends State<_JoinPreview> {
             ElevatedButton(
               onPressed: _sending ? null : _ask,
               style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(54)),
-              child: Text(_sending ? 'Sending…' : 'Ask to join'),
+              child: Text(_sending ? 'Sending…' : 'Ask to Join'),
             ),
             const SizedBox(height: AppSpace.sm),
             Text("${c.leader} approves new members. You'll get a notification.",

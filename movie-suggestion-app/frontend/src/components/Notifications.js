@@ -41,8 +41,8 @@ function Notifications() {
       <div className="section-title">
         <h1>Notifications</h1>
         <span className="row" style={{ gap: 8 }}>
-          {unread > 0 && <button type="button" className="btn btn-ghost" onClick={readAll}>Mark all read</button>}
-          <Link to="/settings#notifications" className="btn btn-ghost">Choose what you hear about</Link>
+          {unread > 0 && <button type="button" className="btn btn-ghost" onClick={readAll}>Mark All Read</button>}
+          <Link to="/settings#notifications" className="btn btn-ghost">Choose What You Hear About</Link>
         </span>
       </div>
       {error && <div className="alert alert-error" role="alert">{error}</div>}

@@ -1,4 +1,5 @@
 const db = require('../database');
+const { displayName } = require('./names');
 
 class NotificationService {
   // Create a notification for specific users
@@ -131,7 +132,7 @@ class NotificationService {
       members,
       'user_watched',
       'Member Watched Movie',
-      `${username} marked ${movieTitle} as watched`,
+      `${displayName(username)} marked ${movieTitle} as watched`,
       sessionId,
       groupId
     );
@@ -143,7 +144,7 @@ class NotificationService {
       members,
       'review_submitted',
       'New Review!',
-      `${username} submitted their review for ${movieTitle}`,
+      `${displayName(username)} submitted their review for ${movieTitle}`,
       sessionId,
       groupId
     );
@@ -152,8 +153,8 @@ class NotificationService {
   async notifyChatMessage(sessionId, groupId, userId, username, messageType) {
     const members = await this.getGroupMembers(groupId, userId);
     const message = messageType === 'video'
-      ? `${username} sent a video message`
-      : `${username}: New message in chat`;
+      ? `${displayName(username)} sent a video message`
+      : `${displayName(username)}: New message in chat`;
 
     await this.createNotification(
       members,
@@ -233,7 +234,7 @@ class NotificationService {
         [leaderId],
         'pending_member',
         'New Join Request',
-        `${username} wants to join your group`,
+        `${displayName(username)} wants to join your group`,
         null,
         groupId
       );

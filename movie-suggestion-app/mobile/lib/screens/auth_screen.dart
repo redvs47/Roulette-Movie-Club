@@ -81,7 +81,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: AppSpace.lg),
                       Text('Reel Society', textAlign: TextAlign.center, style: t.titleLarge),
                       const SizedBox(height: AppSpace.xl),
-                      Text(_register ? 'Create your account' : 'Welcome back', textAlign: TextAlign.center, style: t.headlineSmall),
+                      Text(_register ? 'Create Your Account' : 'Welcome Back', textAlign: TextAlign.center, style: t.headlineSmall),
                       const SizedBox(height: AppSpace.xs),
                       Text(
                         _register ? 'Start a club, spin for a movie, trade video reviews.' : 'Log in to see what your club is watching.',
@@ -94,7 +94,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         controller: _username,
                         autofillHints: const [AutofillHints.username],
                         textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(labelText: _register ? 'Username' : 'Username or email'),
+                        decoration: InputDecoration(labelText: _register ? 'Username' : 'Username or Email'),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) return 'Required';
                           if (_register && !RegExp(r'^[A-Za-z0-9_]{3,30}$').hasMatch(v.trim())) {
@@ -124,7 +124,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           labelText: 'Password',
                           helperText: _register ? 'At least 8 characters, with a letter and a number' : null,
                           suffixIcon: IconButton(
-                            tooltip: _obscure ? 'Show password' : 'Hide password',
+                            tooltip: _obscure ? 'Show Password' : 'Hide Password',
                             icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                             onPressed: () => setState(() => _obscure = !_obscure),
                           ),
@@ -143,7 +143,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
                         child: _busy
                             ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.onAccent))
-                            : Text(_register ? 'Create account' : 'Log in'),
+                            : Text(_register ? 'Create Account' : 'Log In'),
                       ),
                       const SizedBox(height: AppSpace.md),
                       TextButton(

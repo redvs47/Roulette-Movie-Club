@@ -127,12 +127,12 @@ function ReviewPanel({ sessionId, onSubmitted, onError }) {
 
   return (
     <section className="card" aria-labelledby="review-title">
-      <h2 id="review-title">Your video review</h2>
+      <h2 id="review-title">Your Video Review</h2>
       <p className="muted">Up to 3 minutes. Posting it unlocks the chat and everyone else's reviews.</p>
 
       {mode === 'idle' && (
         <div className="row">
-          {canRecord && <button type="button" className="btn btn-primary" onClick={openCamera}>Record a review</button>}
+          {canRecord && <button type="button" className="btn btn-primary" onClick={openCamera}>Record a Review</button>}
           <label className="btn btn-secondary" style={{ margin: 0, color: 'var(--text)' }}>
             Upload a video
             <input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" onChange={chooseFile} className="visually-hidden" />
@@ -154,7 +154,7 @@ function ReviewPanel({ sessionId, onSubmitted, onError }) {
           )}
           <div className="row">
             {mode === 'camera'
-              ? <button type="button" className="btn btn-primary" onClick={startRecording}>Start recording</button>
+              ? <button type="button" className="btn btn-primary" onClick={startRecording}>Start Recording</button>
               : <button type="button" className="btn btn-primary" onClick={stopRecording}>Stop</button>}
             <button type="button" className="btn btn-ghost" onClick={reset}>Cancel</button>
           </div>
@@ -172,8 +172,8 @@ function ReviewPanel({ sessionId, onSubmitted, onError }) {
             </>
           ) : (
             <div className="row">
-              <button type="button" className="btn btn-primary" onClick={submit}>Post my review</button>
-              <button type="button" className="btn btn-ghost" onClick={reset}>Start over</button>
+              <button type="button" className="btn btn-primary" onClick={submit}>Post My Review</button>
+              <button type="button" className="btn btn-ghost" onClick={reset}>Start Over</button>
             </div>
           )}
         </div>

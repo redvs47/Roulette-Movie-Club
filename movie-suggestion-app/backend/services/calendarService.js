@@ -1,5 +1,6 @@
 const tmdbService = require('./tmdbService');
 const config = require('../config');
+const { displayName } = require('./names');
 const { signCalendar } = require('./linkTokens');
 
 // RFC 5545 text escaping
@@ -82,7 +83,7 @@ class CalendarService {
     if (groupMembers && groupMembers.length > 0) {
       description += `Watching with:\n`;
       groupMembers.forEach(member => {
-        description += `- ${member.username}\n`;
+        description += `- ${displayName(member.username)}\n`;
       });
     }
 

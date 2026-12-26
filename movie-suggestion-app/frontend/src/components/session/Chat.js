@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api, { errorMessage, mediaUrl } from '../../api';
-import { normalizeChat, normalizeReviews, MAX_REVIEW_SECONDS, formatSeconds } from '../../lib/session';
+import { normalizeChat, normalizeReviews, MAX_REVIEW_SECONDS, formatSeconds, displayName } from '../../lib/session';
 import { readDuration } from './ReviewPanel';
 
 function parseTime(value) {
@@ -49,12 +49,12 @@ function Chat({ session, user, unlocked, canReview, onReviewTab }) {
     return (
       <div className="card center" style={{ padding: 'var(--sp-7) var(--sp-5)' }}>
         <div style={{ fontSize: 40 }} aria-hidden="true">🔒</div>
-        <h2>Reviews and chat are locked</h2>
+        <h2>Reviews and Chat Are Locked</h2>
         <p className="muted">
           {reviewCount > 0 ? `${reviewCount} review${reviewCount === 1 ? ' is' : 's are'} waiting. ` : ''}
           Post your own video review to see everyone else's and join the conversation.
         </p>
-        {canReview && <button type="button" className="btn btn-primary" onClick={onReviewTab}>Record my review</button>}
+        {canReview && <button type="button" className="btn btn-primary" onClick={onReviewTab}>Record My Review</button>}
       </div>
     );
   }
@@ -108,7 +108,7 @@ function Chat({ session, user, unlocked, canReview, onReviewTab }) {
             {reviews.map(r => (
               <figure key={r.id} style={{ margin: 0 }}>
                 <video src={mediaUrl(r.video_url)} controls playsInline preload="metadata" />
-                <figcaption className="subtle" style={{ marginTop: 6 }}>{r.user_id === user.id ? 'You' : r.username}</figcaption>
+                <figcaption className="subtle" style={{ marginTop: 6 }}>{r.user_id === user.id ? 'You' : displayName(r.username)}</figcaption>
               </figure>
             ))}
           </div>
@@ -128,8 +128,8 @@ function Chat({ session, user, unlocked, canReview, onReviewTab }) {
               <React.Fragment key={m.id}>
                 {showDay && <div className="timestamp">{when.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</div>}
                 <div className={`msg ${mine ? 'mine' : ''}`}>
-                  {!mine && <span className="sender">{m.username}</span>}
-                  {m.is_review ? <span className="review-tag">Video review</span> : null}
+                  {!mine && <span className="sender">{displayName(m.username)}</span>}
+                  {m.is_review ? <span className="review-tag">Video Review</span> : null}
                   {m.message_type === 'video' ? (
                     <div className="bubble video">
                       <video src={mediaUrl(m.video_url)} controls playsInline preload="metadata" />
@@ -146,7 +146,7 @@ function Chat({ session, user, unlocked, canReview, onReviewTab }) {
           <div className="composer"><span className="subtle">This movie night is closed.</span></div>
         ) : (
           <form className="composer" onSubmit={sendText}>
-            <button type="button" className="icon-btn" aria-label="Send a video" onClick={() => fileRef.current && fileRef.current.click()} disabled={sending}>🎬</button>
+            <button type="button" className="icon-btn" aria-label="Send a Video" onClick={() => fileRef.current && fileRef.current.click()} disabled={sending}>🎬</button>
             <input ref={fileRef} type="file" accept="video/*" className="visually-hidden" onChange={sendVideo} />
             <label htmlFor="chat-input" className="visually-hidden">Message</label>
             <input id="chat-input" type="text" value={text} onChange={e => setText(e.target.value)} placeholder="Message" maxLength={2000} className="grow" />

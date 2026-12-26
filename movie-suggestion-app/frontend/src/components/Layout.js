@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import api from '../api';
 import Icon from './Icons';
 import Logo from './Logo';
+import { displayName } from '../lib/session';
 
 export function BrandMark({ size = 30 }) {
   return <Logo size={size} />;
@@ -42,9 +43,9 @@ function Layout({ user, children }) {
           <Link to="/settings" className="icon-btn" aria-label="Settings">
             <Icon name="settings" size={22} />
           </Link>
-          <Link to="/settings" className="account-link" aria-label={`Signed in as ${user.username}. Open settings`}>
+          <Link to="/settings" className="account-link" aria-label={`Signed in as ${displayName(user.username)}. Open settings`}>
             <span className="account-dot" aria-hidden="true">{(user.username || '?')[0].toUpperCase()}</span>
-            <span className="subtle topnav-name">{user.username}</span>
+            <span className="subtle topnav-name">{displayName(user.username)}</span>
           </Link>
         </div>
       </header>

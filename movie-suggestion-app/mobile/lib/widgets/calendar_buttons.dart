@@ -24,7 +24,7 @@ class CalendarButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = context.read<ApiService>();
     return SectionCard(
-      title: 'Add to calendar',
+      title: 'Add to Calendar',
       subtitle: 'Includes the runtime, where to stream it and a link back here.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -43,7 +43,7 @@ class CalendarButtons extends StatelessWidget {
           const SizedBox(height: 8),
           TextButton(
             onPressed: () => _open(context, () async => (await api.appleCalendarUrls(sessionId)).$2),
-            child: const Text('Open .ics file'),
+            child: const Text('Open .ics File'),
           ),
         ],
       ),

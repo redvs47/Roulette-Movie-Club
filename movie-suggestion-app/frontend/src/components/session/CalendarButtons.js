@@ -52,12 +52,12 @@ function CalendarButtons({ sessionId, onError }) {
 
   return (
     <section className="card" aria-labelledby="cal-title">
-      <h2 id="cal-title">Add to calendar</h2>
+      <h2 id="cal-title">Add to Calendar</h2>
       <p className="subtle">Includes the runtime, where to stream it and a link back here.</p>
       <div className="stack">
         <button type="button" className="btn btn-secondary btn-block" onClick={google} disabled={Boolean(busy)}>Google Calendar</button>
         <button type="button" className="btn btn-secondary btn-block" onClick={apple} disabled={Boolean(busy)}>Apple Calendar</button>
-        <button type="button" className="btn btn-ghost btn-block" onClick={ics} disabled={Boolean(busy)}>Download .ics file</button>
+        <button type="button" className="btn btn-ghost btn-block" onClick={ics} disabled={Boolean(busy)}>Download .ics File</button>
       </div>
     </section>
   );

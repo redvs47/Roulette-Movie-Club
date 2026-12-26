@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
-import { normalizeInviteCode } from '../lib/session';
+import { normalizeInviteCode, displayName } from '../lib/session';
 import ClubArt from './ClubArt';
 
 // Opened from an invite link or a typed code: /join/A1B2C3D4.
@@ -41,9 +41,9 @@ function JoinPage() {
     return (
       <div className="page narrow">
         <div className="card center stack">
-          <h1>Couldn't open that invite</h1>
+          <h1>Couldn't Open That Invite</h1>
           <p className="muted">{message}</p>
-          <Link to="/dashboard" className="btn btn-secondary">Go to your clubs</Link>
+          <Link to="/dashboard" className="btn btn-secondary">Go to Your Clubs</Link>
         </div>
       </div>
     );
@@ -53,37 +53,37 @@ function JoinPage() {
   return (
     <div className="page narrow">
       <div className="card stack join-hero">
-        <span className="subtle" style={{ color: 'var(--accent-text)', fontWeight: 800 }}>You're invited</span>
+        <span className="subtle" style={{ color: 'var(--accent-text)', fontWeight: 800 }}>You're Invited</span>
         <ClubArt name={club.name} size={96} />
         <h1>{club.name}</h1>
         <p className="muted" style={{ margin: 0 }}>
-          {members} · led by {club.leader} · {club.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}
+          {members} · led by {displayName(club.leader)} · {club.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}
         </p>
         {club.movie_title && (
           <div className="invite-row" style={{ textAlign: 'left' }}>
             {club.poster_path && <img src={posterUrl(club.poster_path, 'w92')} alt="" width={42} height={63} style={{ borderRadius: 6, objectFit: 'cover' }} />}
-            <div><div className="subtle">Watching now</div><strong>{club.movie_title}</strong></div>
+            <div><div className="subtle">Watching Now</div><strong>{club.movie_title}</strong></div>
           </div>
         )}
 
         {state === 'member' && (
           <>
             <p className="muted">You're already in this club.</p>
-            <button type="button" className="btn btn-primary" onClick={() => navigate(`/dashboard#club-${club.group_id}`)}>Open your clubs</button>
+            <button type="button" className="btn btn-primary" onClick={() => navigate(`/dashboard#club-${club.group_id}`)}>Open Your Clubs</button>
           </>
         )}
         {(state === 'ready' || state === 'sending') && (
           <>
             <button type="button" className="btn btn-primary" onClick={ask} disabled={state === 'sending'} style={{ minWidth: 220 }}>
-              {state === 'sending' ? 'Sending…' : 'Ask to join'}
+              {state === 'sending' ? 'Sending…' : 'Ask to Join'}
             </button>
-            <p className="subtle" style={{ margin: 0 }}>{club.leader} approves new members. You'll get a notification.</p>
+            <p className="subtle" style={{ margin: 0 }}>{displayName(club.leader)} approves new members. You'll get a notification.</p>
           </>
         )}
         {state === 'sent' && (
           <>
-            <p className="muted" role="status">Request sent. {club.leader} will approve you, and you'll get a notification.</p>
-            <Link to="/dashboard" className="btn btn-secondary">Go to your clubs</Link>
+            <p className="muted" role="status">Request sent. {displayName(club.leader)} will approve you, and you'll get a notification.</p>
+            <Link to="/dashboard" className="btn btn-secondary">Go to Your Clubs</Link>
           </>
         )}
         {state === 'error' && <p className="alert alert-error" role="alert">{message}</p>}

@@ -106,7 +106,7 @@ function VotingCalendar({ session, view, onChanged, onError }) {
       {slots.length > 0 && (
         <div className="row" style={{ marginTop: 'var(--sp-4)' }}>
           <button type="button" className="btn btn-primary" disabled={!changed || chosen.size === 0 || saving} onClick={saveVotes}>
-            {saving ? 'Saving…' : savedVotes.size ? 'Update my votes' : 'Save my votes'}
+            {saving ? 'Saving…' : savedVotes.size ? 'Update My Votes' : 'Save My Votes'}
           </button>
           {leading.size > 0 && (
             <span className="subtle">Leading: {slots.filter(s => leading.has(s.id)).map(s => formatDateTime(s.proposed_time)).join(' or ')}</span>
@@ -115,19 +115,19 @@ function VotingCalendar({ session, view, onChanged, onError }) {
       )}
 
       <div style={{ marginTop: 'var(--sp-5)', paddingTop: 'var(--sp-4)', borderTop: '1px solid var(--border)' }}>
-          <h3>Add times that work for you</h3>
+          <h3>Add Times That Work for You</h3>
           {newTimes.map((value, i) => (
             <div className="row" key={i} style={{ marginBottom: 8 }}>
-              <label className="visually-hidden" htmlFor={`slot-${i}`}>Time option {i + 1}</label>
+              <label className="visually-hidden" htmlFor={`slot-${i}`}>Time Option {i + 1}</label>
               <input id={`slot-${i}`} type="datetime-local" min={minValue} value={value} className="grow"
                 onChange={e => setNewTimes(list => list.map((v, j) => (j === i ? e.target.value : v)))} />
             </div>
           ))}
           <div className="row">
             <button type="button" className="btn btn-ghost" onClick={() => setNewTimes(list => [...list, ''])}>+ Another time</button>
-            <button type="button" className="btn btn-secondary" onClick={addSlots} disabled={!newTimes.some(Boolean)}>Add to the vote</button>
+            <button type="button" className="btn btn-secondary" onClick={addSlots} disabled={!newTimes.some(Boolean)}>Add to the Vote</button>
             {view.isLeader && (
-              <button type="button" className="btn btn-primary" onClick={finalize} disabled={leading.size === 0}>Lock in the winning time</button>
+              <button type="button" className="btn btn-primary" onClick={finalize} disabled={leading.size === 0}>Lock in the Winning Time</button>
             )}
           </div>
       </div>

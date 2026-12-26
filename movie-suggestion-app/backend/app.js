@@ -11,6 +11,7 @@ const { rateLimit } = require('express-rate-limit');
 const config = require('./config');
 const db = require('./database');
 const { authenticateToken } = require('./middleware/auth');
+const { displayName } = require('./services/names');
 const tmdbService = require('./services/tmdbService');
 const notificationService = require('./services/notificationService');
 const calendarService = require('./services/calendarService');
@@ -716,7 +717,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         'SELECT u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? AND s.tmdb_id = ?',
         [sessionId, tmdbId]
       );
-      if (dupe) throw new HttpError(409, `${dupe.username} already suggested that movie`);
+      if (dupe) throw new HttpError(409, `${displayName(dupe.username)} already suggested that movie`);
 
       try {
         const { lastID } = await db.runAsync(

@@ -33,12 +33,12 @@ export function AuthForm({ mode, user, onLogin }) {
     <div className="auth-shell">
       <div className="card auth-card">
         <div className="brand"><BrandMark /> Reel Society</div>
-        <h1 className="center">{isRegister ? 'Create your account' : 'Welcome back'}</h1>
+        <h1 className="center">{isRegister ? 'Create Your Account' : 'Welcome Back'}</h1>
         <p className="muted center">{isRegister ? 'Start a club, spin for a movie, trade video reviews.' : 'Log in to see what your club is watching.'}</p>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={submit} noValidate>
           <div className="field">
-            <label htmlFor="username">{isRegister ? 'Username' : 'Username or email'}</label>
+            <label htmlFor="username">{isRegister ? 'Username' : 'Username or Email'}</label>
             <input id="username" name="username" type="text" autoComplete="username" value={form.username} onChange={update} required />
           </div>
           {isRegister && (
@@ -53,12 +53,12 @@ export function AuthForm({ mode, user, onLogin }) {
             {isRegister && <p className="subtle" style={{ marginTop: 6 }}>At least 8 characters, with a letter and a number.</p>}
           </div>
           <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={busy}>
-            {busy ? 'One moment…' : isRegister ? 'Create account' : 'Log in'}
+            {busy ? 'One moment…' : isRegister ? 'Create Account' : 'Log In'}
           </button>
         </form>
         <p className="center muted" style={{ marginTop: 'var(--sp-5)', marginBottom: 0 }}>
           {isRegister ? 'Already have an account? ' : 'New here? '}
-          <Link to={isRegister ? '/login' : '/register'} state={location.state}>{isRegister ? 'Log in' : 'Create an account'}</Link>
+          <Link to={isRegister ? '/login' : '/register'} state={location.state}>{isRegister ? 'Log In' : 'Create an Account'}</Link>
         </p>
       </div>
     </div>

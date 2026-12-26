@@ -170,7 +170,7 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                       ElevatedButton(
                         onPressed: _landed ? () => Navigator.pop(context) : null,
                         style: ElevatedButton.styleFrom(minimumSize: const Size(220, 56)),
-                        child: const Text('See the details'),
+                        child: const Text('See the Details'),
                       ),
                     ]),
                   ),

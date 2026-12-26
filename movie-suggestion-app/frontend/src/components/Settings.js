@@ -2,23 +2,24 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme';
+import { displayName } from '../lib/session';
 
 const TYPE_LABELS = {
-  movie_selected: 'A movie was picked',
-  user_watched: 'Someone watched the movie',
-  review_submitted: 'New video reviews',
-  chat_message: 'Chat messages',
-  deadline_warning: 'Deadline warnings',
-  missing_review: 'Review reminders',
-  voting_opened: 'Voting opened',
-  watch_time_selected: 'Watch time chosen',
-  watch_time_reminder: 'Watch party reminders',
-  pending_member: 'Join requests (leaders)',
-  member_approved: 'You were accepted',
-  member_joined: 'New members',
-  member_denied: 'Requests declined',
-  deadline_extended: 'Deadline extended',
-  session_closed: 'Movie night closed',
+  movie_selected: 'A Movie Was Picked',
+  user_watched: 'Someone Watched the Movie',
+  review_submitted: 'New Video Reviews',
+  chat_message: 'Chat Messages',
+  deadline_warning: 'Deadline Warnings',
+  missing_review: 'Review Reminders',
+  voting_opened: 'Voting Opened',
+  watch_time_selected: 'Watch Time Chosen',
+  watch_time_reminder: 'Watch Party Reminders',
+  pending_member: 'Join Requests (Leaders)',
+  member_approved: 'You Were Accepted',
+  member_joined: 'New Members',
+  member_denied: 'Requests Declined',
+  deadline_extended: 'Deadline Extended',
+  session_closed: 'Movie Night Closed',
 };
 
 function ThemeSwatch({ theme }) {
@@ -32,7 +33,7 @@ function ThemeSwatch({ theme }) {
       {marquee
         ? <span className="ts-lights" style={{ background: `radial-gradient(circle, ${swatch.highlight} 2px, transparent 2.5px) 0 50% / 12px 5px repeat-x` }} />
         : <span className="ts-lights" style={{ height: 1, background: swatch.text, width: '100%' }} />}
-      <span className="ts-title" style={titleFont}>Movie night</span>
+      <span className="ts-title" style={titleFont}>Movie Night</span>
       <span className="ts-row">
         <span className="ts-btn" style={{ background: swatch.button, borderRadius: marquee ? 5 : 1 }} />
         <span className="ts-line" style={{ background: swatch.highlight }} />
@@ -101,7 +102,7 @@ function Settings({ user, onLogout }) {
               onKeyDown={e => onThemeKey(e, i)}
             >
               <ThemeSwatch theme={t} />
-              <span className="theme-name">{t.name}, {t.variant}{theme === t.id && <span className="pill accent">In use</span>}</span>
+              <span className="theme-name">{t.name}, {t.variant}{theme === t.id && <span className="pill accent">In Use</span>}</span>
               <span className="theme-note">{t.note}</span>
             </button>
           ))}
@@ -131,8 +132,8 @@ function Settings({ user, onLogout }) {
       <section className="settings-section" aria-labelledby="account-title">
         <h2 id="account-title">Account</h2>
         <div className="settings-row">
-          <span>Signed in as <strong>{user.username}</strong>{user.email ? <span className="muted"> · {user.email}</span> : null}</span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>Log out</button>
+          <span>Signed in as <strong>{displayName(user.username)}</strong>{user.email ? <span className="muted"> · {user.email}</span> : null}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>Log Out</button>
         </div>
       </section>
     </div>

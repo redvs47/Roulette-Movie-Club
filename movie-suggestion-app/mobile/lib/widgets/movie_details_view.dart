@@ -55,14 +55,14 @@ class MovieDetailsView extends StatelessWidget {
               const SizedBox(height: AppSpace.md),
               OutlinedButton.icon(
                 icon: const Icon(Icons.play_arrow),
-                label: const Text('Watch the trailer'),
+                label: const Text('Watch the Trailer'),
                 onPressed: () => launchUrl(Uri.parse('https://www.youtube.com/watch?v=${trailer['key']}'), mode: LaunchMode.externalApplication),
               ),
             ],
           ]),
         ),
         const SizedBox(height: AppSpace.lg),
-        SectionCard(title: 'Where to watch', child: _Providers(providers)),
+        SectionCard(title: 'Where to Watch', child: _Providers(providers)),
         if (cast.isNotEmpty) ...[
           const SizedBox(height: AppSpace.xl),
           Text('Cast', style: t.titleLarge),

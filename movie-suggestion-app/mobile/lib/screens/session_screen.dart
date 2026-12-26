@@ -108,8 +108,8 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         title: Text(movie.releaseYear != null ? '${movie.title} (${movie.releaseYear})' : movie.title),
         content: Text((movie.overview ?? '').length > 240 ? '${movie.overview!.substring(0, 240)}…' : (movie.overview ?? '')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Pick another')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Suggest this movie')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Pick Another')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Suggest This Movie')),
         ],
       ),
     );
@@ -160,7 +160,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         bottom: TabBar(
           controller: _tabs,
           tabs: [
-            const Tab(text: 'Movie night'),
+            const Tab(text: 'Movie Night'),
             const Tab(text: 'Details'),
             Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [
               const Text('Chat'),
@@ -192,7 +192,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                   }),
                 ],
                 if (view.stage == 'closed')
-                  const EmptyState(icon: Icons.check_circle_outline, title: 'This movie night is closed', message: 'Thanks for watching together.'),
+                  const EmptyState(icon: Icons.check_circle_outline, title: 'This Movie Night Is Closed', message: 'Thanks for watching together.'),
                 if (view.showCalendar) ...[const SizedBox(height: AppSpace.lg), CalendarButtons(sessionId: s.id)],
                 if (view.isLeader && s.status != 'closed') ...[const SizedBox(height: AppSpace.lg), LeaderControls(session: s, onChanged: _load, onRespin: () => _spin(respin: true))],
               ],
@@ -225,7 +225,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         const SizedBox(height: AppSpace.lg),
         if (view.canChooseMode) ...[
           SectionCard(
-            title: 'Watch mode',
+            title: 'Watch Mode',
             subtitle: "You're the leader, so you choose how the club watches.",
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               ModePicker(value: s.watchModel, onChanged: (v) => _run(() => _api.setWatchMode(s.id, v))),
@@ -252,9 +252,9 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
           const SizedBox(height: AppSpace.lg),
         ],
         SectionCard(
-          title: mine.isEmpty ? 'Suggest a movie' : 'Your pick is in',
+          title: mine.isEmpty ? 'Suggest a Movie' : 'Your Pick Is In',
           child: mine.isEmpty
-              ? ElevatedButton.icon(onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a movie'))
+              ? ElevatedButton.icon(onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a Movie'))
               : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.', style: TextStyle(color: AppColors.text2)),
         ),
         const SizedBox(height: AppSpace.xl),
@@ -264,7 +264,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         ]),
         const SizedBox(height: AppSpace.md),
         if (_suggestions.isEmpty)
-          const EmptyState(icon: Icons.local_movies_outlined, title: 'No suggestions yet', message: 'Be the first.')
+          const EmptyState(icon: Icons.local_movies_outlined, title: 'No Suggestions Yet', message: 'Be the first.')
         else
           GridView.count(
             crossAxisCount: columns,
@@ -286,7 +286,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         ElevatedButton(
           onPressed: canSpin(s, _suggestions) && !_spinning ? () => _spin() : null,
           style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-          child: Text(_spinning ? 'Spinning…' : 'Spin the wheel'),
+          child: Text(_spinning ? 'Spinning…' : 'Spin the Wheel'),
         ),
         if (_suggestions.length < 2)
           Padding(

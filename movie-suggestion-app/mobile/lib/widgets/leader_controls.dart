@@ -28,7 +28,7 @@ class LeaderControls extends StatelessWidget {
     final api = context.read<ApiService>();
     final canExtend = session.status == 'voting' || session.status == 'watching';
     return SectionCard(
-      title: 'Leader controls',
+      title: 'Leader Controls',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -52,7 +52,7 @@ class LeaderControls extends StatelessWidget {
           if (session.canRespin && onRespin != null) ...[
             OutlinedButton.icon(
               icon: const Icon(Icons.casino_outlined),
-              label: const Text('Re-spin the movie'),
+              label: const Text('Re-spin the Movie'),
               onPressed: () async {
                 final yes = await showDialog<bool>(
                   context: context,
@@ -60,7 +60,7 @@ class LeaderControls extends StatelessWidget {
                     title: const Text('Spin again?'),
                     content: const Text("The wheel picks a different movie. Everyone's watch dates and \"watched\" marks reset."),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep this movie')),
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep This Movie')),
                       TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Re-spin')),
                     ],
                   ),
@@ -82,14 +82,14 @@ class LeaderControls extends StatelessWidget {
                   title: const Text('Close this movie night?'),
                   content: const Text('It closes for everyone. Members can still read the chat.'),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep it open')),
-                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Close it', style: TextStyle(color: AppColors.danger))),
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep It Open')),
+                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Close It', style: TextStyle(color: AppColors.danger))),
                   ],
                 ),
               );
               if (yes == true && context.mounted) await _run(context, () => api.closeSession(session.id), 'Movie night closed.');
             },
-            child: const Text('Close movie night'),
+            child: const Text('Close Movie Night'),
           ),
         ],
       ),

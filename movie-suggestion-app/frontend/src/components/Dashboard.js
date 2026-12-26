@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
-import { groupsWithPendingRequests, pendingActionPath, normalizeInviteCode, initials, STATUS_LABELS, homeLine, formatDate, featuredNight, timeLeft } from '../lib/session';
+import { groupsWithPendingRequests, pendingActionPath, normalizeInviteCode, initials, STATUS_LABELS, homeLine, formatDate, featuredNight, timeLeft, displayName } from '../lib/session';
 import GroupCard from './GroupCard';
 import InviteSheet from './InviteSheet';
 import ClubArt from './ClubArt';
@@ -16,17 +16,17 @@ const STATUS_PILL = {
 function Banner({ night, groups, onStartFirst }) {
   if (!night) {
     return (
-      <section className="banner banner-empty" aria-label="Your next movie night">
+      <section className="banner banner-empty" aria-label="Your Next Movie Night">
         <div className="banner-shade" />
         <div className="banner-inner">
           <div className="banner-text">
             <div className="bulbs" aria-hidden="true" />
-            <p className="banner-eyebrow">{groups && groups.length ? 'No movie night running' : 'Welcome'}</p>
-            <h1 className="banner-title">{groups && groups.length ? 'Start the next movie night' : 'Start a movie club'}</h1>
+            <p className="banner-eyebrow">{groups && groups.length ? 'No Movie Night Running' : 'Welcome'}</p>
+            <h1 className="banner-title">{groups && groups.length ? 'Start the Next Movie Night' : 'Start a Movie Club'}</h1>
             <p className="banner-meta">Everyone suggests one movie, the wheel picks it, and the club watches and reviews it together.</p>
             <div className="banner-actions">
               <button type="button" className="btn btn-primary btn-lg" onClick={onStartFirst}>
-                {groups && groups.length ? 'Pick a club to start' : 'Create a club'}
+                {groups && groups.length ? 'Pick a Club to Start' : 'Create a Club'}
               </button>
             </div>
           </div>
@@ -43,7 +43,7 @@ function Banner({ night, groups, onStartFirst }) {
   const [tone, label] = STATUS_PILL[night.status] || ['', STATUS_LABELS[night.status] || night.status];
 
   return (
-    <section className={`banner${picked ? '' : ' banner-spin'}`} aria-label="Your movie night">
+    <section className={`banner${picked ? '' : ' banner-spin'}`} aria-label="Your Movie Night">
       {backdrop && <div className="banner-backdrop" style={{ backgroundImage: `url(${backdrop})` }} />}
       <div className="banner-shade" />
       <div className="banner-inner">
@@ -63,7 +63,7 @@ function Banner({ night, groups, onStartFirst }) {
           </div>
           <div className="banner-actions">
             <Link className="btn btn-primary btn-lg" to={`/session/${night.session_id}`}>
-              <Icon name="play" size={20} /> {picked ? 'Open movie night' : night.suggestion_count > 0 ? 'Go to the wheel' : 'Suggest a movie'}
+              <Icon name="play" size={20} /> {picked ? 'Open Movie Night' : night.suggestion_count > 0 ? 'Go to the Wheel' : 'Suggest a Movie'}
             </Link>
           </div>
         </div>
@@ -155,7 +155,7 @@ function Dashboard({ user }) {
   const decide = async (groupId, request, action) => {
     try {
       await api.post(pendingActionPath(groupId, request.id, action));
-      flash(action === 'approve' ? `${request.username} is in.` : `Request from ${request.username} declined.`);
+      flash(action === 'approve' ? `${displayName(request.username)} is in.` : `Request from ${displayName(request.username)} declined.`);
       loadGroups();
     } catch (err) {
       setError(errorMessage(err, 'Could not update that request'));
@@ -191,7 +191,7 @@ function Dashboard({ user }) {
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
 
         {groups && groups.length > 0 && (
-          <nav className="club-chips section" aria-label="Your clubs">
+          <nav className="club-chips section" aria-label="Your Clubs">
             {groups.map(g => {
               const a = activeByGroup[g.id];
               const current = featured && featured.group_id === g.id;
@@ -211,7 +211,7 @@ function Dashboard({ user }) {
 
       {pendingEntries.length > 0 && (
         <section className="section" aria-labelledby="pending-title">
-          <h2 id="pending-title" className="shelf-title">Waiting for your OK</h2>
+          <h2 id="pending-title" className="shelf-title">Waiting for Your OK</h2>
           <ul className="member-list ask-list">
             {pendingEntries.flatMap(([groupId, list]) =>
               list.map(r => {
@@ -220,7 +220,7 @@ function Dashboard({ user }) {
                   <li key={r.id}>
                     <span className="avatar">{initials(r.username)}</span>
                     <div className="grow">
-                      <strong>{r.username}</strong> <span className="muted">wants to join {group ? group.name : 'your club'}</span>
+                      <strong>{displayName(r.username)}</strong> <span className="muted">wants to join {group ? group.name : 'your club'}</span>
                     </div>
                     <button type="button" className="btn btn-primary" onClick={() => decide(groupId, r, 'approve')}>Approve</button>
                     <button type="button" className="btn btn-secondary" onClick={() => decide(groupId, r, 'deny')}>Decline</button>
@@ -234,7 +234,7 @@ function Dashboard({ user }) {
 
       {others.length > 0 && (
         <section className="section" aria-labelledby="tonight-title">
-          <h2 id="tonight-title" className="shelf-title">Other movie nights</h2>
+          <h2 id="tonight-title" className="shelf-title">Other Movie Nights</h2>
           <div className="shelf">
             {others.map(a => {
               const [tone, label] = STATUS_PILL[a.status] || ['', STATUS_LABELS[a.status] || a.status];
@@ -253,7 +253,7 @@ function Dashboard({ user }) {
 
       {home.recent.length > 0 && (
         <section className="section" aria-labelledby="recent-title">
-          <h2 id="recent-title" className="shelf-title">Past picks</h2>
+          <h2 id="recent-title" className="shelf-title">Past Picks</h2>
           <div className="shelf">
             {home.recent.map(r => (
               <div key={r.session_id} className="shelf-card static">
@@ -267,12 +267,12 @@ function Dashboard({ user }) {
       )}
 
       <section id="clubs" className="section" aria-labelledby="clubs-title">
-        <h2 id="clubs-title" className="shelf-title">Your clubs</h2>
+        <h2 id="clubs-title" className="shelf-title">Your Clubs</h2>
         {groups === null ? (
           <div className="group-grid">{[1, 2].map(i => <div key={i} className="skeleton" style={{ height: 180 }} />)}</div>
         ) : groups.length === 0 ? (
           <div className="empty">
-            <h2>No clubs yet</h2>
+            <h2>No Clubs Yet</h2>
             <p>Start one below, or ask a friend for an invite link.</p>
           </div>
         ) : (
@@ -294,29 +294,29 @@ function Dashboard({ user }) {
 
       <section id="start" className="section two-col">
         <form className="card" onSubmit={createGroup}>
-          <h2>Start a club</h2>
+          <h2>Start a Club</h2>
           <div className="field">
-            <label htmlFor="group-name">Club name</label>
+            <label htmlFor="group-name">Club Name</label>
             <input id="group-name" type="text" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Friday Night Picks" maxLength={50} />
           </div>
           <div className="field">
-            <span className="subtle">Default watch mode</span>
-            <div className="segmented" role="group" aria-label="Default watch mode" style={{ marginTop: 6 }}>
+            <span className="subtle">Default Watch Mode</span>
+            <div className="segmented" role="group" aria-label="Default Watch Mode" style={{ marginTop: 6 }}>
               <button type="button" aria-pressed={newMode === 'solo'} onClick={() => setNewMode('solo')}>Solo Mode</button>
               <button type="button" aria-pressed={newMode === 'party'} onClick={() => setNewMode('party')}>Party Mode</button>
             </div>
           </div>
-          <button type="submit" className="btn btn-primary" disabled={newName.trim().length < 2}>Create club</button>
+          <button type="submit" className="btn btn-primary" disabled={newName.trim().length < 2}>Create Club</button>
         </form>
 
         <form className="card" onSubmit={joinGroup}>
-          <h2>Join a club</h2>
+          <h2>Join a Club</h2>
           <p className="muted" style={{ marginTop: 0 }}>Got an invite link? Tap it, or paste it here.</p>
           <div className="field">
-            <label htmlFor="invite-link">Invite link</label>
+            <label htmlFor="invite-link">Invite Link</label>
             <input id="invite-link" type="url" inputMode="url" value={code} onChange={e => setCode(e.target.value)} placeholder="Paste an invite link" maxLength={300} autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} />
           </div>
-          <button type="submit" className="btn btn-secondary" disabled={normalizeInviteCode(code).length < 6}>Open invite</button>
+          <button type="submit" className="btn btn-secondary" disabled={normalizeInviteCode(code).length < 6}>Open Invite</button>
         </form>
       </section>
       </div>

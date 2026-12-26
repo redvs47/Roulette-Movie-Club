@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import MovieSearch from '../MovieSearch';
 import { Poster } from './Hero';
-import { suggestionPayload, canSpin, DEADLINE_OPTIONS } from '../../lib/session';
+import { suggestionPayload, canSpin, DEADLINE_OPTIONS, displayName } from '../../lib/session';
 
 function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChange, onSpin }) {
   const [pending, setPending] = useState(null);
@@ -23,10 +23,10 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
     <div className="stack" style={{ gap: 'var(--sp-5)' }}>
       {view.canChooseMode && (
         <section className="card" aria-labelledby="mode-title">
-          <h2 id="mode-title">Watch mode</h2>
+          <h2 id="mode-title">Watch Mode</h2>
           <p className="muted">You're the leader, so you choose how the club watches.</p>
           <div className="row">
-            <div className="segmented" role="group" aria-label="Watch mode">
+            <div className="segmented" role="group" aria-label="Watch Mode">
               <button type="button" aria-pressed={session.watch_model === 'solo'} onClick={() => onModeChange({ watchModel: 'solo' })}>Solo Mode</button>
               <button type="button" aria-pressed={session.watch_model === 'party'} onClick={() => onModeChange({ watchModel: 'party' })}>Party Mode</button>
             </div>
@@ -48,7 +48,7 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
       )}
 
       <section className="card" aria-labelledby="suggest-title">
-        <h2 id="suggest-title">{mine ? 'Your pick is in' : 'Suggest a movie'}</h2>
+        <h2 id="suggest-title">{mine ? 'Your Pick Is In' : 'Suggest a Movie'}</h2>
         {mine ? (
           <p className="muted" style={{ marginBottom: 0 }}>You suggested <strong>{mine.movie_title}</strong>. Waiting on the rest of the club.</p>
         ) : pending ? (
@@ -60,8 +60,8 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
                 <p className="muted" style={{ margin: 0 }}>{(pending.overview || '').slice(0, 220)}{pending.overview && pending.overview.length > 220 ? '…' : ''}</p>
               </div>
               <div className="row">
-                <button type="button" className="btn btn-primary" onClick={confirm}>Suggest this movie</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setPending(null)}>Pick another</button>
+                <button type="button" className="btn btn-primary" onClick={confirm}>Suggest This Movie</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setPending(null)}>Pick Another</button>
               </div>
             </div>
           </div>
@@ -72,7 +72,7 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
 
       <section aria-labelledby="pool-title">
         <div className="section-title">
-          <h2 id="pool-title">In the wheel ({suggestions.length})</h2>
+          <h2 id="pool-title">In the Wheel ({suggestions.length})</h2>
           <span className="subtle">{Math.max(0, 2 - suggestions.length) > 0 ? `${2 - suggestions.length} more to spin` : 'Ready to spin'}</span>
         </div>
         {suggestions.length === 0 ? (
@@ -84,7 +84,7 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
                 <Poster path={s.poster_path} title={s.movie_title} size="w342" />
                 <div className="meta">
                   <div className="title" title={s.movie_title}>{s.movie_title}</div>
-                  <div className="subtle">from {s.user_id === user.id ? 'you' : s.username}</div>
+                  <div className="subtle">from {s.user_id === user.id ? 'you' : displayName(s.username)}</div>
                 </div>
               </div>
             ))}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import api, { errorMessage } from '../../api';
-import { formatDateTime, initials, toLocalInputValue, fromLocalInputValue } from '../../lib/session';
+import { formatDateTime, initials, toLocalInputValue, fromLocalInputValue, displayName } from '../../lib/session';
 
 function WatchPanel({ session, view, onChanged, onError }) {
   const [members, setMembers] = useState(null);
@@ -47,7 +47,7 @@ function WatchPanel({ session, view, onChanged, onError }) {
   return (
     <>
       <section className="card" aria-labelledby="plan-title">
-        <h2 id="plan-title">{solo ? 'Your plan' : 'Watch party'}</h2>
+        <h2 id="plan-title">{solo ? 'Your Plan' : 'Watch Party'}</h2>
         {!solo && session.scheduled_watch_time && (
           <p className="muted">The club is watching together on <strong>{formatDateTime(session.scheduled_watch_time)}</strong>.</p>
         )}
@@ -57,7 +57,7 @@ function WatchPanel({ session, view, onChanged, onError }) {
             <input id="watch-date" type="datetime-local" value={date} onChange={e => setDate(e.target.value)}
               min={toLocalInputValue(new Date())} max={session.deadline_date ? toLocalInputValue(session.deadline_date) : undefined} required />
             <div className="row">
-              <button type="submit" className="btn btn-primary" disabled={!date}>Save my watch date</button>
+              <button type="submit" className="btn btn-primary" disabled={!date}>Save My Watch Date</button>
               {editing && <button type="button" className="btn btn-ghost" onClick={() => setEditing(false)}>Cancel</button>}
             </div>
             {session.deadline_date && <p className="subtle" style={{ margin: 0 }}>Pick a time before {formatDateTime(session.deadline_date)}.</p>}
@@ -82,7 +82,7 @@ function WatchPanel({ session, view, onChanged, onError }) {
 
       <section className="card" aria-labelledby="board-title">
         <div className="section-title" style={{ marginBottom: 'var(--sp-2)' }}>
-          <h2 id="board-title" style={{ margin: 0 }}>Who's watched</h2>
+          <h2 id="board-title" style={{ margin: 0 }}>Who's Watched</h2>
           {members && <span className="subtle">{watchedCount}/{members.length} watched · {reviewedCount} reviewed</span>}
         </div>
         {members === null ? <div className="spinner" /> : (
@@ -91,7 +91,7 @@ function WatchPanel({ session, view, onChanged, onError }) {
               <li key={m.user_id}>
                 <span className="avatar">{initials(m.username)}</span>
                 <div className="grow">
-                  <strong>{m.username}</strong>
+                  <strong>{displayName(m.username)}</strong>
                   {solo && <div className="subtle">{m.personal_watch_date ? `Plans to watch ${formatDateTime(m.personal_watch_date)}` : 'No date yet'}</div>}
                 </div>
                 {m.has_reviewed ? <span className="pill accent">Reviewed</span>

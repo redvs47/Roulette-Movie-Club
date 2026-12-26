@@ -2,7 +2,7 @@
 // switched with data-theme on <html>. The choice is kept on this device.
 
 export const THEMES = [
-  { id: 'marquee-blue', name: 'Marquee', variant: 'Ruber+ blue', note: 'Cinema lights, tall lettering, dark',
+  { id: 'marquee-blue', name: 'Marquee', variant: 'Ruber+ Blue', note: 'Cinema lights, tall lettering, dark',
     swatch: { bg: '#0b0e12', surface: '#141a21', text: '#eef3f8', highlight: '#5ab8f5', button: '#027ac3' } },
   { id: 'marquee-gold', name: 'Marquee', variant: 'Gold', note: 'Cinema lights, tall lettering, dark',
     swatch: { bg: '#100e0c', surface: '#1b1815', text: '#f4ede3', highlight: '#e6a94a', button: '#027ac3' } },

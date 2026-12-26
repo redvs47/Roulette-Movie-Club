@@ -31,7 +31,7 @@ Future<void> main() async {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({
       'token': 'demo',
-      'user': '{"id":1,"username":"ruben","email":"demo@example.com"}',
+      'user': '{"id":1,"username":"Ruben","email":"demo@example.com"}',
     });
   }
   final prefs = await SharedPreferences.getInstance();

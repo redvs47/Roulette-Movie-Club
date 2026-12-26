@@ -163,7 +163,7 @@ class _VotingPanelState extends State<VotingPanel> {
             const SizedBox(height: AppSpace.sm),
             ElevatedButton(
               onPressed: (!changed || _chosen.isEmpty || _saving) ? null : _save,
-              child: Text(_saving ? 'Saving…' : (saved.isEmpty ? 'Save my votes' : 'Update my votes')),
+              child: Text(_saving ? 'Saving…' : (saved.isEmpty ? 'Save My Votes' : 'Update My Votes')),
             ),
           ],
           const SizedBox(height: AppSpace.lg),
@@ -172,7 +172,7 @@ class _VotingPanelState extends State<VotingPanel> {
           OutlinedButton.icon(onPressed: _addTime, icon: const Icon(Icons.add), label: const Text('Add a time that works for you')),
           if (widget.session.isLeader) ...[
             const SizedBox(height: AppSpace.sm),
-            ElevatedButton(onPressed: leading.isEmpty ? null : _finalize, child: const Text('Lock in the winning time')),
+            ElevatedButton(onPressed: leading.isEmpty ? null : _finalize, child: const Text('Lock in the Winning Time')),
           ],
         ],
       ),

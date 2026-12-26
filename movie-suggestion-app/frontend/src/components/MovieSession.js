@@ -62,9 +62,9 @@ function MovieSession({ user }) {
     return (
       <div className="page narrow">
         <div className="card center">
-          <h1>Can't open this movie night</h1>
+          <h1>Can't Open This Movie Night</h1>
           <p className="muted">{loadError}</p>
-          <Link to="/dashboard" className="btn btn-secondary">Back to your clubs</Link>
+          <Link to="/dashboard" className="btn btn-secondary">Back to Your Clubs</Link>
         </div>
       </div>
     );
@@ -108,9 +108,9 @@ function MovieSession({ user }) {
 
       {view.picked && (
         <div className="tabs pill-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'night'} onClick={() => setTab('night')}>Movie night</button>
+          <button role="tab" aria-selected={tab === 'night'} onClick={() => setTab('night')}>Movie Night</button>
           <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>Details</button>
-          <button role="tab" aria-selected={tab === 'chat'} onClick={() => setTab('chat')}>Reviews and chat{!view.chatUnlocked && <span className="tab-lock"><Icon name="lock" size={14} /></span>}</button>
+          <button role="tab" aria-selected={tab === 'chat'} onClick={() => setTab('chat')}>Reviews and Chat{!view.chatUnlocked && <span className="tab-lock"><Icon name="lock" size={14} /></span>}</button>
         </div>
       )}
 

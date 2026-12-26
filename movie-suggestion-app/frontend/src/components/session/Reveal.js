@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Poster } from './Hero';
-import { revealSequence } from '../../lib/session';
+import { revealSequence, displayName } from '../../lib/session';
 
 // Fast cycle through every suggestion that slows down and lands on the pick
 function Reveal({ result, onDone }) {
@@ -37,8 +37,8 @@ function Reveal({ result, onDone }) {
   const movie = result.selectedMovie;
 
   return (
-    <div className="reveal-overlay" role="dialog" aria-modal="true" aria-label="Movie pick">
-      <p className="eyebrow">{landed ? 'Tonight\u2019s pick' : 'Spinning\u2026'}</p>
+    <div className="reveal-overlay" role="dialog" aria-modal="true" aria-label="Movie Pick">
+      <p className="eyebrow">{landed ? 'Tonight\u2019s Pick' : 'Spinning\u2026'}</p>
       <div className={`reveal-stage ${landed ? 'landed' : 'spinning'}`}>
         <div className="reveal-light" />
         <Poster key={landed ? 'final' : index} path={current && current.poster_path} title={current && current.movie_title} size="w500" />
@@ -47,8 +47,8 @@ function Reveal({ result, onDone }) {
         {landed && (
           <>
             <h2>{movie.movie_title}{movie.release_year ? ` (${movie.release_year})` : ''}</h2>
-            <p className="muted">Suggested by {movie.username || 'a club member'}</p>
-            <button type="button" className="btn btn-primary btn-lg" onClick={onDone} autoFocus>See the details</button>
+            <p className="muted">Suggested by {movie.username ? displayName(movie.username) : 'a club member'}</p>
+            <button type="button" className="btn btn-primary btn-lg" onClick={onDone} autoFocus>See the Details</button>
           </>
         )}
       </div>

@@ -674,3 +674,10 @@ test('invite tokens use only the link alphabet and are all different', async () 
   }
   assert.equal(seen.size, 5);
 });
+
+test('names in alerts start with a capital letter, while logins keep the typed name', () => {
+  const { displayName } = require('../services/names');
+  assert.equal(displayName('maya'), 'Maya');
+  assert.equal(displayName('movie_fan99'), 'Movie_fan99');
+  assert.equal(displayName(''), '');
+});

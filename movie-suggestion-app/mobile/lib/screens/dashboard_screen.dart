@@ -125,18 +125,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => _Sheet(
-          title: 'Start a club',
+          title: 'Start a Club',
           children: [
-            TextField(controller: name, autofocus: true, maxLength: 50, decoration: const InputDecoration(labelText: 'Club name', hintText: 'Friday Night Picks')),
+            TextField(controller: name, autofocus: true, maxLength: 50, decoration: const InputDecoration(labelText: 'Club Name', hintText: 'Friday Night Picks')),
             const SizedBox(height: AppSpace.sm),
-            Text('Default watch mode', style: TextStyle(color: AppColors.text2)),
+            Text('Default Watch Mode', style: TextStyle(color: AppColors.text2)),
             const SizedBox(height: AppSpace.sm),
             ModePicker(value: mode, onChanged: (v) => setSheet(() => mode = v)),
             const SizedBox(height: AppSpace.xl),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
               style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-              child: const Text('Create club'),
+              child: const Text('Create Club'),
             ),
           ],
         ),
@@ -159,7 +159,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => _Sheet(
-        title: 'Join a club',
+        title: 'Join a Club',
         children: [
           Text('Got an invite link? Tap it, or paste it here.', style: TextStyle(color: AppColors.text2)),
           const SizedBox(height: AppSpace.md),
@@ -169,13 +169,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             keyboardType: TextInputType.url,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: const InputDecoration(labelText: 'Invite link', hintText: 'Paste an invite link'),
+            decoration: const InputDecoration(labelText: 'Invite Link', hintText: 'Paste an invite link'),
           ),
           const SizedBox(height: AppSpace.lg),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: const Text('Open invite'),
+            child: const Text('Open Invite'),
           ),
         ],
       ),
@@ -191,7 +191,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => _Sheet(
-          title: 'Start a movie night',
+          title: 'Start a Movie Night',
           children: [
             if (g.isLeader) ...[
               ModePicker(value: mode, onChanged: (v) => setSheet(() => mode = v)),
@@ -311,12 +311,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ...others.where((n) => !n.picked).map((n) => _SpinPrompt(night: n, onTap: () => _openSession(n.sessionId))),
               if (pending.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
-                const _ShelfTitle('Waiting for your OK'),
+                const _ShelfTitle('Waiting for Your OK'),
                 ...pending,
               ],
               if (groups.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.md),
-                const _ShelfTitle('Your clubs'),
+                const _ShelfTitle('Your Clubs'),
               ],
             ]),
           ),
@@ -333,7 +333,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         onTap: g.activeSessionId != null ? () => _openSession(g.activeSessionId!) : () => setState(() => _tab = 1),
                       )),
                   _ClubBubble(
-                    name: 'New club',
+                    name: 'New Club',
                     art: Container(
                       width: 64,
                       height: 64,
@@ -347,12 +347,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           if (others.where((n) => n.picked).isNotEmpty) ...[
             const SizedBox(height: AppSpace.md),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Other movie nights')),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Other Movie Nights')),
             _Shelf(items: others.where((n) => n.picked).toList(), onTap: (n) => _openSession(n.sessionId), subtitle: (n) => n.groupName, titleIsMovie: true),
           ],
           if (_home.recent.isNotEmpty) ...[
             const SizedBox(height: AppSpace.md),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Past picks')),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Past Picks')),
             _Shelf(items: _home.recent, titleIsMovie: true, subtitle: (n) => n.groupName),
           ],
           const SizedBox(height: AppSpace.xl),
@@ -368,13 +368,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 96),
         children: [
-          Text('Your clubs', style: t.headlineMedium),
+          Text('Your Clubs', style: t.headlineMedium),
           const SizedBox(height: AppSpace.lg),
           if (_error != null) ...[ErrorBanner(_error!, onRetry: _load), const SizedBox(height: AppSpace.lg)],
           if (_groups != null && _groups!.isEmpty)
             EmptyState(
               icon: Icons.movie_outlined,
-              title: 'No clubs yet',
+              title: 'No Clubs Yet',
               message: 'Start one, or ask a friend for an invite link.',
               action: _ClubActions(onNew: _showCreate, onJoin: _showJoin),
             ),
@@ -556,14 +556,14 @@ class _Banner extends StatelessWidget {
       );
     }
 
-    final eyebrow = n == null ? (hasClubs ? 'No movie night running' : 'Welcome') : n.groupName;
-    final title = n == null ? (hasClubs ? 'Start the next movie night' : 'Start a movie club') : (picked ? n.movieTitle! : 'What are we watching?');
+    final eyebrow = n == null ? (hasClubs ? 'No Movie Night Running' : 'Welcome') : n.groupName;
+    final title = n == null ? (hasClubs ? 'Start the Next Movie Night' : 'Start a Movie Club') : (picked ? n.movieTitle! : 'What are we watching?');
     final meta = n == null
         ? 'Everyone suggests one movie, the wheel picks it, and the club watches and reviews it.'
         : picked
             ? '${timeLeft(n.deadline).isEmpty ? 'Watching' : timeLeft(n.deadline)} · ${n.watchedCount} of ${n.memberCount} watched'
             : '${n.suggestionCount} of ${n.memberCount} suggested. The wheel picks one.';
-    final action = n == null ? (hasClubs ? 'Pick a club to start' : 'Create a club') : (picked ? 'Open movie night' : (n.suggestionCount > 0 ? 'Go to the wheel' : 'Suggest a movie'));
+    final action = n == null ? (hasClubs ? 'Pick a Club to Start' : 'Create a Club') : (picked ? 'Open Movie Night' : (n.suggestionCount > 0 ? 'Go to the Wheel' : 'Suggest a Movie'));
 
     return Container(
       decoration: BoxDecoration(
@@ -592,7 +592,7 @@ class _Banner extends StatelessWidget {
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text(username)),
               const PopupMenuItem(value: 'settings', child: Text('Settings')),
-              const PopupMenuItem(value: 'logout', child: Text('Log out')),
+              const PopupMenuItem(value: 'logout', child: Text('Log Out')),
             ],
             child: CircleAvatar(
               radius: 16,
@@ -747,20 +747,20 @@ class _GroupCard extends StatelessWidget {
             const SizedBox(height: AppSpace.md),
             Align(
               alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(onPressed: onInvite, icon: const Icon(Icons.person_add_alt_1, size: 18), label: const Text('Invite friends')),
+              child: OutlinedButton.icon(onPressed: onInvite, icon: const Icon(Icons.person_add_alt_1, size: 18), label: const Text('Invite Friends')),
             ),
             const SizedBox(height: AppSpace.md),
             SizedBox(
               width: double.infinity,
               child: onOpen != null
-                  ? ElevatedButton(onPressed: onOpen, child: const Text('Open movie night'))
-                  : OutlinedButton(onPressed: canStart ? onStart : null, child: Text(canStart ? 'Start a movie night' : 'Needs 2 members to start')),
+                  ? ElevatedButton(onPressed: onOpen, child: const Text('Open Movie Night'))
+                  : OutlinedButton(onPressed: canStart ? onStart : null, child: Text(canStart ? 'Start a Movie Night' : 'Needs 2 Members to Start')),
             ),
             const SizedBox(height: AppSpace.xs),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: Text("Mute this club's notifications", style: TextStyle(color: AppColors.text2)),
+              title: Text("Mute This Club's Notifications", style: TextStyle(color: AppColors.text2)),
               value: muted,
               onChanged: onMute,
             ),
@@ -811,7 +811,7 @@ class _ClubActions extends StatelessWidget {
           onPressed: onNew,
           style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           icon: const Icon(Icons.add, size: 20),
-          label: const Text('New club'),
+          label: const Text('New Club'),
         ),
       ),
       const SizedBox(width: AppSpace.md),
@@ -820,7 +820,7 @@ class _ClubActions extends StatelessWidget {
           onPressed: onJoin,
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           icon: const Icon(Icons.link, size: 20),
-          label: const Text('Join a club'),
+          label: const Text('Join a Club'),
         ),
       ),
     ]);

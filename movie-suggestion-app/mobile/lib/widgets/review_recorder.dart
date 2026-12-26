@@ -108,7 +108,7 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
   Widget build(BuildContext context) {
     final preview = _preview;
     return SectionCard(
-      title: 'Your video review',
+      title: 'Your Video Review',
       subtitle: "Up to 3 minutes. Posting it unlocks the chat and everyone else's reviews.",
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,13 +117,13 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
             ElevatedButton.icon(
               onPressed: () => _get(ImageSource.camera),
               icon: const Icon(Icons.videocam_outlined),
-              label: const Text('Record a review'),
+              label: const Text('Record a Review'),
             ),
             const SizedBox(height: AppSpace.sm),
             OutlinedButton.icon(
               onPressed: () => _get(ImageSource.gallery),
               icon: const Icon(Icons.video_library_outlined),
-              label: const Text('Choose a video'),
+              label: const Text('Choose a Video'),
             ),
           ] else ...[
             ClipRRect(
@@ -152,9 +152,9 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
                       const SizedBox(width: AppSpace.sm),
                       const Text('Uploading…'),
                     ])
-                  : const Text('Post my review'),
+                  : const Text('Post My Review'),
             ),
-            TextButton(onPressed: _uploading ? null : _reset, child: const Text('Start over')),
+            TextButton(onPressed: _uploading ? null : _reset, child: const Text('Start Over')),
           ],
         ],
       ),

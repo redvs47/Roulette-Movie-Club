@@ -47,18 +47,18 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
       </div>
 
       <button type="button" className="btn btn-secondary" onClick={onInvite} style={{ gap: 8, alignSelf: 'flex-start' }}>
-        <Icon name="invite" size={18} /> Invite friends
+        <Icon name="invite" size={18} /> Invite Friends
       </button>
 
       {session ? (
         <button type="button" className="btn btn-primary" onClick={onOpen}>
-          {session.selected_movie_title ? `Open ${session.selected_movie_title}` : 'Open movie night'}
+          {session.selected_movie_title ? `Open ${session.selected_movie_title}` : 'Open Movie Night'}
         </button>
       ) : showStart ? (
         <div className="stack">
           {isLeader ? (
             <>
-              <div className="segmented" role="group" aria-label="Watch mode">
+              <div className="segmented" role="group" aria-label="Watch Mode">
                 <button type="button" aria-pressed={mode === 'solo'} onClick={() => setMode('solo')}>Solo Mode</button>
                 <button type="button" aria-pressed={mode === 'party'} onClick={() => setMode('party')}>Party Mode</button>
               </div>
@@ -83,12 +83,12 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
         </div>
       ) : (
         <button type="button" className="btn btn-secondary" disabled={!canStart} onClick={() => setShowStart(true)}>
-          {canStart ? 'Start a movie night' : 'Needs 2 members to start'}
+          {canStart ? 'Start a Movie Night' : 'Needs 2 Members to Start'}
         </button>
       )}
 
       <label className="row between" style={{ margin: 0, cursor: 'pointer' }}>
-        <span className="subtle">Mute this club's notifications</span>
+        <span className="subtle">Mute This Club's Notifications</span>
         <span className="toggle">
           <input type="checkbox" checked={muted} onChange={toggleMute} />
           <span />

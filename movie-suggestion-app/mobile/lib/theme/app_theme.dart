@@ -70,7 +70,7 @@ class ReelPalette {
   String headline(String s) => isMarquee ? s.toUpperCase() : s;
 
   static const marqueeBlue = ReelPalette(
-    id: ReelThemeId.marqueeBlue, name: 'Marquee', variant: 'Ruber+ blue', note: 'Cinema lights, tall lettering, dark',
+    id: ReelThemeId.marqueeBlue, name: 'Marquee', variant: 'Ruber+ Blue', note: 'Cinema lights, tall lettering, dark',
     brightness: Brightness.dark,
     bg: Color(0xFF0B0E12), surface: Color(0xFF141A21), surface2: Color(0xFF1C242D), surface3: Color(0xFF26303B), border: Color(0xFF2A3540),
     text: Color(0xFFEEF3F8), text2: Color(0xFF9AA7B4), text3: Color(0xFF7F8C99),
