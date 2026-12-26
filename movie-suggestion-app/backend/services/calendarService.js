@@ -238,7 +238,7 @@ class CalendarService {
         // Get group members
         const groupMembers = await new Promise((res, rej) => {
           db.all(
-            `SELECT u.username FROM group_members gm
+            `SELECT (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM group_members gm
              INNER JOIN users u ON gm.user_id = u.id
              WHERE gm.group_id = ?`,
             [session.group_id],

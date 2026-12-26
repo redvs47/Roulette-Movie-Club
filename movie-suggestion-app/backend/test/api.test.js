@@ -675,11 +675,100 @@ test('invite tokens use only the link alphabet and are all different', async () 
   assert.equal(seen.size, 5);
 });
 
-test('names in alerts start with a capital letter, while logins keep the typed name', () => {
-  const { displayName } = require('../services/names');
-  assert.equal(displayName('maya'), 'Maya');
-  assert.equal(displayName('movie_fan99'), 'Movie_fan99');
+test('members show as their username, exactly as typed, and real names are checked', () => {
+  const { displayName, cleanRealName } = require('../services/names');
+  assert.equal(displayName(' movie_fan99 '), 'movie_fan99');
   assert.equal(displayName(''), '');
+  assert.equal(cleanRealName('  Maya   Lopez '), 'Maya Lopez');
+  assert.equal(cleanRealName(''), '');
+  assert.equal(cleanRealName('x'.repeat(41)), null);
+  assert.equal(cleanRealName('<b>Maya</b>'), null);
+});
+
+test('members save all-time favorites, favorite genres and genres to avoid, one field at a time', async () => {
+  const { leader, group } = await club();
+  const me = await call('GET', '/api/auth/me', leader.token);
+  assert.deepEqual(me.data.all_time, { movie: null, director: null, favorite_genres: [], avoid_genres: [] });
+  let saved = await call('PUT', '/api/me/tastes', leader.token, {
+    movie: { tmdb_id: 8587, title: 'The Lion King', poster_path: '/lion.jpg', release_year: '1994' },
+    director: { id: 1032, name: 'Martin Scorsese' },
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.movie.title, 'The Lion King');
+  saved = await call('PUT', '/api/me/tastes', leader.token, { favoriteGenres: [27, 35], avoidGenres: [10749] });
+  assert.deepEqual(saved.data.favorite_genres, [27, 35]);
+  assert.equal(saved.data.director.name, 'Martin Scorsese'); // untouched
+  assert.equal((await call('PUT', '/api/me/tastes', leader.token, { favoriteGenres: [27, 35, 18, 28] })).status, 400);
+  assert.equal((await call('PUT', '/api/me/tastes', leader.token, { favoriteGenres: [27], avoidGenres: [27] })).status, 400);
+  assert.equal((await call('PUT', '/api/me/tastes', leader.token, { avoidGenres: [99999] })).status, 400);
+  assert.equal((await call('PUT', '/api/me/tastes', leader.token, { movie: { title: 'No id' } })).status, 400);
+  const page = await call('GET', `/api/groups/${group.id}/page`, leader.token);
+  assert.deepEqual(page.data.favorite_genres.map(g => g.name), ['Horror', 'Comedy']);
+  const profile = await call('GET', '/api/me/profile', leader.token);
+  assert.equal(profile.data.all_time.movie.tmdb_id, 8587);
+  const cleared = await call('PUT', '/api/me/tastes', leader.token, { movie: null, director: null });
+  assert.equal(cleared.data.movie, null);
+  assert.deepEqual(cleared.data.avoid_genres, [10749]);
+});
+
+test('a member who avoids a genre gets a heads-up when the pick is one, and the pick stands', async () => {
+  const c = await pickedSession();
+  await db.runAsync('UPDATE movie_suggestions SET genre_ids = ? WHERE session_id = ?', ['27,53', c.sessionId]);
+  await call('PUT', '/api/me/tastes', c.members[0].token, { avoidGenres: [27] });
+  const mine = await call('GET', `/api/sessions/${c.sessionId}`, c.members[0].token);
+  assert.deepEqual(mine.data.me.avoid_genres_hit, ['Horror']);
+  assert.ok(mine.data.selected_movie_id);
+  const leaders = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  assert.deepEqual(leaders.data.me.avoid_genres_hit, []);
+});
+
+test('profile pictures: real pictures only, movie avatars from the list, and clearing', async () => {
+  const { leader } = await club();
+  const fake = new FormData();
+  fake.append('photo', new Blob(['<script>alert(1)</script>'], { type: 'image/png' }), 'x.png');
+  assert.equal((await call('POST', '/api/me/avatar', leader.token, fake)).status, 400);
+
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c80000000049454e44ae426082', 'hex');
+  const form = new FormData();
+  form.append('photo', new Blob([png], { type: 'image/png' }), 'me.png');
+  const up = await call('POST', '/api/me/avatar', leader.token, form);
+  assert.equal(up.status, 200, JSON.stringify(up.data));
+  assert.match(up.data.avatar.url, /^\/media\/avatars\/avatar-[a-f0-9]{24}\.png$/);
+  const pic = await fetch(base + up.data.avatar.url);
+  assert.equal(pic.status, 200);
+  assert.equal(pic.headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(`${base}/media/avatars/..%2F..%2Fpackage.json`)).status, 404);
+
+  assert.equal((await call('PUT', '/api/me/avatar', leader.token, { preset: 'nope' })).status, 400);
+  const preset = await call('PUT', '/api/me/avatar', leader.token, { preset: 'popcorn' });
+  assert.deepEqual(preset.data.avatar, { kind: 'preset', id: 'popcorn' });
+  assert.equal((await fetch(base + up.data.avatar.url)).status, 404); // old photo removed
+  const me = await call('GET', '/api/auth/me', leader.token);
+  assert.deepEqual(me.data.avatar, { kind: 'preset', id: 'popcorn' });
+  await call('DELETE', '/api/me/avatar', leader.token);
+  assert.equal((await call('GET', '/api/auth/me', leader.token)).data.avatar, null);
+});
+
+test('each member picks whether clubmates see their username or their own name', async () => {
+  const { leader, group } = await club();
+  const me = await call('GET', '/api/auth/me', leader.token);
+  assert.equal(me.data.show_real_name, false);
+  assert.equal(me.data.name, me.data.username);
+
+  const noName = await call('PUT', '/api/me/name', leader.token, { realName: '', showRealName: true });
+  assert.equal(noName.status, 400);
+
+  const saved = await call('PUT', '/api/me/name', leader.token, { realName: 'Ruben G', showRealName: true });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.name, 'Ruben G');
+  let page = await call('GET', `/api/groups/${group.id}/page`, leader.token);
+  assert.equal(page.data.group.leader, 'Ruben G');
+
+  const back = await call('PUT', '/api/me/name', leader.token, { realName: 'Ruben G', showRealName: false });
+  assert.equal(back.data.name, me.data.username);
+  assert.equal(back.data.real_name, 'Ruben G');
+  page = await call('GET', `/api/groups/${group.id}/page`, leader.token);
+  assert.equal(page.data.group.leader, me.data.username);
 });
 
 test('Watchmode services are grouped by kind, one entry per service, with safe links only', () => {

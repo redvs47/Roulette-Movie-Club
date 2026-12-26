@@ -318,7 +318,7 @@ class NotificationService {
 
   async _getUsername(userId) {
     return new Promise((resolve) => {
-      db.get('SELECT username FROM users WHERE id = ?', [userId], (err, row) => {
+      db.get("SELECT CASE WHEN show_real_name = 1 AND LENGTH(real_name) > 0 THEN real_name ELSE username END AS username FROM users WHERE id = ?", [userId], (err, row) => {
         resolve(row ? row.username : 'Someone');
       });
     });

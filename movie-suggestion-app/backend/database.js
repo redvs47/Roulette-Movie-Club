@@ -295,6 +295,18 @@ const COLUMN_MIGRATIONS = [
   `ALTER TABLE movie_suggestions ADD COLUMN director_id INTEGER`,
   `ALTER TABLE movie_suggestions ADD COLUMN director_name TEXT`,
   `ALTER TABLE movie_sessions ADD COLUMN theme_label TEXT`,
+  `ALTER TABLE users ADD COLUMN real_name TEXT`,
+  `ALTER TABLE users ADD COLUMN show_real_name INTEGER DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN fav_movie_tmdb_id INTEGER`,
+  `ALTER TABLE users ADD COLUMN fav_movie_title TEXT`,
+  `ALTER TABLE users ADD COLUMN fav_movie_poster TEXT`,
+  `ALTER TABLE users ADD COLUMN fav_movie_year TEXT`,
+  `ALTER TABLE users ADD COLUMN fav_director_id INTEGER`,
+  `ALTER TABLE users ADD COLUMN fav_director_name TEXT`,
+  `ALTER TABLE users ADD COLUMN fav_genres TEXT`,
+  `ALTER TABLE users ADD COLUMN avoid_genres TEXT`,
+  `ALTER TABLE users ADD COLUMN avatar_kind TEXT`,
+  `ALTER TABLE users ADD COLUMN avatar_value TEXT`,
 ];
 
 // Data fixes for databases written by the old status logic

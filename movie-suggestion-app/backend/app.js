@@ -11,7 +11,7 @@ const { rateLimit } = require('express-rate-limit');
 const config = require('./config');
 const db = require('./database');
 const { authenticateToken } = require('./middleware/auth');
-const { displayName } = require('./services/names');
+const { displayName, nameSql, cleanRealName } = require('./services/names');
 const watchmodeService = require('./services/watchmodeService');
 const tmdbService = require('./services/tmdbService');
 const notificationService = require('./services/notificationService');
@@ -40,6 +40,45 @@ function toId(value, name = 'id') {
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, `Invalid ${name}`);
   return n;
+}
+
+// Movie-style avatars a member can pick instead of a photo
+const AVATAR_PRESETS = ['popcorn', 'clapper', 'reel', 'ticket', 'camera', 'glasses', 'star', 'chair'];
+
+// { kind: 'photo', url } or { kind: 'preset', id }, or null for initials
+function avatarOf(row) {
+  if (!row) return null;
+  if (row.avatar_kind === 'photo' && /^avatar-[a-f0-9]{24}\.(jpg|png|webp)$/.test(row.avatar_value || '')) {
+    return { kind: 'photo', url: `/media/avatars/${row.avatar_value}` };
+  }
+  if (row.avatar_kind === 'preset' && AVATAR_PRESETS.includes(row.avatar_value)) return { kind: 'preset', id: row.avatar_value };
+  return null;
+}
+
+// A stored list of TMDB genre ids
+function genreList(text) {
+  return String(text || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
+}
+
+// What a picture file really is, from its first bytes (never trust the name or type)
+function imageKind(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  return null;
+}
+
+function withAvatar(row) {
+  if (!row) return row;
+  const { avatar_kind, avatar_value, ...rest } = row;
+  return { ...rest, avatar: avatarOf({ avatar_kind, avatar_value }) };
+}
+
+// The name other members see for this person: their username, or their own name if they chose it
+async function publicName(userId) {
+  const row = await db.getAsync(`SELECT ${nameSql('u')} AS name FROM users u WHERE u.id = ?`, [userId]);
+  return row ? row.name : 'Someone';
 }
 
 // A failed notification must never break the action that triggered it
@@ -92,7 +131,7 @@ async function invitePreview(token) {
   const group = await findGroupByInvite(token);
   if (!group) return null;
   return db.getAsync(
-    `SELECT g.id, g.name, g.invite_code, g.default_watch_model, u.username AS leader,
+    `SELECT g.id, g.name, g.invite_code, g.default_watch_model, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS leader,
             (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS member_count,
             (SELECT s.movie_title FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
               WHERE ms.group_id = g.id AND ms.status != 'closed' ORDER BY ms.id DESC LIMIT 1) AS movie_title,
@@ -211,6 +250,8 @@ function createApp() {
   const app = express();
   const uploadDir = config.uploadDir || path.join(__dirname, '../uploads/videos');
   fs.mkdirSync(uploadDir, { recursive: true });
+  const avatarDir = path.join(uploadDir, 'avatars');
+  fs.mkdirSync(avatarDir, { recursive: true });
 
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -297,6 +338,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     },
   });
 
+  const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
+
   // ---------- health ----------
   app.get('/', (req, res) => res.json({ message: 'Reel Society API', version: '2.0.0' }));
   app.get('/api/health', (req, res) => res.json({ ok: true, tmdbConfigured: tmdbService.isConfigured() }));
@@ -312,6 +355,19 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     res.set('Cache-Control', 'private, max-age=3600');
     res.sendFile(full);
   }));
+
+  // Profile pictures have long random names, and are only ever served as pictures
+  app.get('/media/avatars/:file', (req, res) => {
+    const m = /^avatar-[a-f0-9]{24}\.(jpg|png|webp)$/.exec(req.params.file);
+    if (!m) return res.status(404).json({ error: 'Picture not found' });
+    const full = path.join(avatarDir, req.params.file);
+    if (!fs.existsSync(full)) return res.status(404).json({ error: 'Picture not found' });
+    res.set('Content-Type', { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[m[1]]);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Security-Policy', "default-src 'none'");
+    res.set('Cache-Control', 'public, max-age=86400');
+    fs.createReadStream(full).pipe(res);
+  });
 
   app.get('/calendar/:sessionId.ics', ah(async (req, res) => {
     const sessionId = toId(req.params.sessionId, 'session id');
@@ -346,7 +402,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       throw err;
     }
     const user = { id: result.lastID, username, email };
-    res.status(201).json({ message: 'User registered successfully', token: signLogin(user), user });
+    res.status(201).json({ message: 'User registered successfully', token: signLogin(user), user: await accountView(user.id), is_new: true });
   }));
 
   app.post('/api/auth/login', authLimiter, ah(async (req, res) => {
@@ -359,13 +415,42 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     if (!ok) throw new HttpError(401, 'Invalid username or password');
 
     const safeUser = { id: user.id, username: user.username, email: user.email };
-    res.json({ message: 'Login successful', token: signLogin(safeUser), user: safeUser });
+    res.json({ message: 'Login successful', token: signLogin(safeUser), user: await accountView(user.id) });
   }));
 
-  app.get('/api/auth/me', authenticateToken, ah(async (req, res) => {
-    const user = await db.getAsync('SELECT id, username, email FROM users WHERE id = ?', [req.user.id]);
+  // A member's all-time favorite movie and director, asked right after sign-up
+  const allTimeOf = u => ({
+    movie: u.fav_movie_tmdb_id
+      ? { tmdb_id: u.fav_movie_tmdb_id, title: u.fav_movie_title, poster_path: u.fav_movie_poster, release_year: u.fav_movie_year }
+      : null,
+    director: u.fav_director_id ? { id: u.fav_director_id, name: u.fav_director_name } : null,
+    favorite_genres: genreList(u.fav_genres),
+    avoid_genres: genreList(u.avoid_genres),
+  });
+
+  const accountView = async id => {
+    const user = await db.getAsync(`SELECT *, ${nameSql('users')} AS name FROM users WHERE id = ?`, [id]);
     if (!user) throw new HttpError(401, 'Account not found');
-    res.json(user);
+    return {
+      id: user.id, username: user.username, email: user.email, name: user.name,
+      real_name: user.real_name || '', show_real_name: !!user.show_real_name,
+      all_time: allTimeOf(user),
+      avatar: avatarOf(user),
+    };
+  };
+
+  app.get('/api/auth/me', authenticateToken, ah(async (req, res) => {
+    res.json(await accountView(req.user.id));
+  }));
+
+  // Whether other members see your username (the default) or your own name
+  app.put('/api/me/name', authenticateToken, ah(async (req, res) => {
+    const realName = cleanRealName(req.body.realName);
+    if (realName === null) throw new HttpError(400, 'Your name can be up to 40 letters, without special symbols');
+    const show = req.body.showRealName === true;
+    if (show && !realName) throw new HttpError(400, 'Enter your name first, or keep showing your username');
+    await db.runAsync('UPDATE users SET real_name = ?, show_real_name = ? WHERE id = ?', [realName || null, show ? 1 : 0, req.user.id]);
+    res.json(await accountView(req.user.id));
   }));
 
   // ==================== TMDB ====================
@@ -492,13 +577,13 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       if (/UNIQUE/.test(err.message)) throw new HttpError(409, 'Your request is already waiting for approval');
       throw err;
     }
-    await notify(() => notificationService.notifyPendingMember(group.id, req.user.username));
+    await notify(async () => notificationService.notifyPendingMember(group.id, await publicName(req.user.id)));
     res.json({ message: 'Join request sent. Waiting for approval.', groupName: group.name });
   }));
 
   app.get('/api/groups/:groupId/members', authenticateToken, requireGroupMember, ah(async (req, res) => {
     const members = await db.allAsync(
-      `SELECT u.id, u.username, u.email, gm.joined_at, (g.created_by = u.id) AS is_leader
+      `SELECT u.id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value, u.email, gm.joined_at, (g.created_by = u.id) AS is_leader
          FROM group_members gm
          JOIN users u ON u.id = gm.user_id
          JOIN groups g ON g.id = gm.group_id
@@ -507,12 +592,15 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       [req.group.id]
     );
     // Only the leader sees members' email addresses
-    res.json(members.map(m => (req.isLeader || m.id === req.user.id ? m : { ...m, email: undefined })));
+    res.json(members.map(({ avatar_kind, avatar_value, ...m }) => ({
+      ...(req.isLeader || m.id === req.user.id ? m : { ...m, email: undefined }),
+      avatar: avatarOf({ avatar_kind, avatar_value }),
+    })));
   }));
 
   app.get('/api/groups/:groupId/pending', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
     const pending = await db.allAsync(
-      `SELECT pm.id, pm.status, pm.created_at, u.id AS user_id, u.username, u.email
+      `SELECT pm.id, pm.status, pm.created_at, u.id AS user_id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.email
          FROM pending_members pm
          JOIN users u ON u.id = pm.user_id
         WHERE pm.group_id = ? AND pm.status = 'pending'
@@ -629,7 +717,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       db.getAsync('SELECT id FROM movie_suggestions WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
     ]);
     const vetoes = await db.allAsync(
-      `SELECT v.user_id, u.username, s.movie_title FROM session_vetoes v
+      `SELECT v.user_id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, s.movie_title FROM session_vetoes v
          JOIN users u ON u.id = v.user_id JOIN movie_suggestions s ON s.id = v.suggestion_id
         WHERE v.session_id = ? ORDER BY v.created_at, v.id`, [sessionId]);
     const { count: ratingCount } = await db.getAsync('SELECT COUNT(*) AS count FROM movie_ratings WHERE session_id = ?', [sessionId]);
@@ -642,10 +730,21 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         .filter(x => x.id !== session.selected_movie_id && !vetoed.has(x.id) && !watched.has(x.tmdb_id)).length;
     }
     const groupRow = await db.getAsync('SELECT theme_kind, theme_value, theme_label, theme_until, club_layout FROM groups WHERE id = ?', [session.group_id]);
+    const [pickedGenres, meRow] = await Promise.all([
+      session.selected_movie_id ? db.getAsync('SELECT genre_ids FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]) : null,
+      db.getAsync('SELECT avoid_genres FROM users WHERE id = ?', [userId]),
+    ]);
+    const avoid = new Set(genreList(meRow && meRow.avoid_genres));
+    const avoidHits = genreList(pickedGenres && pickedGenres.genre_ids).filter(id => avoid.has(id))
+      .map(id => (GENRES.find(g => g[0] === id) || [])[1]).filter(Boolean);
+    const picker = session.selected_movie_id
+      ? await db.getAsync('SELECT (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [session.selected_movie_id])
+      : null;
     return {
       ...session,
       theme: themeOf(groupRow),
       club_layout: groupRow && groupRow.club_layout === 'stubs' ? 'stubs' : 'poster',
+      picked_by: picker ? picker.username : null,
       is_leader: isLeader ? 1 : 0,
       member_count: memberCount,
       review_count: reviewCount,
@@ -658,6 +757,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         personal_watch_date: mine ? mine.personal_watch_date : null,
         has_reviewed: Boolean(myReview),
         used_veto: usedVeto,
+        // Genres this member said they'd rather skip; the club's pick still stands
+        avoid_genres_hit: avoidHits,
       },
     };
   }
@@ -745,7 +846,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         throw new HttpError(400, 'You have already submitted a suggestion for this session');
       }
       const dupe = await db.getAsync(
-        'SELECT u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? AND s.tmdb_id = ?',
+        'SELECT (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? AND s.tmdb_id = ?',
         [sessionId, tmdbId]
       );
       if (dupe) throw new HttpError(409, `${displayName(dupe.username)} already suggested that movie`);
@@ -779,7 +880,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   app.get('/api/sessions/:sessionId/suggestions', authenticateToken, requireSessionMember, ah(async (req, res) => {
     const rows = await db.allAsync(
-      `SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id
+      `SELECT s.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM movie_suggestions s JOIN users u ON u.id = s.user_id
         WHERE s.session_id = ? ORDER BY s.created_at ASC, s.id ASC`,
       [req.movieSession.id]
     );
@@ -810,7 +911,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       { '@s': session.id });
     if (reviews.count > 0) throw new HttpError(409, "Reviews are already in, so the movie can't be changed");
     const suggestions = await db.allAsync(
-      'SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
+      'SELECT s.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
       [session.id]
     );
     const vetoed = await vetoedIds(session.id);
@@ -858,7 +959,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       const session = req.movieSession;
       const picked = await db.transaction(async () => {
         const suggestions = await db.allAsync(
-          'SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
+          'SELECT s.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
           [session.id]
         );
         if (suggestions.length < 2) throw new HttpError(400, 'Need at least 2 suggestions to select a movie');
@@ -917,7 +1018,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         return repick(session);
       });
       const vetoed = await db.getAsync('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
-      await afterRepick(session, picked, res, { vetoed: vetoed ? vetoed.movie_title : null, vetoedBy: displayName(req.user.username) });
+      await afterRepick(session, picked, res, { vetoed: vetoed ? vetoed.movie_title : null, vetoedBy: await publicName(req.user.id) });
     }));
 
   // ==================== WATCH STATUS ====================
@@ -925,7 +1026,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   // Everyone in the group, with their watch date, watched and review status
   app.get('/api/sessions/:sessionId/watch-status', authenticateToken, requireSessionMember, ah(async (req, res) => {
     res.json(await db.allAsync(
-      `SELECT u.id AS user_id, u.username,
+      `SELECT u.id AS user_id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username,
               COALESCE(ws.has_watched, 0) AS has_watched,
               ws.personal_watch_date, ws.marked_at,
               EXISTS (SELECT 1 FROM video_reviews vr WHERE vr.session_id = @s AND vr.user_id = u.id) AS has_reviewed
@@ -933,7 +1034,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
          JOIN users u ON u.id = gm.user_id
          LEFT JOIN user_watch_status ws ON ws.session_id = @s AND ws.user_id = u.id
         WHERE gm.group_id = @g
-        ORDER BY u.username COLLATE NOCASE`,
+        ORDER BY (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) COLLATE NOCASE`,
       { '@s': req.movieSession.id, '@g': req.movieSession.group_id }
     ));
   }));
@@ -944,6 +1045,14 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     [18, 'Drama'], [10751, 'Family'], [14, 'Fantasy'], [36, 'History'], [27, 'Horror'], [10402, 'Music'],
     [9648, 'Mystery'], [10749, 'Romance'], [878, 'Science Fiction'], [53, 'Thriller'], [10752, 'War'], [37, 'Western'],
   ];
+
+  // Genres the club's members love, counted across everyone, most-loved first
+  function clubGenres(members) {
+    const counts = new Map();
+    for (const m of members) for (const id of genreList(m.fav_genres)) counts.set(id, (counts.get(id) || 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5)
+      .map(([id, count]) => ({ id, name: (GENRES.find(g => g[0] === id) || [])[1], count })).filter(g => g.name);
+  }
   const GENRE_NAMES = Object.fromEntries(GENRES);
 
   function themeOf(group, now = new Date()) {
@@ -1067,7 +1176,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   app.get('/api/sessions/:sessionId/ratings', authenticateToken, requireSessionMember, ah(async (req, res) => {
     const session = req.movieSession;
     const rows = await db.allAsync(
-      `SELECT r.user_id, u.username, r.stars, r.review, r.updated_at
+      `SELECT r.user_id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value, r.stars, r.review, r.updated_at
          FROM movie_ratings r JOIN users u ON u.id = r.user_id
         WHERE r.session_id = ? ORDER BY r.updated_at DESC`,
       [session.id]
@@ -1085,6 +1194,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       ratings: rows.map(r => ({
         user_id: r.user_id,
         username: displayName(r.username),
+        avatar: avatarOf(r),
         stars: r.stars,
         review: canRead || r.user_id === req.user.id ? r.review : null,
         updated_at: r.updated_at,
@@ -1096,7 +1206,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   const WATCHED_SELECT = `
     SELECT ms.id AS session_id, ms.group_id, g.name AS group_name,
            s.movie_title, s.poster_path, s.tmdb_id, s.release_year,
-           pu.username AS picked_by,
+           (CASE WHEN pu.show_real_name = 1 AND LENGTH(pu.real_name) > 0 THEN pu.real_name ELSE pu.username END) AS picked_by,
            COALESCE(ws.marked_at, r.created_at, ms.created_at) AS watched_at,
            r.stars, r.review,
            EXISTS (SELECT 1 FROM video_reviews vr WHERE vr.session_id = ms.id AND vr.user_id = @me) AS has_video_review
@@ -1126,7 +1236,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   async function clubYear(groupId, y) {
     const avg = list => list.length ? Math.round((list.reduce((t, x) => t + x, 0) / list.length) * 10) / 10 : null;
     const nights = await db.allAsync(
-      `SELECT ms.id, s.movie_title, s.poster_path, pu.username AS picker,
+      `SELECT ms.id, s.movie_title, s.poster_path, (CASE WHEN pu.show_real_name = 1 AND LENGTH(pu.real_name) > 0 THEN pu.real_name ELSE pu.username END) AS picker,
               (SELECT AVG(stars) FROM movie_ratings r WHERE r.session_id = ms.id) AS average
          FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
          LEFT JOIN users pu ON pu.id = s.user_id
@@ -1162,7 +1272,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const g = req.group;
     const me = req.user.id;
     const members = await db.allAsync(
-      `SELECT u.id, u.username FROM group_members gm JOIN users u ON u.id = gm.user_id
+      `SELECT u.id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value, u.fav_genres FROM group_members gm JOIN users u ON u.id = gm.user_id
         WHERE gm.group_id = ? ORDER BY (u.id = ?) DESC, gm.joined_at, u.id`, [g.id, g.created_by]);
     const leader = members.find(m => m.id === g.created_by);
     const active = await db.getAsync(
@@ -1177,7 +1287,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       activeOut = {
         ...active,
         picked_by: active.selected_movie_id
-          ? displayName((await db.getAsync('SELECT u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [active.selected_movie_id]) || {}).username || '')
+          ? displayName((await db.getAsync('SELECT (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [active.selected_movie_id]) || {}).username || '')
           : null,
         watched_count: counts.watched,
         suggestion_count: counts.suggestions,
@@ -1186,7 +1296,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       };
     }
     const past = await db.allAsync(
-      `SELECT ms.id AS session_id, ms.status, s.movie_title, s.poster_path, s.tmdb_id, pu.username AS picked_by,
+      `SELECT ms.id AS session_id, ms.status, s.movie_title, s.poster_path, s.tmdb_id, (CASE WHEN pu.show_real_name = 1 AND LENGTH(pu.real_name) > 0 THEN pu.real_name ELSE pu.username END) AS picked_by,
               COALESCE(ms.scheduled_watch_time, ms.deadline_date, ms.created_at) AS watched_on,
               (SELECT AVG(stars) FROM movie_ratings r WHERE r.session_id = ms.id) AS average,
               (SELECT COUNT(*) FROM movie_ratings r WHERE r.session_id = ms.id) AS rating_count,
@@ -1201,7 +1311,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     for (const p of past) {
       const canRead = Boolean(p.me_watched || p.me_rated);
       const review = canRead ? await db.getAsync(
-        `SELECT u.username, r.stars, r.review FROM movie_ratings r JOIN users u ON u.id = r.user_id
+        `SELECT (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, r.stars, r.review FROM movie_ratings r JOIN users u ON u.id = r.user_id
           WHERE r.session_id = ? AND r.review IS NOT NULL AND r.review != '' ORDER BY r.stars DESC, r.updated_at DESC LIMIT 1`,
         [p.session_id]) : null;
       history.push({
@@ -1232,7 +1342,9 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         member_count: members.length,
         theme: themeOf(g),
       },
-      members: members.map(m => ({ id: m.id, username: displayName(m.username) })),
+      members: members.map(m => ({ id: m.id, username: displayName(m.username), avatar: avatarOf(m) })),
+      // What the club's members said they love, most-loved first, for picking a theme
+      favorite_genres: clubGenres(members),
       active: activeOut,
       history,
       year: { year, ...(await clubYear(g.id, year)) },
@@ -1266,6 +1378,77 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     });
     res.json(await db.allAsync('SELECT slot, tmdb_id, title, poster_path, release_year FROM favorites WHERE user_id = ? ORDER BY slot', [req.user.id]));
   }));
+
+  // Favorite movie and director of all time, favorite genres and genres to avoid.
+  // Only the fields sent change; null clears one.
+  app.put('/api/me/tastes', authenticateToken, ah(async (req, res) => {
+    const body = req.body || {};
+    const sets = {};
+    if ('movie' in body) {
+      const m = body.movie ? cleanMovie(body.movie) : null;
+      Object.assign(sets, { fav_movie_tmdb_id: m && m.tmdbId, fav_movie_title: m && m.title, fav_movie_poster: m && m.posterPath, fav_movie_year: m && m.releaseYear });
+    }
+    if ('director' in body) {
+      let d = null;
+      if (body.director) {
+        const name = String(body.director.name || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+        if (!name) throw new HttpError(400, 'Pick a director from the search');
+        d = { id: toId(body.director.id, 'director'), name };
+      }
+      Object.assign(sets, { fav_director_id: d && d.id, fav_director_name: d && d.name });
+    }
+    const known = new Set(GENRES.map(g => g[0]));
+    const genres = (key, max, label) => {
+      const list = body[key] == null ? [] : body[key];
+      if (!Array.isArray(list)) throw new HttpError(400, `Pick ${label} from the list`);
+      const ids = [...new Set(list.map(Number))];
+      if (ids.some(id => !known.has(id))) throw new HttpError(400, `Pick ${label} from the list`);
+      if (ids.length > max) throw new HttpError(400, `Pick up to ${max} ${label}`);
+      return ids.length ? ids.join(',') : null;
+    };
+    if ('favoriteGenres' in body) sets.fav_genres = genres('favoriteGenres', 3, 'favorite genres');
+    if ('avoidGenres' in body) sets.avoid_genres = genres('avoidGenres', 5, 'genres to avoid');
+    const fav = genreList(sets.fav_genres);
+    if (fav.length && genreList(sets.avoid_genres).some(id => fav.includes(id))) {
+      throw new HttpError(400, 'A genre can\'t be both a favorite and one to avoid');
+    }
+    const cols = Object.keys(sets);
+    if (cols.length) {
+      await db.runAsync(`UPDATE users SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`, [...cols.map(c => sets[c]), req.user.id]);
+    }
+    res.json((await accountView(req.user.id)).all_time);
+  }));
+
+  // Profile picture: a photo (JPEG, PNG or WebP, up to 3 MB) or a movie-style avatar
+  app.post('/api/me/avatar', authenticateToken, avatarUpload.single('photo'), ah(async (req, res) => {
+    const kind = req.file && imageKind(req.file.buffer);
+    if (!kind) throw new HttpError(400, 'Pick a JPEG, PNG or WebP picture');
+    const name = `avatar-${crypto.randomBytes(12).toString('hex')}.${kind}`;
+    await fs.promises.writeFile(path.join(avatarDir, name), req.file.buffer);
+    await setAvatar(req.user.id, 'photo', name);
+    res.json({ avatar: avatarOf({ avatar_kind: 'photo', avatar_value: name }) });
+  }));
+
+  app.put('/api/me/avatar', authenticateToken, ah(async (req, res) => {
+    const id = String((req.body && req.body.preset) || '');
+    if (!AVATAR_PRESETS.includes(id)) throw new HttpError(400, 'Pick one of the avatars');
+    await setAvatar(req.user.id, 'preset', id);
+    res.json({ avatar: { kind: 'preset', id } });
+  }));
+
+  app.delete('/api/me/avatar', authenticateToken, ah(async (req, res) => {
+    await setAvatar(req.user.id, null, null);
+    res.json({ avatar: null });
+  }));
+
+  async function setAvatar(userId, kind, value) {
+    const old = await db.getAsync('SELECT avatar_kind, avatar_value FROM users WHERE id = ?', [userId]);
+    await db.runAsync('UPDATE users SET avatar_kind = ?, avatar_value = ? WHERE id = ?', [kind, value, userId]);
+    const before = avatarOf(old);
+    if (before && before.kind === 'photo' && old.avatar_value !== value) {
+      fs.unlink(path.join(avatarDir, old.avatar_value), () => {});
+    }
+  }
 
   app.get('/api/me/watchlist', authenticateToken, ah(async (req, res) => {
     res.json(await watchlistFor(req.user.id));
@@ -1390,7 +1573,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
     // Taste match: how close your stars are to each clubmate's, on movies you both rated
     const pairs = await db.allAsync(
-      `SELECT o.user_id, u.username, m.stars AS mine, o.stars AS theirs
+      `SELECT o.user_id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, m.stars AS mine, o.stars AS theirs
          FROM movie_ratings m
          JOIN movie_ratings o ON o.session_id = m.session_id AND o.user_id != m.user_id
          JOIN users u ON u.id = o.user_id
@@ -1429,7 +1612,9 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       horror_month: watched.some(w => w.theme_label === 'Horror'),
     };
 
+    const meRow = await db.getAsync('SELECT * FROM users WHERE id = ?', [me]);
     res.json({
+      all_time: allTimeOf(meRow),
       favorites,
       stats: {
         watched: watched.length,
@@ -1491,8 +1676,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         [session.id, req.user.id]
       );
       const movie = await db.getAsync('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
-      await notify(() => notificationService.notifyUserWatched(
-        session.id, session.group_id, req.user.id, req.user.username, movie ? movie.movie_title : 'the movie'
+      await notify(async () => notificationService.notifyUserWatched(
+        session.id, session.group_id, req.user.id, await publicName(req.user.id), movie ? movie.movie_title : 'the movie'
       ));
       res.json({ message: 'Marked as watched' });
     }));
@@ -1521,7 +1706,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       `SELECT ts.id, ts.session_id, ts.proposed_time, ts.created_at,
               (SELECT COUNT(*) FROM time_votes tv WHERE tv.slot_id = ts.id) AS vote_count,
               EXISTS (SELECT 1 FROM time_votes tv WHERE tv.slot_id = ts.id AND tv.user_id = ?) AS my_vote,
-              (SELECT GROUP_CONCAT(u.username, ', ') FROM time_votes tv JOIN users u ON u.id = tv.user_id
+              (SELECT GROUP_CONCAT((CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END), ', ') FROM time_votes tv JOIN users u ON u.id = tv.user_id
                 WHERE tv.slot_id = ts.id) AS voters
          FROM time_vote_slots ts
         WHERE ts.session_id = ?
@@ -1629,8 +1814,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       });
 
       const movie = await db.getAsync('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
-      await notify(() => notificationService.notifyReviewSubmitted(
-        session.id, session.group_id, req.user.id, req.user.username, movie ? movie.movie_title : 'the movie'
+      await notify(async () => notificationService.notifyReviewSubmitted(
+        session.id, session.group_id, req.user.id, await publicName(req.user.id), movie ? movie.movie_title : 'the movie'
       ));
 
       res.status(201).json({
@@ -1655,7 +1840,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     if (!mine) return res.json({ locked: true, reviews: [], review_count: count });
 
     const reviews = await db.allAsync(
-      `SELECT vr.*, u.username FROM video_reviews vr JOIN users u ON u.id = vr.user_id
+      `SELECT vr.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username FROM video_reviews vr JOIN users u ON u.id = vr.user_id
         WHERE vr.session_id = ? ORDER BY vr.created_at ASC, vr.id ASC`,
       [sessionId]
     );
@@ -1671,12 +1856,12 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
     const after = Number(req.query.after) || 0;
     const messages = await db.allAsync(
-      `SELECT cm.*, u.username FROM chat_messages cm JOIN users u ON u.id = cm.user_id
+      `SELECT cm.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value FROM chat_messages cm JOIN users u ON u.id = cm.user_id
         WHERE cm.session_id = ? AND cm.id > ?
         ORDER BY cm.created_at ASC, cm.id ASC LIMIT 500`,
       [sessionId, after]
     );
-    res.json({ locked: false, messages: messages.map(m => withVideoUrl(m, req.user.id)) });
+    res.json({ locked: false, messages: messages.map(m => withAvatar(withVideoUrl(m, req.user.id))) });
   }));
 
   app.post('/api/sessions/:sessionId/chat', authenticateToken, requireSessionMember, upload.single('video'), ah(async (req, res) => {
@@ -1699,13 +1884,13 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         'INSERT INTO chat_messages (session_id, user_id, message_type, content, video_path) VALUES (?, ?, ?, ?, ?)',
         [session.id, req.user.id, msgType, content || null, videoPath]
       );
-      await notify(() => notificationService.notifyChatMessage(session.id, session.group_id, req.user.id, req.user.username, msgType));
+      await notify(async () => notificationService.notifyChatMessage(session.id, session.group_id, req.user.id, await publicName(req.user.id), msgType));
 
       const message = await db.getAsync(
-        'SELECT cm.*, u.username FROM chat_messages cm JOIN users u ON u.id = cm.user_id WHERE cm.id = ?',
+        'SELECT cm.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value FROM chat_messages cm JOIN users u ON u.id = cm.user_id WHERE cm.id = ?',
         [lastID]
       );
-      res.status(201).json({ id: lastID, message: 'Message posted successfully', data: withVideoUrl(message, req.user.id) });
+      res.status(201).json({ id: lastID, message: 'Message posted successfully', data: withAvatar(withVideoUrl(message, req.user.id)) });
     } catch (err) {
       removeUpload(req.file);
       throw err;
