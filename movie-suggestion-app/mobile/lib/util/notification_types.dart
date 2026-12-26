@@ -1,6 +1,6 @@
 /// What each kind of notification is called in Settings.
 const notificationTypeLabels = {
-  'movie_selected': 'A movie was picked',
+  'movie_selected': 'A Movie Was Picked',
   'user_watched': 'Someone Watched the Movie',
   'review_submitted': 'New Video Reviews',
   'chat_message': 'Chat Messages',
