@@ -14,6 +14,7 @@ import Chat from './session/Chat';
 import CalendarButtons from './session/CalendarButtons';
 import LeaderControls from './session/LeaderControls';
 import ShareNightCard from './session/ShareNightCard';
+import { GuestPass, PlayTogether, PredictScore } from './session/NightExtras';
 import Icon from './Icons';
 import { watchModeInfo } from '../lib/watchModes';
 
@@ -113,6 +114,8 @@ function MovieSession({ user }) {
           {(session.theme_label || (session.theme && session.status === 'collecting_suggestions' && session.theme.label)) && (
             <span className="pill">Theme: {session.theme_label || session.theme.label}</span>
           )}
+          {session.is_rewatch && <span className="pill">Rewatch Night</span>}
+          {session.me && session.me.is_guest && <span className="pill">You're a Guest</span>}
           <span>{session.member_count} members</span>
         </div>
       </Hero>
@@ -169,6 +172,7 @@ function MovieSession({ user }) {
               </section>
             )}
             {view.stage === 'voting' && <VotingCalendar session={session} view={view} onChanged={load} onError={setError} />}
+            {view.stage === 'watching' && session.watch_model === 'party' && <PlayTogether session={session} onError={setError} />}
             {view.stage === 'watching' && <WatchPanel session={session} view={view} onChanged={load} onError={setError} />}
             {view.stage === 'watching' && view.canReview && (
               <ReviewPanel sessionId={session.id} onSubmitted={() => { load(); setTab('chat'); }} onError={setError} />
@@ -183,6 +187,9 @@ function MovieSession({ user }) {
             {session.selected_movie_id && (session.status === 'closed' || (session.me && session.me.has_watched)) && (
               <ShareNightCard session={session} onError={setError} />
             )}
+            {session.selected_movie_id && session.status !== 'closed' && <PredictScore session={session} onError={setError} />}
+            {session.status === 'closed' && <PredictScore session={session} onError={setError} />}
+            {view.isLeader && session.status !== 'closed' && <GuestPass session={session} onError={setError} />}
             {view.isLeader && session.status !== 'closed' && (
               <LeaderControls session={session} canRespin={view.canRespin} onRespin={() => spin(true)} onChanged={load} onError={setError} />
             )}

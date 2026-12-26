@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme';
+import { LANGUAGES, easyFontOn, savedLanguage, setEasyFont, setLanguage } from '../lib/prefs';
+import Feedback from './Feedback';
 
 const TYPE_LABELS = {
   movie_selected: 'A Movie Was Picked',
@@ -44,6 +46,8 @@ function ThemeSwatch({ theme }) {
 function Settings({ user, onLogout }) {
   const location = useLocation();
   const [theme, setTheme] = useState(savedTheme());
+  const [easyFont, setEasy] = useState(easyFontOn());
+  const [language, setLang] = useState(savedLanguage());
   const [prefs, setPrefs] = useState(null);
   const [error, setError] = useState('');
 
@@ -108,6 +112,27 @@ function Settings({ user, onLogout }) {
         </div>
       </section>
 
+      <section className="settings-section" aria-labelledby="reading-title">
+        <h2 id="reading-title">Reading and Language</h2>
+        <div className="settings-row">
+          <span><strong>Easy-to-Read Font</strong><br /><span className="muted">Atkinson Hyperlegible, a font made to be clear for everyone, including people with dyslexia or low vision.</span></span>
+          <label className="toggle" aria-label="Easy-to-Read Font">
+            <input type="checkbox" checked={easyFont} onChange={e => { setEasy(e.target.checked); setEasyFont(e.target.checked); }} />
+            <span />
+          </label>
+        </div>
+        <div className="settings-row">
+          <label htmlFor="language"><strong>Language</strong></label>
+          <select id="language" value={language} onChange={e => { setLang(e.target.value); setLanguage(e.target.value); window.location.reload(); }}>
+            {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
+        </div>
+        <div className="settings-row">
+          <span>New here, or want a refresher?</span>
+          <Link to="/tour" state={{ from: '/settings' }} className="btn btn-secondary btn-sm">Take the Quick Tour</Link>
+        </div>
+      </section>
+
       <section className="settings-section" id="notifications" aria-labelledby="notif-title">
         <h2 id="notif-title">Notifications</h2>
         <p className="muted">Choose what you hear about. You can also mute a whole club from its card.</p>
@@ -134,6 +159,12 @@ function Settings({ user, onLogout }) {
           <span>Credits for movie and streaming data</span>
           <Link to="/about" className="btn btn-secondary btn-sm">About Reel Society</Link>
         </div>
+      </section>
+
+      <section className="settings-section" id="feedback" aria-labelledby="feedback-title">
+        <h2 id="feedback-title">Send Feedback</h2>
+        <p className="muted">Found a bug, or have an idea? It goes straight to the people who run Reel Society.</p>
+        <Feedback />
       </section>
 
       <section className="settings-section" aria-labelledby="account-title">

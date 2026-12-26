@@ -14,7 +14,8 @@ export default function Welcome({ user, onUserChange }) {
   const [note, setNote] = useState('');
   const [summary, setSummary] = useState(null);
 
-  const done = () => navigate(next, { replace: true });
+  // The quick tour comes next, then wherever they were headed
+  const done = () => navigate('/tour', { replace: true, state: { from: next } });
 
   return (
     <div className="page welcome">

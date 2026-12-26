@@ -12,6 +12,9 @@ import ClubPage from './components/ClubPage';
 import JoinPage from './components/JoinPage';
 import Layout from './components/Layout';
 import Welcome from './components/Welcome';
+import GuestPage from './components/GuestPage';
+import PersonPage from './components/PersonPage';
+import Tour from './components/Tour';
 import api from './api';
 
 function loadStoredUser() {
@@ -87,6 +90,9 @@ function App() {
         <Route path="/welcome" element={<RequireAuth user={user}><Welcome user={user} onUserChange={handleUserChange} /></RequireAuth>} />
         <Route path="/settings" element={protect(<Settings user={user} onLogout={handleLogout} />)} />
         <Route path="/join/:inviteCode" element={protect(<JoinPage />)} />
+        <Route path="/guest/:code" element={protect(<GuestPage />)} />
+        <Route path="/u/:username" element={protect(<PersonPage />)} />
+        <Route path="/tour" element={<RequireAuth user={user}><Tour /></RequireAuth>} />
         <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
       </Routes>
     </Router>

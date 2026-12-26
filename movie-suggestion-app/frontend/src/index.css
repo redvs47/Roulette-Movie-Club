@@ -792,3 +792,13 @@ svg.avatar { background: none; }
 .hof-rank { font-family: var(--font-display); font-size: 26px; width: 26px; text-align: center; color: var(--highlight, var(--accent-text)); }
 .pick-history li { grid-template-columns: minmax(90px, 160px) 1fr 64px; }
 .msg .sender { display: inline-flex; align-items: center; gap: 6px; }
+.danger-zone { border: 1px solid var(--danger); border-radius: var(--r-md); padding: var(--sp-4); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; font-style: normal; font-display: swap; src: url('./fonts/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; font-style: normal; font-display: swap; src: url('./fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); }
+/* Easy-to-read font, chosen in Settings: one clear typeface everywhere, no all-caps headings */
+html[data-easy-font="1"] { --font: 'Atkinson Hyperlegible', system-ui, sans-serif; --font-display: 'Atkinson Hyperlegible', system-ui, sans-serif; --display-case: none; --display-tracking: 0; letter-spacing: 0.01em; }
+html[data-easy-font="1"] body, html[data-easy-font="1"] button, html[data-easy-font="1"] input, html[data-easy-font="1"] textarea { font-family: var(--font); }
+.tour-icon { font-size: 64px; line-height: 1; }
+.tour-dots { display: flex; gap: 8px; justify-content: center; }
+.tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); }
+.tour-dots span.on { background: var(--accent); width: 22px; border-radius: 4px; }

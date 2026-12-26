@@ -3,6 +3,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api, { errorMessage, mediaUrl } from '../../api';
 import { normalizeChat, normalizeReviews, MAX_REVIEW_SECONDS, formatSeconds, displayName } from '../../lib/session';
 import { readDuration } from './ReviewPanel';
+import ReviewGrid from './ReviewGrid';
+import PostActions from './PostActions';
+import { HotTake } from './NightExtras';
 
 function parseTime(value) {
   // SQLite returns "YYYY-MM-DD HH:MM:SS" in UTC
@@ -101,23 +104,11 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
   };
 
   let lastDay = '';
-  const reviews = messages.filter(m => m.is_review);
 
   return (
     <div className="stack" style={{ gap: 'var(--sp-5)' }}>
-      {reviews.length > 0 && (
-        <section aria-labelledby="reviews-title">
-          <h2 id="reviews-title">Reviews ({reviews.length})</h2>
-          <div className="review-grid">
-            {reviews.map(r => (
-              <figure key={r.id} style={{ margin: 0 }}>
-                <video src={mediaUrl(r.video_url)} controls playsInline preload="metadata" />
-                <figcaption className="subtle" style={{ marginTop: 6 }}>{r.user_id === user.id ? 'You' : displayName(r.username)}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
-      )}
+      <ReviewGrid session={session} user={user} onError={setError} />
+      <HotTake session={session} onError={setError} />
 
       <section className="chat" aria-label={`${session.group_name} chat`}>
         <div className="chat-scroll" ref={scrollRef}>
@@ -134,6 +125,15 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
                 <div className={`msg ${mine ? 'mine' : ''}`}>
                   {!mine && <span className="sender"><Avatar avatar={m.avatar} name={displayName(m.username)} size={20} /> {displayName(m.username)}</span>}
                   {m.is_review ? <span className="review-tag">Video Review</span> : null}
+                  {!m.is_review && (
+                    <PostActions
+                      kind="chat" id={m.id} authorId={m.user_id} authorName={displayName(m.username)} user={user}
+                      isLeader={Number(session.is_leader) === 1}
+                      onRemove={async () => { await api.delete(`/sessions/${session.id}/chat/${m.id}`); setMessages(list => list.filter(x => x.id !== m.id)); }}
+                      onChanged={() => { lastId.current = 0; setMessages([]); load(); }}
+                      onError={setError}
+                    />
+                  )}
                   {m.message_type === 'video' ? (
                     <div className="bubble video">
                       <video src={mediaUrl(m.video_url)} controls playsInline preload="metadata" />

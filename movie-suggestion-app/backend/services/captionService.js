@@ -20,13 +20,24 @@ function run(cmd, args, timeoutMs) {
   });
 }
 
-// Captions as WebVTT: keeps cue timings and text, drops markup, caps the size
-function cleanVtt(text) {
+const stamp = sec => {
+  const ms = Math.max(0, Math.round(sec * 1000));
+  const h = Math.floor(ms / 3600000); const m = Math.floor(ms / 60000) % 60; const s = Math.floor(ms / 1000) % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+};
+
+// Captions as WebVTT: keeps cue timings and text, drops markup, caps the size.
+// Plain text from the reviewer is split into short lines spread across the video.
+function cleanVtt(text, durationSeconds = 60) {
   let s = String(text || '').replace(/\r\n?/g, '\n').replace(/<[^>]*>/g, '').trim();
   if (!s) return null;
   if (!s.startsWith('WEBVTT')) {
-    // Plain text from the reviewer becomes one caption across the whole video
-    s = `WEBVTT\n\n00:00:00.000 --> 00:03:00.000\n${s.split('\n').map(l => l.trim()).filter(Boolean).join('\n')}`;
+    const words = s.split(/\s+/).filter(Boolean);
+    const lines = [];
+    for (let i = 0; i < words.length; i += 8) lines.push(words.slice(i, i + 8).join(' '));
+    const total = Math.max(5, Math.min(180, Number(durationSeconds) || 60));
+    const each = total / lines.length;
+    s = `WEBVTT\n\n${lines.map((l, i) => `${stamp(i * each)} --> ${stamp((i + 1) * each)}\n${l}`).join('\n\n')}`;
   }
   return s.slice(0, MAX_VTT);
 }

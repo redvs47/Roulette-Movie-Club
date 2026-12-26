@@ -739,23 +739,26 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   // Home screen: what each of my clubs is doing now, plus movies we finished lately
   app.get('/api/home', authenticateToken, ah(async (req, res) => {
     const me = req.user.id;
+    // My clubs' nights, plus nights I'm a guest at
     const base = `${SESSION_SELECT}
-      JOIN group_members gm ON gm.group_id = ms.group_id AND gm.user_id = ?`;
+      WHERE (ms.group_id IN (SELECT group_id FROM group_members WHERE user_id = @me)
+          OR ms.id IN (SELECT session_id FROM session_guests WHERE user_id = @me))`;
     const [active, recent] = await Promise.all([
       db.allAsync(
-        `SELECT q.*,
+        `SELECT q.*, EXISTS (SELECT 1 FROM session_guests sg WHERE sg.session_id = q.id AND sg.user_id = @me)
+                       AND NOT EXISTS (SELECT 1 FROM group_members gm2 WHERE gm2.group_id = q.group_id AND gm2.user_id = @me) AS is_guest,
                 (SELECT COUNT(*) FROM group_members WHERE group_id = q.group_id) AS member_count,
                 (SELECT COUNT(*) FROM user_watch_status WHERE session_id = q.id AND has_watched = 1) AS watched_count,
                 (SELECT COUNT(*) FROM movie_suggestions WHERE session_id = q.id) AS suggestion_count,
-                (SELECT has_watched FROM user_watch_status WHERE session_id = q.id AND user_id = ?) AS me_watched
-           FROM (${base} WHERE ms.status != 'closed') q
+                (SELECT has_watched FROM user_watch_status WHERE session_id = q.id AND user_id = @me) AS me_watched
+           FROM (${base} AND ms.status != 'closed') q
           ORDER BY q.created_at DESC, q.id DESC`,
-        [me, me]
+        { '@me': me }
       ),
       db.allAsync(
-        `${base} WHERE ms.status = 'closed' AND ms.selected_movie_id IS NOT NULL
+        `${base} AND ms.status = 'closed' AND ms.selected_movie_id IS NOT NULL
           ORDER BY ms.created_at DESC, ms.id DESC LIMIT 12`,
-        [me]
+        { '@me': me }
       ),
     ]);
     const pick = r => ({
@@ -777,6 +780,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         watched_count: r.watched_count,
         suggestion_count: r.suggestion_count,
         me_watched: Boolean(r.me_watched),
+        is_guest: Boolean(r.is_guest),
       })),
       recent: recent.map(r => ({ ...pick(r), created_at: r.created_at })),
     });
@@ -1541,7 +1545,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const review = await db.getAsync('SELECT * FROM video_reviews WHERE id = ? AND session_id = ?', [toId(req.params.reviewId, 'review'), req.movieSession.id]);
     if (!review) throw new HttpError(404, 'Review not found');
     if (review.user_id !== req.user.id) throw new HttpError(403, 'Only the person in the video can change its captions');
-    const vtt = captionService.cleanVtt(req.body && req.body.captions);
+    const vtt = captionService.cleanVtt(req.body && req.body.captions, review.duration_seconds);
     await db.runAsync('UPDATE video_reviews SET captions = ?, captions_status = ? WHERE id = ?', [vtt, vtt ? 'ready' : 'none', review.id]);
     res.json({ captions: vtt, captions_status: vtt ? 'ready' : 'none' });
   }));
@@ -1951,7 +1955,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const g = req.group;
     const me = req.user.id;
     const members = await db.allAsync(
-      `SELECT u.id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value, u.fav_genres FROM group_members gm JOIN users u ON u.id = gm.user_id
+      `SELECT u.id, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value, u.fav_genres, u.username AS handle FROM group_members gm JOIN users u ON u.id = gm.user_id
         WHERE gm.group_id = ? ORDER BY (u.id = ?) DESC, gm.joined_at, u.id`, [g.id, g.created_by]);
     const leader = members.find(m => m.id === g.created_by);
     const active = await db.getAsync(
@@ -2021,7 +2025,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         member_count: members.length,
         theme: themeOf(g),
       },
-      members: members.map(m => ({ id: m.id, username: displayName(m.username), avatar: avatarOf(m) })),
+      members: members.map(m => ({ id: m.id, username: displayName(m.username), handle: m.handle, avatar: avatarOf(m) })),
       // What the club's members said they love, most-loved first, for picking a theme
       favorite_genres: clubGenres(members),
       active: activeOut,

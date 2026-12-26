@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import api, { posterUrl } from '../../api';
 import MovieSearch from '../MovieSearch';
 import { Poster } from './Hero';
 import { suggestionPayload, canSpin, DEADLINE_OPTIONS, displayName } from '../../lib/session';
@@ -8,6 +9,14 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
   const [pending, setPending] = useState(null);
   const [spinning, setSpinning] = useState(false);
   const mine = suggestions.find(s => s.user_id === user.id);
+  const guest = session.me && session.me.is_guest;
+  const [pastPicks, setPastPicks] = useState(null);
+
+  // A Rewatch Night only takes movies the club already watched
+  useEffect(() => {
+    if (!session.is_rewatch || guest) return;
+    api.get(`/groups/${session.group_id}/page`).then(r => setPastPicks(r.data.history.filter(h => h.tmdb_id))).catch(() => setPastPicks([]));
+  }, [session.is_rewatch, session.group_id, guest]);
 
   const confirm = async () => {
     await onSuggest(suggestionPayload(pending));
@@ -41,8 +50,10 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
       )}
 
       <section className="card" aria-labelledby="suggest-title">
-        <h2 id="suggest-title">{mine ? 'Your Pick Is In' : 'Suggest a Movie'}</h2>
-        {mine ? (
+        <h2 id="suggest-title">{mine ? 'Your Pick Is In' : session.is_rewatch ? 'Bring Back a Favorite' : 'Suggest a Movie'}</h2>
+        {guest ? (
+          <p className="muted" style={{ marginBottom: 0 }}>You're a guest for this movie night, so the club's members pick the movies. You can watch, review and join the discussion.</p>
+        ) : mine ? (
           <p className="muted" style={{ marginBottom: 0 }}>You suggested <strong>{mine.movie_title}</strong>. Waiting on the rest of the club.</p>
         ) : pending ? (
           <div className="row" style={{ alignItems: 'flex-start' }}>
@@ -58,6 +69,21 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
               </div>
             </div>
           </div>
+        ) : session.is_rewatch ? (
+          !pastPicks ? <p className="muted">Loading your club's past movies…</p> : (
+            <>
+              <p className="muted">It's a Rewatch Night, so pick a movie your club has already watched.</p>
+              <ul className="poster-row">
+                {pastPicks.map(h => (
+                  <li key={h.session_id} className="theme-idea">
+                    {h.poster_path ? <img src={posterUrl(h.poster_path, 'w185')} alt="" width={132} height={198} /> : <span className="poster-blank" />}
+                    <strong>{h.movie_title}</strong>
+                    <button type="button" className="btn btn-sm" onClick={() => setPending({ tmdb_id: h.tmdb_id, title: h.movie_title, poster_path: h.poster_path, release_year: null })}>Pick</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )
         ) : (
           <MovieSearch onSelect={setPending} />
         )}

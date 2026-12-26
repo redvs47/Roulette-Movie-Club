@@ -186,3 +186,69 @@ export function PickHistory({ history }) {
     </section>
   );
 }
+
+// Members, leadership and leaving: the club's ··· menu
+export function ClubMembersPanel({ page, onChanged, onLeft, onError }) {
+  const g = page.group;
+  const isLeader = Number(g.is_leader) === 1;
+  const others = page.members.filter(m => m.username !== undefined);
+  const [busy, setBusy] = useState(false);
+
+  const act = async (run, after) => {
+    setBusy(true);
+    try {
+      const r = await run();
+      if (after) after(r);
+    } catch (err) {
+      onError(errorMessage(err, 'That did not work'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const makeLeader = m => {
+    if (!window.confirm(`Make ${m.username} the leader of ${g.name}? You'll be a regular member.`)) return;
+    act(() => api.put(`/groups/${g.id}/leader`, { userId: m.id }), onChanged);
+  };
+  const remove = m => {
+    if (!window.confirm(`Remove ${m.username} from ${g.name}? Their past ratings and reviews stay. They'd need a new invite to come back.`)) return;
+    act(() => api.delete(`/groups/${g.id}/members/${m.id}`), onChanged);
+  };
+  const leave = () => {
+    const alone = page.members.length <= 1;
+    const msg = alone
+      ? `You're the last member, so leaving ends ${g.name} for good. Leave and delete the club?`
+      : `Leave ${g.name}? Your past ratings and reviews stay in the club's history. You'd need a new invite to come back.`;
+    if (!window.confirm(msg)) return;
+    act(() => api.post(`/groups/${g.id}/leave`), onLeft);
+  };
+  const del = () => {
+    if (!window.confirm(`Delete ${g.name} for everyone? Every movie night, review and video in it is deleted. This can't be undone.`)) return;
+    act(() => api.delete(`/groups/${g.id}`), onLeft);
+  };
+
+  return (
+    <section className="card stack" aria-labelledby="members-title">
+      <h2 id="members-title" style={{ margin: 0 }}>Members ({page.members.length})</h2>
+      <ul className="member-list">
+        {others.map(m => (
+          <li key={m.id}>
+            <Link to={`/u/${encodeURIComponent(m.handle || '')}`} className="grow"><strong>{m.username}</strong></Link>
+            {g.leader === m.username && <span className="pill">Leader</span>}
+            {isLeader && g.leader !== m.username && (
+              <span className="row" style={{ gap: 6 }}>
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => makeLeader(m)}>Make Leader</button>
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => remove(m)}>Remove</button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {isLeader && page.members.length > 1 && <p className="subtle" style={{ margin: 0 }}>To leave the club, make someone else the leader first.</p>}
+      <div className="row">
+        {(!isLeader || page.members.length <= 1) && <button type="button" className="btn btn-danger" disabled={busy} onClick={leave}>Leave Club</button>}
+        {isLeader && <button type="button" className="btn btn-danger" disabled={busy} onClick={del}>Delete Club</button>}
+      </div>
+    </section>
+  );
+}

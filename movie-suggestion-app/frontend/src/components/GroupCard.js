@@ -12,6 +12,7 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
   const [showStart, setShowStart] = useState(false);
   const [mode, setMode] = useState(group.default_watch_model || 'solo');
   const [deadline, setDeadline] = useState(7);
+  const [rewatch, setRewatch] = useState(false);
   const [muted, setMuted] = useState(false);
   const [session, setSession] = useState(null);
 
@@ -69,12 +70,16 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
                   ))}
                 </div>
               )}
+              <label className="choice">
+                <input type="checkbox" checked={rewatch} onChange={e => setRewatch(e.target.checked)} />
+                <span><strong>Rewatch Night</strong><span className="subtle"> · Once a year, bring back a movie the club already watched</span></span>
+              </label>
             </>
           ) : (
             <p className="subtle" style={{ margin: 0 }}>Uses the club's default, {watchModeInfo(group.default_watch_model).name}: {watchModeInfo(group.default_watch_model).description} The leader can change it before the pick.</p>
           )}
           <div className="row">
-            <button type="button" className="btn btn-primary" onClick={() => onStart(isLeader ? { watchModel: mode, deadlineDuration: deadline } : {})}>Start</button>
+            <button type="button" className="btn btn-primary" onClick={() => onStart(isLeader ? { watchModel: mode, deadlineDuration: deadline, ...(rewatch ? { rewatch: true } : {}) } : {})}>Start</button>
             <button type="button" className="btn btn-ghost" onClick={() => setShowStart(false)}>Cancel</button>
           </div>
         </div>

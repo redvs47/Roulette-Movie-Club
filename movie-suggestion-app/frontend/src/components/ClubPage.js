@@ -6,7 +6,7 @@ import InviteSheet from './InviteSheet';
 import LayoutOptions from './LayoutOptions';
 import Stars from './Stars';
 import Avatar from './Avatar';
-import { HallOfFame, PickHistory, ThemePanel } from './ClubExtras';
+import { ClubMembersPanel, HallOfFame, PickHistory, ThemePanel } from './ClubExtras';
 import { watchModeInfo } from '../lib/watchModes';
 import { countdownParts, serverDate, slotLabel } from '../lib/club';
 
@@ -28,6 +28,7 @@ export default function ClubPage() {
   const [error, setError] = useState('');
   const [invite, setInvite] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
   const [note, setNote] = useState('');
   const [, setTick] = useState(0);
 
@@ -93,7 +94,11 @@ export default function ClubPage() {
     <div className="row club-tools">
       <button type="button" className="btn btn-sm" onClick={() => setInvite(true)}>Invite Friends</button>
       {isLeader && <button type="button" className="btn btn-sm" aria-expanded={choosing} onClick={() => setChoosing(c => !c)}>Club Page Design</button>}
+      <button type="button" className="btn btn-sm" aria-expanded={showMembers} aria-label="More: members and leaving the club" onClick={() => setShowMembers(v => !v)}>··· Members</button>
     </div>
+  );
+  const membersPanel = showMembers && (
+    <ClubMembersPanel page={page} onChanged={() => load()} onLeft={() => navigate('/dashboard', { replace: true })} onError={setError} />
   );
   const extras = {
     theme: <ThemePanel group={g} active={a} clubGenres={page.favorite_genres} isLeader={isLeader} onChanged={msg => { if (msg) setNote(msg); load(); }} onError={setError} />,
@@ -152,6 +157,7 @@ export default function ClubPage() {
         </header>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {chooser}
+        {membersPanel}
         {a ? (
           <section className="now-showing">
             <div className="grow">
@@ -216,6 +222,7 @@ export default function ClubPage() {
         {tools}
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {chooser}
+        {membersPanel}
         <div className="club-grid">
           <div className="stack">
             <section className="card">
