@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
 import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:video_player/video_player.dart';
 
@@ -63,7 +64,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     final ready = c != null && c.value.isInitialized;
     final hasCaptions = (widget.captions ?? '').isNotEmpty;
     return Semantics(
-      label: widget.label ?? 'Video',
+      label: tr(widget.label ?? 'Video'),
       hint: ready ? (c.value.isPlaying ? 'Double tap to pause' : 'Double tap to play') : null,
       child: ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -89,7 +90,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
                             top: 4,
                             right: 4,
                             child: IconButton(
-                              tooltip: _showCaptions ? 'Hide Captions' : 'Show Captions',
+                              tooltip: tr(_showCaptions ? 'Hide Captions' : 'Show Captions'),
                               onPressed: () => setState(() => _showCaptions = !_showCaptions),
                               icon: Icon(_showCaptions ? Icons.closed_caption : Icons.closed_caption_off, color: Colors.white),
                             ),

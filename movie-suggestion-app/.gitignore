@@ -42,3 +42,8 @@ yarn-error.log*
 # Testing
 coverage/
 .nyc_output/
+
+# Docker deployment: data, backups and the captions model stay on the server
+/data/
+/backups/
+/models/

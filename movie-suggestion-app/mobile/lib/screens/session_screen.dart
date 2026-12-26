@@ -218,8 +218,8 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         bottom: TabBar(
           controller: _tabs,
           tabs: [
-            const Tab(text: 'Movie Night'),
-            const Tab(text: 'Details'),
+            const Tab(child: Text('Movie Night')),
+            const Tab(child: Text('Details')),
             Tab(
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
               const Text('Chat'),

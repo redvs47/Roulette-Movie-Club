@@ -4,6 +4,7 @@
 // (and per person where it applies), tracked in sent_reminders.
 const db = require('../database');
 const notificationService = require('./notificationService');
+const { logError } = require('./safeLog');
 
 const HOUR = 60 * 60 * 1000;
 
@@ -85,7 +86,7 @@ async function runOnce(now = new Date()) {
 }
 
 function start(intervalMs) {
-  const tick = () => runOnce().catch(err => console.error('Scheduler error:', err));
+  const tick = () => runOnce().catch(err => logError('Scheduler', err));
   tick();
   const timer = setInterval(tick, intervalMs);
   timer.unref();

@@ -31,7 +31,14 @@ export default function LetterboxdImport({ summary, onChanged, onNote, onError, 
       if (!body.watched.length && !body.ratings.length && !body.watchlist.length) {
         throw new Error('Pick watched.csv, ratings.csv or watchlist.csv from your Letterboxd export.');
       }
-      const r = await api.post('/me/letterboxd', body);
+      // Sent in batches of 1,000, so a long history fits in each request
+      const rows = Object.entries(body).flatMap(([kind, list]) => list.map(row => [kind, row]));
+      let r;
+      for (let i = 0; i < rows.length; i += 1000) {
+        const batch = { watched: [], ratings: [], watchlist: [] };
+        for (const [kind, row] of rows.slice(i, i + 1000)) batch[kind].push(row);
+        r = await api.post('/me/letterboxd', batch);
+      }
       const s = r.data.summary;
       onNote(`Imported from Letterboxd: ${s.watched} watched, ${s.rated} rated, ${s.watchlist} on your watchlist.`);
       onChanged();

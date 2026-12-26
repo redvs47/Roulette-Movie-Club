@@ -19,6 +19,9 @@ const notificationService = require('./services/notificationService');
 const calendarService = require('./services/calendarService');
 const links = require('./services/linkTokens');
 const { getVideoDuration } = require('./services/videoDuration');
+const { videoKind, stripVideoLocation } = require('./services/videoPrivacy');
+const { logError } = require('./services/safeLog');
+const legalPages = require('./services/legalPages');
 
 const { NOTIFICATION_TYPES } = notificationService;
 const WATCH_MODELS = ['solo', 'party'];
@@ -244,6 +247,10 @@ function withVideoUrl(row, userId) {
 // Reads the uploaded video's length; falls back to the length the app reports
 // for files that don't record it (browser WebM recordings)
 function checkVideoLength(file, reportedSeconds) {
+  // The file's own first bytes must say it is a video, whatever its name claims
+  if (!videoKind(file.path)) throw new HttpError(400, 'Only MP4, MOV, WebM or MKV videos are allowed');
+  // Phones record where a video was filmed; nobody in the club needs that
+  stripVideoLocation(file.path);
   let seconds = getVideoDuration(file.path);
   if (seconds == null && reportedSeconds !== undefined && reportedSeconds !== '') {
     const n = Number(reportedSeconds);
@@ -335,6 +342,8 @@ function createApp() {
     legacyHeaders: false,
   });
 
+  const reportLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false,
+    message: { error: 'Thanks for all the reports. Please try again in a little while.' } });
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
     max: Number(process.env.API_RATE_LIMIT) || 300,
@@ -353,6 +362,20 @@ function createApp() {
     const hops = Number(process.env.TRUST_PROXY);
     app.set('trust proxy', Number.isInteger(hops) ? hops : process.env.TRUST_PROXY);
   }
+  // HTTPS only. Behind Nginx Proxy Manager the proxy holds the certificate and says
+  // which way the visitor came in; plain http visitors are sent to https, and browsers
+  // are told to use https from then on. The container's own health check is let through.
+  if (config.forceHttps) {
+    app.use((req, res, next) => {
+      if (req.secure) {
+        res.set('Strict-Transport-Security', 'max-age=31536000');
+        return next();
+      }
+      if (req.path === '/api/health') return next();
+      if (req.method === 'GET' || req.method === 'HEAD') return res.redirect(308, `https://${req.get('host')}${req.originalUrl}`);
+      return res.status(403).json({ error: 'Use https' });
+    });
+  }
   app.use(cors({ origin: corsOrigin }));
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
@@ -365,12 +388,22 @@ function createApp() {
   app.use('/join/', apiLimiter);
   app.use('/static', express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
 
+  // In Docker the website is built into the image and served from this same address
+  const webDir = config.webDir && fs.existsSync(path.join(config.webDir, 'index.html')) ? config.webDir : null;
+  if (webDir) {
+    app.use(express.static(webDir, { index: 'index.html', maxAge: '1h', setHeaders: (res, file) => {
+      if (/index\.html$/.test(file)) res.set('Cache-Control', 'no-cache');
+    } }));
+  }
+
   // Shared invite links land here. Message apps read the preview tags; people are sent
   // on to the web app's join screen, which asks them to sign in and shows the club.
-  app.get('/join/:inviteCode', ah(async (req, res) => {
+  app.get('/join/:inviteCode', ah(async (req, res, next) => {
+    if (req.query.app && webDir) return next();
     const code = normalizeInviteCode(req.params.inviteCode);
     const club = code && await invitePreview(code);
-    const target = `${config.appUrl.replace(/\/+$/, '')}/join/${code}`;
+    // ?app=1 lets this same server hand the link to the website when both share one address
+    const target = `${config.appUrl.replace(/\/+$/, '')}/join/${code}?app=1`;
     const title = club ? `Join ${club.name} on Reel Society` : 'Reel Society invite';
     const members = club ? `${club.member_count} member${club.member_count === 1 ? '' : 's'}` : '';
     const description = club
@@ -415,6 +448,16 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
 
   // ---------- health ----------
+  // Privacy Policy and Terms, for the apps and the App Store listing
+  for (const kind of ['privacy', 'terms']) {
+    app.get(`/${kind}`, (req, res) => {
+      const lang = req.query.lang === 'es' || req.query.lang === 'en' ? req.query.lang
+        : /^es\b/i.test(String(req.get('Accept-Language') || '')) ? 'es' : 'en';
+      res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+      res.type('html').send(legalPages.page(kind, lang, process.env.SUPPORT_EMAIL || ''));
+    });
+  }
+
   app.get('/', (req, res) => res.json({ message: 'Reel Society API', version: '2.0.0' }));
   // The apps send their language; TMDB answers in Latin American Spanish where it has it
   const tmdbLanguage = req => (/^es\b/i.test(String(req.get('Accept-Language') || '')) ? 'es-MX' : 'en-US');
@@ -514,6 +557,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       all_time: allTimeOf(user),
       avatar: avatarOf(user),
       profile_visibility: user.profile_visibility === 'link' ? 'link' : 'club',
+      is_admin: adminIds().includes(user.id),
     };
   };
 
@@ -1555,7 +1599,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   // ---------- Reports and blocks ----------
   const REPORT_KINDS = { chat: 'chat_messages', review: 'video_reviews', rating: 'movie_ratings', user: 'users' };
-  app.post('/api/reports', authenticateToken, ah(async (req, res) => {
+  app.post('/api/reports', authenticateToken, reportLimiter, ah(async (req, res) => {
     const b = req.body || {};
     const table = REPORT_KINDS[b.kind];
     if (!table) throw new HttpError(400, 'Pick what you are reporting');
@@ -1722,6 +1766,13 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     if (!req.body || !(await bcrypt.compare(String(req.body.password || ''), me.password_hash))) {
       throw new HttpError(400, 'Enter your password to delete your account');
     }
+    await removeAccount(me);
+    res.json({ deleted: true });
+  }));
+
+  // Deletes a person's account and everything they posted; used by Delete Account and by
+  // the server owner removing someone who broke the Community Rules
+  async function removeAccount(me) {
     const files = (await db.allAsync(
       'SELECT video_path AS p FROM video_reviews WHERE user_id = ? UNION SELECT video_path FROM chat_messages WHERE user_id = ? AND video_path IS NOT NULL',
       [me.id, me.id])).map(r => r.p).filter(Boolean);
@@ -1751,11 +1802,13 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       fs.unlink(path.join(avatarDir, me.avatar_value), () => {});
     }
     for (const f of files) fs.unlink(path.join(uploadDir, path.basename(f)), () => {});
-    res.json({ deleted: true });
-  }));
+  }
+
 
   // ---------- Send Feedback, and the owner's view of feedback and reports ----------
-  const adminIds = () => String(process.env.ADMIN_USER_IDS || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
+  function adminIds() {
+    return String(process.env.ADMIN_USER_IDS || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
+  }
   const feedbackDir = path.join(uploadDir, 'feedback');
   fs.mkdirSync(feedbackDir, { recursive: true });
   const feedbackLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
@@ -1797,6 +1850,24 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
               ${nameSql('t')} AS reported_user, r.target_user_id
          FROM reports r LEFT JOIN groups g ON g.id = r.group_id LEFT JOIN users t ON t.id = r.target_user_id
         ORDER BY r.created_at DESC LIMIT 200`);
+    // What was reported, so it can be judged here without joining the club
+    for (const r of reports) {
+      if (r.kind === 'chat') {
+        const m = await db.getAsync('SELECT content, video_path FROM chat_messages WHERE id = ?', [r.target_id]);
+        r.content = m ? m.content : null;
+        r.video_url = m && m.video_path ? links.signMedia(m.video_path, req.user.id) : null;
+        r.gone = !m;
+      } else if (r.kind === 'review') {
+        const v = await db.getAsync('SELECT video_path, captions FROM video_reviews WHERE id = ?', [r.target_id]);
+        r.content = v && v.captions ? v.captions.replace(/^WEBVTT\s*/, '').replace(/[\d:.]+ --> [\d:.]+\n/g, '').trim() : null;
+        r.video_url = v ? links.signMedia(v.video_path, req.user.id) : null;
+        r.gone = !v;
+      } else if (r.kind === 'rating') {
+        const x = await db.getAsync('SELECT stars, review FROM movie_ratings WHERE id = ?', [r.target_id]);
+        r.content = x ? `${x.stars} stars. ${x.review || ''}`.trim() : null;
+        r.gone = !x;
+      }
+    }
     res.json({
       feedback: feedback.map(f => ({ ...f, screenshot_url: f.screenshot ? `/api/admin/feedback/${f.id}/screenshot` : null })),
       reports,
@@ -1810,6 +1881,43 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     res.set('Content-Type', { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[m[1]]);
     res.set('X-Content-Type-Options', 'nosniff');
     res.sendFile(path.join(feedbackDir, row.screenshot));
+  }));
+
+  // Remove a reported post for everyone
+  app.post('/api/admin/reports/:id/remove-post', authenticateToken, requireAdmin, ah(async (req, res) => {
+    const r = await db.getAsync('SELECT * FROM reports WHERE id = ?', [toId(req.params.id, 'report')]);
+    if (!r || r.kind === 'user') throw new HttpError(404, 'Post not found');
+    if (r.kind === 'chat') {
+      const m = await db.getAsync('SELECT * FROM chat_messages WHERE id = ?', [r.target_id]);
+      if (m) {
+        await db.runAsync('DELETE FROM chat_messages WHERE id = ?', [m.id]);
+        if (m.video_path && !m.is_review) fs.unlink(path.join(uploadDir, path.basename(m.video_path)), () => {});
+      }
+    } else if (r.kind === 'review') {
+      const v = await db.getAsync('SELECT * FROM video_reviews WHERE id = ?', [r.target_id]);
+      if (v) {
+        await db.transaction(async () => {
+          await db.runAsync('DELETE FROM video_reviews WHERE id = ?', [v.id]);
+          await db.runAsync('DELETE FROM chat_messages WHERE session_id = ? AND user_id = ? AND is_review = 1', [v.session_id, v.user_id]);
+        });
+        fs.unlink(path.join(uploadDir, path.basename(v.video_path)), () => {});
+      }
+    } else if (r.kind === 'rating') {
+      await db.runAsync('UPDATE movie_ratings SET review = NULL WHERE id = ?', [r.target_id]);
+    }
+    await db.runAsync("UPDATE reports SET status = 'done' WHERE kind = ? AND target_id = ?", [r.kind, r.target_id]);
+    res.json({ removed: true });
+  }));
+
+  // Remove the account of someone who broke the Community Rules
+  app.post('/api/admin/users/:id/remove', authenticateToken, requireAdmin, ah(async (req, res) => {
+    const id = toId(req.params.id, 'person');
+    if (id === req.user.id) throw new HttpError(400, "You can't remove your own account here");
+    const person = await db.getAsync('SELECT * FROM users WHERE id = ? AND deleted_at IS NULL', [id]);
+    if (!person) throw new HttpError(404, 'Person not found');
+    await removeAccount(person);
+    await db.runAsync("UPDATE reports SET status = 'done' WHERE target_user_id = ?", [id]);
+    res.json({ removed: true });
   }));
 
   app.put('/api/admin/:kind/:id', authenticateToken, requireAdmin, ah(async (req, res) => {
@@ -2226,7 +2334,10 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const lists = { watched: b.watched, ratings: b.ratings, watchlist: b.watchlist };
     const total = Object.values(lists).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0);
     if (total === 0) throw new HttpError(400, 'No movies found. Use watched.csv, ratings.csv or watchlist.csv from your Letterboxd export.');
-    if (total > 20000) throw new HttpError(400, 'That export is too big to import at once');
+    // The website sends a big export in batches of 1,000
+    if (total > 2500) throw new HttpError(400, 'That export is too big to import at once');
+    const { n: kept } = await db.getAsync('SELECT COUNT(*) AS n FROM personal_films WHERE user_id = ?', [req.user.id]);
+    if (kept + total > 25000) throw new HttpError(400, 'That is more than 25,000 movies, which is as many as Reel Society keeps');
     let added = 0;
     await db.transaction(async () => {
       for (const [kind, rows] of Object.entries(lists)) {
@@ -2768,17 +2879,28 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
+  // Website pages like /club/3 open the website, which shows the right screen
+  if (webDir) {
+    app.get(/^\/(?!media\/|calendar\/|static\/).*/, (req, res) => {
+      res.set('Cache-Control', 'no-cache');
+      res.sendFile(path.join(webDir, 'index.html'));
+    });
+  }
+
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (err instanceof multer.MulterError) {
       const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-      const message = err.code === 'LIMIT_FILE_SIZE' ? 'Video is too large (150 MB max)' : 'Upload failed';
+      const picture = err.field === 'photo' || err.field === 'screenshot';
+      const tooBig = picture ? 'Pick a picture under 3 MB' : 'Video is too large (150 MB max)';
+      const message = err.code === 'LIMIT_FILE_SIZE' ? tooBig : 'Upload failed';
       return res.status(status).json({ error: message });
     }
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too much to send at once' });
     if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
     if (err.status === 502 || err.status === 503) return res.status(err.status).json({ error: err.message });
-    console.error(err);
+    logError('Request failed', err);
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   });
 

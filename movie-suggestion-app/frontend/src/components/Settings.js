@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import api, { errorMessage } from '../api';
+import api, { errorMessage, legalUrl } from '../api';
+import { currentLanguage } from '../lib/i18n';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme';
 import { LANGUAGES, easyFontOn, savedLanguage, setEasyFont, setLanguage } from '../lib/prefs';
 import Feedback from './Feedback';
@@ -159,7 +160,24 @@ function Settings({ user, onLogout }) {
           <span>Credits for movie and streaming data</span>
           <Link to="/about" className="btn btn-secondary btn-sm">About Reel Society</Link>
         </div>
+        <div className="settings-row">
+          <span>How Reel Society handles your information, and the rules for clubs</span>
+          <span style={{ display: 'flex', gap: 'var(--sp-2)', flexWrap: 'wrap' }}>
+            <a href={legalUrl('privacy', currentLanguage())} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">Privacy Policy</a>
+            <a href={legalUrl('terms', currentLanguage())} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">Terms and Community Rules</a>
+          </span>
+        </div>
       </section>
+
+      {user && user.is_admin && (
+        <section className="settings-section" aria-labelledby="inbox-title">
+          <h2 id="inbox-title">Inbox</h2>
+          <div className="settings-row">
+            <span>Reports from clubs and Send Feedback messages. Only you see this.</span>
+            <Link to="/admin" className="btn btn-secondary btn-sm">Open Inbox</Link>
+          </div>
+        </section>
+      )}
 
       <section className="settings-section" id="feedback" aria-labelledby="feedback-title">
         <h2 id="feedback-title">Send Feedback</h2>

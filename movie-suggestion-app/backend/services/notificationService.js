@@ -1,5 +1,6 @@
 const db = require('../database');
 const { displayName } = require('./names');
+const { logError } = require('./safeLog');
 
 class NotificationService {
   // Create a notification for specific users
@@ -16,7 +17,7 @@ class NotificationService {
           [userId, type],
           (err, pref) => {
             if (err) {
-              console.error('Error checking notification preference:', err);
+              logError('Notification preference', err);
               // Default to enabled if preference doesn't exist
             }
 
@@ -33,7 +34,7 @@ class NotificationService {
                 [userId, groupId],
                 (err, mute) => {
                   if (err) {
-                    console.error('Error checking group mute:', err);
+                    logError('Club mute', err);
                   }
 
                   // If group is muted, skip
@@ -65,7 +66,7 @@ class NotificationService {
       [userId, type, title, message, sessionId, groupId],
       (err) => {
         if (err) {
-          console.error('Error creating notification:', err);
+          logError('Notification', err);
           reject(err);
         } else {
           resolve();

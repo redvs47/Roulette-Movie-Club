@@ -40,6 +40,10 @@ const config = {
   publicApiUrl: process.env.PUBLIC_API_URL || `http://localhost:${Number(process.env.PORT) || 3001}`,
   corsOrigins: (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   dbPath: process.env.DB_PATH || null,
+  // Built website to serve from this server (the Docker image sets it)
+  webDir: process.env.WEB_DIR || null,
+  // Send plain http visitors to https (set by Docker; needs TRUST_PROXY behind a proxy)
+  forceHttps: process.env.FORCE_HTTPS === 'true',
   uploadDir: process.env.UPLOAD_DIR || null,
   tmdb: {
     // A v4 "API Read Access Token" is preferred; a v3 "API Key" also works.

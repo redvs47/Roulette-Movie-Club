@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
 import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -80,7 +81,7 @@ class _FeedbackFormState extends State<FeedbackForm> {
         maxLines: 6,
         maxLength: 4000,
         onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(labelText: _kind == 'bug' ? 'What happened?' : "What's your idea?"),
+        decoration: InputDecoration(labelText: tr(_kind == 'bug' ? 'What happened?' : "What's your idea?")),
       ),
       Row(children: [
         OutlinedButton.icon(

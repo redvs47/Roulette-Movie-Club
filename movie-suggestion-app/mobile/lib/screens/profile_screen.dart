@@ -342,7 +342,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                 child: Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
                   for (final b in badges)
                     Semantics(
-                      label: '${b['name']}. ${b['description']}. ${b['earned'] == true ? 'Earned' : 'Not earned yet'}',
+                      label: '${tr('${b['name']}')}. ${tr('${b['description']}')}. ${tr(b['earned'] == true ? 'Earned' : 'Not earned yet')}',
                       child: ExcludeSemantics(
                         child: Opacity(
                           opacity: b['earned'] == true ? 1 : 0.5,

@@ -2,6 +2,7 @@ const tmdbService = require('./tmdbService');
 const config = require('../config');
 const { displayName } = require('./names');
 const { signCalendar } = require('./linkTokens');
+const { logError } = require('./safeLog');
 
 // RFC 5545 text escaping
 function escapeText(text) {
@@ -288,7 +289,7 @@ class CalendarService {
               streamingLinks = providers.flatrate;
             }
           } catch (err) {
-            console.error('Error fetching TMDB data for calendar:', err);
+            logError('Calendar movie details', err);
           }
         }
 

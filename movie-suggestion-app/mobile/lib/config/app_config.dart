@@ -22,6 +22,9 @@ class AppConfig {
 
   static String get baseUrl => '$apiOrigin/api';
 
+  /// The Privacy Policy and Terms pages the server shows, in the app's language
+  static Uri legalPage(String page, String lang) => Uri.parse('$apiOrigin/$page?lang=$lang');
+
   /// Custom scheme for invite links: reelsociety://join/CODE
   static const String linkScheme = 'reelsociety';
 }

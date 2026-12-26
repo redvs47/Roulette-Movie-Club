@@ -74,6 +74,95 @@ flutter run
 On a real phone, run with `--dart-define=API_URL=http://<your computer's LAN IP>:3001`
 and set `PUBLIC_API_URL` in `backend/.env` to the same address. See `mobile/README.md`.
 
+## Run it with Docker (your own server)
+
+One container runs the API, the website and captions. The database and every uploaded
+video and picture live in `./data` on the server, so rebuilding the container loses nothing.
+These steps are for an Ubuntu server with Docker, behind Nginx Proxy Manager, on an https
+subdomain such as `reel.example.com` (use your own domain wherever this says example.com).
+The image is built for x86_64 (Intel and AMD).
+
+### 1. Get the code and the settings
+
+```bash
+git clone https://github.com/redvs47/Roulette-Movie-Club.git reel-society
+cd reel-society/movie-suggestion-app
+cp .env.docker.example .env
+echo "JWT_SECRET=$(openssl rand -hex 64)" >> .env   # a new secret, written straight into the file
+nano .env    # delete the empty JWT_SECRET= line, then fill in the rest
+```
+
+In `.env`, set `APP_URL` and `PUBLIC_API_URL` to the same address, for example
+`https://reel.example.com`. Add your TMDB key or token, your Watchmode key if you have one,
+`SUPPORT_EMAIL` (shown on the Privacy Policy and Terms pages), and `ADMIN_USER_IDS`
+(your own user id, usually `1`, so Send Feedback and reports reach you).
+`.env` stays on the server: it is never copied into the image or into git.
+
+### 2. The captions model (once)
+
+Captions run on the server's own CPU with whisper.cpp. The model file is about 470 MB
+and understands English and Spanish:
+
+```bash
+mkdir -p models data backups
+curl -L -o models/ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+sudo chown -R 1000:1000 data backups    # the container runs as user 1000
+```
+
+To leave captions out, put `REEL_TARGET=server` in `.env` and skip the download.
+
+### 3. Start it
+
+```bash
+docker compose up -d --build
+docker compose ps        # shows "healthy" after about 30 seconds
+docker compose logs -f   # Ctrl+C to stop watching
+```
+
+It restarts by itself after a crash or a reboot. It listens on port 3001
+(`REEL_PORT` in `.env` changes that).
+
+### 4. Nginx Proxy Manager
+
+Add a Proxy Host:
+
+- **Domain:** `reel.example.com`
+- **Scheme:** `http`, **Forward Hostname / IP:** the server's LAN address, **Forward Port:** `3001`
+- **SSL tab:** request a Let's Encrypt certificate, turn on **Force SSL** and **HTTP/2**
+- **Advanced tab:** add `client_max_body_size 200m;` so 3-minute video reviews can upload
+
+Then open `https://reel.example.com`: the website, the API (`/api`), invite links (`/join/…`),
+the Privacy Policy (`/privacy`) and the Terms (`/terms`) all live at that one address.
+The server only answers over https: plain http is sent to https, and browsers are told to
+stay on https. Build the phone app with `API_URL=https://reel.example.com` (see `codemagic.yaml`).
+
+### 5. Backups
+
+```bash
+docker compose exec server npm run backup
+```
+
+This saves a copy of the database in `backups/database/` (copies older than 30 days are
+deleted) and mirrors uploaded videos and pictures in `backups/uploads/`. To run it every night
+at 3 AM, add this line with `crontab -e` (use your folder's full path):
+
+```
+0 3 * * * cd /home/YOU/reel-society/movie-suggestion-app && docker compose exec -T server npm run backup >> backups/backup.log 2>&1
+```
+
+Copy the `backups` folder to another disk or machine too, so one failed drive can't take both.
+To restore, stop the server, copy a backup over `data/reel-society.db`, copy
+`backups/uploads/` back to `data/uploads/`, and start it again.
+
+### 6. Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Logs are kept to 5 files of 10 MB. They never include keys, passwords or login tokens.
+
 ## Tests
 
 ```bash
@@ -95,11 +184,23 @@ The backend tests use a throwaway database and need no running server or TMDB ke
 - Calendar feeds for Apple Calendar use a signed link, because calendar apps can't
   send a login header.
 - `backend/.env` is not tracked. Keep your secrets there.
+- Uploads are checked by their content, not their name. Phones record where a video or photo
+  was taken; the server wipes that from every video, profile picture and screenshot.
+- Errors are logged without keys, passwords or tokens.
+- Sign-in, password changes, reports and feedback are rate limited.
+- In production (Docker) the server answers over https only.
+- Account deletion, reporting, blocking and leader moderation are built in, as Apple and
+  Google require for apps where people post. The Privacy Policy and Terms are at `/privacy`
+  and `/terms`; give those addresses to App Store Connect and Google Play.
 
 ## Design
 
-One dark theme for both apps, built on Ruber+ blue (`#027ac3`). The values live in
-`frontend/src/index.css` (CSS variables) and `mobile/lib/theme/app_theme.dart`.
+Four themes, picked in Settings: Marquee Blue (the default), Marquee Gold, Light Mode and
+Dark Mode. All text meets WCAG AA contrast (4.5:1) in every theme. The values live in
+`frontend/src/index.css` (CSS variables) and `mobile/lib/theme/app_theme.dart`. Both apps
+come in English and Spanish (`i18n/`).
+
+The first Marquee Blue values:
 
 | Token | Value |
 |---|---|
@@ -140,7 +241,7 @@ Session status goes `collecting_suggestions` → `voting` (Party Mode only) →
 
 ## Known limits
 
-- Videos are stored on the server's disk (`uploads/videos`). Back that folder up.
+- Videos are stored on the server's disk (`uploads/videos`, or `data/uploads` in Docker). `npm run backup` copies them.
 - The 3-minute limit is read from the video file. Browser recordings that don't
   record their length fall back to the length the app reports.
 - Notifications are in-app only (no push yet). The scheduler that sends deadline and

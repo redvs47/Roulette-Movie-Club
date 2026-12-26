@@ -7,6 +7,12 @@ export const API_ORIGIN = (process.env.REACT_APP_API_URL || '').replace(/\/$/, '
 
 const api = axios.create({ baseURL: `${API_ORIGIN}/api` });
 
+// The Privacy Policy and Terms pages the server shows (the dev server runs on :3001)
+export function legalUrl(page, lang) {
+  const origin = API_ORIGIN || (process.env.NODE_ENV === 'development' ? 'http://localhost:3001' : '');
+  return `${origin}/${page}?lang=${lang}`;
+}
+
 export function setToken(token) {
   if (token) api.defaults.headers.common.Authorization = `Bearer ${token}`;
   else delete api.defaults.headers.common.Authorization;

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import api, { errorMessage } from '../api';
+import api, { errorMessage, legalUrl } from '../api';
+import { currentLanguage } from '../lib/i18n';
 import { BrandMark } from './Layout';
 
 export function AuthForm({ mode, user, onLogin }) {
@@ -60,6 +61,14 @@ export function AuthForm({ mode, user, onLogin }) {
             {busy ? 'One moment…' : isRegister ? 'Create Account' : 'Log In'}
           </button>
         </form>
+        {isRegister && (
+          <p className="center subtle" style={{ marginTop: 'var(--sp-3)' }}>
+            By creating an account, you agree to the{' '}
+            <a href={legalUrl('terms', currentLanguage())} target="_blank" rel="noreferrer">Terms and Community Rules</a>
+            {' '}and the{' '}
+            <a href={legalUrl('privacy', currentLanguage())} target="_blank" rel="noreferrer">Privacy Policy</a>.
+          </p>
+        )}
         <p className="center muted" style={{ marginTop: 'var(--sp-5)', marginBottom: 0 }}>
           {isRegister ? 'Already have an account? ' : 'New here? '}
           <Link to={isRegister ? '/login' : '/register'} state={location.state}>{isRegister ? 'Log In' : 'Create an Account'}</Link>

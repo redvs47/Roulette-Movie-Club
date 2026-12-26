@@ -457,6 +457,45 @@ test('the server enforces the 3-minute limit', async () => {
   assert.equal(ok.status, 201);
 });
 
+test('uploads must really be videos, and the place a video was filmed is wiped', async () => {
+  const c = await pickedSession();
+  const fake = new FormData();
+  fake.append('video', new Blob([Buffer.from('<html>not a video</html>')], { type: 'video/mp4' }), 'r.mp4');
+  fake.append('durationSeconds', '30');
+  const r = await postReview(c.sessionId, c.leader.token, fake);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /MP4, MOV, WebM or MKV/);
+
+  // An iPhone-style location in the header, next to the length
+  const where = Buffer.from('\u00a9xyz+40.7128-074.0060+010.000/', 'latin1');
+  const mp4 = fakeMp4(20);
+  const moovAt = mp4.indexOf('moov') - 4;
+  const moov = Buffer.concat([mp4.subarray(moovAt + 8), where]);
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(8 + moov.length, 0);
+  head.write('moov', 4, 'latin1');
+  const withPlace = Buffer.concat([mp4.subarray(0, moovAt), head, moov]);
+  const form = new FormData();
+  form.append('video', new Blob([withPlace], { type: 'video/mp4' }), 'phone.mov');
+  const ok = await postReview(c.sessionId, c.leader.token, form);
+  assert.equal(ok.status, 201);
+  const saved = fs.readFileSync(path.join(process.env.UPLOAD_DIR, path.basename(ok.data.videoPath)));
+  assert.equal(saved.length, withPlace.length, 'the file keeps its size');
+  assert.ok(!saved.includes('40.7128'), 'the place it was filmed is gone');
+  assert.ok(saved.includes('+00.0000-000.0000+000.000/'));
+});
+
+test('a Letterboxd import is limited per batch and per person', async () => {
+  const u = await user();
+  const rows = n => Array.from({ length: n }, (_, i) => ({ name: `Film ${i}`, year: '2001', date: '2024-01-01' }));
+  const small = n => Array.from({ length: n }, (_, i) => ({ name: `F${i}`, year: '2001' }));
+  const big = await call('POST', '/api/me/letterboxd', u.token, { watched: small(2600) });
+  assert.equal(big.status, 400);
+  const ok = await call('POST', '/api/me/letterboxd', u.token, { watched: rows(900) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.summary.watched, 900);
+});
+
 test('a video review needs the movie marked as watched first', async () => {
   const c = await pickedSession();
   const early = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
@@ -655,7 +694,7 @@ test('the shared link serves a preview card page and sends people to the join sc
   assert.equal(page.status, 200);
   assert.match(page.data, /<meta property="og:title" content="Join Tom &amp; &quot;Jerry&quot; &lt;Club&gt; on Reel Society">/);
   assert.match(page.data, /og:image" content="[^"]+\/static\/invite-card\.png"/);
-  assert.match(page.data, new RegExp(`http-equiv="refresh" content="0;url=[^"]+/join/${g.data.invite_code}"`));
+  assert.match(page.data, new RegExp(`http-equiv="refresh" content="0;url=[^"]+/join/${g.data.invite_code}\\?app=1"`));
   assert.doesNotMatch(page.data, /<Club>/);
   const missing = await call('GET', '/join/NopeNope99');
   assert.equal(missing.status, 404);
@@ -1366,4 +1405,71 @@ test('taste match needs at least 3 movies you both rated', async () => {
   assert.equal(p.data.taste_match.length, 1);
   assert.equal(p.data.taste_match[0].shared, 3);
   assert.equal(p.data.taste_match[0].match, 92); // average gap of 1/3 star
+});
+
+test('the Privacy Policy and Terms are public pages, in English and Spanish', async () => {
+  const en = await fetch(`${base}/privacy`);
+  assert.equal(en.status, 200);
+  const text = await en.text();
+  assert.match(text, /Privacy Policy/);
+  assert.match(text, /Delete Account/);
+  const es = await fetch(`${base}/terms?lang=es`);
+  assert.match(await es.text(), /normas de la comunidad/);
+  assert.match(en.headers.get('content-security-policy'), /default-src 'none'/);
+});
+
+test('with FORCE_HTTPS, plain http is sent to https and the health check still answers', async () => {
+  const { createApp } = require('../app');
+  const config = require('../config');
+  const before = config.forceHttps;
+  config.forceHttps = true;
+  const app = createApp();
+  config.forceHttps = before;
+  const srv = app.listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const at = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const page = await fetch(`${at}/privacy`, { redirect: 'manual' });
+    assert.equal(page.status, 308);
+    assert.match(page.headers.get('location'), /^https:\/\//);
+    const post = await fetch(`${at}/api/auth/login`, { method: 'POST' });
+    assert.equal(post.status, 403);
+    assert.equal((await fetch(`${at}/api/health`)).status, 200);
+  } finally {
+    srv.close();
+  }
+});
+
+test('the server owner sees what was reported and can remove the post or the account', async () => {
+  const c = await pickedSession();
+  const [m] = c.members;
+  await postReview(c.sessionId, c.leader.token, videoForm(20));
+  await postReview(c.sessionId, m.token, videoForm(20));
+  const sent = await call('POST', `/api/sessions/${c.sessionId}/chat`, m.token, { content: 'something nasty' });
+  assert.equal(sent.status, 201, JSON.stringify(sent.data));
+  const msgId = (sent.data.data || sent.data).id;
+  const rep = await call('POST', '/api/reports', c.leader.token, { kind: 'chat', id: msgId, reason: 'mean' });
+  assert.equal(rep.status, 201, JSON.stringify(rep.data));
+
+  // Not the owner: no inbox
+  assert.equal((await call('GET', '/api/admin/inbox', c.leader.token)).status, 404);
+  process.env.ADMIN_USER_IDS = String(c.leader.id);
+  try {
+    const me = await call('GET', '/api/auth/me', c.leader.token);
+    assert.equal(me.data.is_admin, true);
+    const inbox = await call('GET', '/api/admin/inbox', c.leader.token);
+    const r = inbox.data.reports.find(x => x.target_id === msgId);
+    assert.equal(r.content, 'something nasty');
+    const removed = await call('POST', `/api/admin/reports/${r.id}/remove-post`, c.leader.token);
+    assert.equal(removed.status, 200);
+    const chat = await call('GET', `/api/sessions/${c.sessionId}/chat`, c.leader.token);
+    assert.ok(!JSON.stringify(chat.data).includes('something nasty'));
+
+    const gone = await call('POST', `/api/admin/users/${m.id}/remove`, c.leader.token);
+    assert.equal(gone.status, 200);
+    assert.equal((await call('GET', '/api/auth/me', m.token)).status, 401);
+    assert.equal((await call('POST', `/api/admin/users/${c.leader.id}/remove`, c.leader.token)).status, 400);
+  } finally {
+    delete process.env.ADMIN_USER_IDS;
+  }
 });

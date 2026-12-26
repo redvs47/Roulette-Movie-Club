@@ -439,7 +439,7 @@ async function init() {
 
 const ready = init();
 ready.catch(err => {
-  console.error('Database setup failed:', err);
+  console.error('Database setup failed:', err && err.message);
   process.exitCode = 1;
 });
 

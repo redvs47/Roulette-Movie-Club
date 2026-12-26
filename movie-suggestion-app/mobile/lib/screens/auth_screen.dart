@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Text;
+import '../config/app_config.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:movie_suggestion_app/i18n/i18n.dart';
 import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
@@ -97,11 +99,11 @@ class _AuthScreenState extends State<AuthScreen> {
                         controller: _username,
                         autofillHints: const [AutofillHints.username],
                         textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(labelText: _register ? 'Username' : 'Username or Email'),
+                        decoration: InputDecoration(labelText: tr(_register ? 'Username' : 'Username or Email')),
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) return 'Required';
+                          if (v == null || v.trim().isEmpty) return tr('Required');
                           if (_register && !RegExp(r'^[A-Za-z0-9_]{3,30}$').hasMatch(v.trim())) {
-                            return '3 to 30 letters, numbers or underscores';
+                            return tr('3 to 30 letters, numbers or underscores');
                           }
                           return null;
                         },
@@ -125,17 +127,17 @@ class _AuthScreenState extends State<AuthScreen> {
                         onFieldSubmitted: (_) => _submit(),
                         decoration: InputDecoration(
                           labelText: tr('Password'),
-                          helperText: _register ? 'At least 8 characters, with a letter and a number' : null,
+                          helperText: _register ? tr('At least 8 characters, with a letter and a number') : null,
                           suffixIcon: IconButton(
-                            tooltip: _obscure ? 'Show Password' : 'Hide Password',
+                            tooltip: tr(_obscure ? 'Show Password' : 'Hide Password'),
                             icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                             onPressed: () => setState(() => _obscure = !_obscure),
                           ),
                         ),
                         validator: (v) {
-                          if (v == null || v.isEmpty) return 'Required';
+                          if (v == null || v.isEmpty) return tr('Required');
                           if (_register && (v.length < 8 || !RegExp(r'[A-Za-z]').hasMatch(v) || !RegExp(r'\d').hasMatch(v))) {
-                            return 'At least 8 characters, with a letter and a number';
+                            return tr('At least 8 characters, with a letter and a number');
                           }
                           return null;
                         },
@@ -148,6 +150,12 @@ class _AuthScreenState extends State<AuthScreen> {
                             ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.onAccent))
                             : Text(_register ? 'Create Account' : 'Log In'),
                       ),
+                      if (_register) ...[
+                        const SizedBox(height: AppSpace.sm),
+                        Text('By creating an account, you agree to the Terms and Community Rules and the Privacy Policy.',
+                            textAlign: TextAlign.center, style: TextStyle(color: AppColors.text2, fontSize: 13)),
+                        const LegalLinks(),
+                      ],
                       const SizedBox(height: AppSpace.md),
                       TextButton(
                         onPressed: _busy ? null : () => setState(() {
@@ -166,6 +174,21 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+}
+
+/// Opens the Terms and the Privacy Policy in the browser
+class LegalLinks extends StatelessWidget {
+  const LegalLinks({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(alignment: WrapAlignment.center, children: [
+        TextButton(
+            onPressed: () => launchUrl(AppConfig.legalPage('terms', I18n.lang), mode: LaunchMode.externalApplication),
+            child: const Text('Terms and Community Rules')),
+        TextButton(
+            onPressed: () => launchUrl(AppConfig.legalPage('privacy', I18n.lang), mode: LaunchMode.externalApplication),
+            child: const Text('Privacy Policy')),
+      ]);
 }
 
 /// The Reel Society mark: a classic spoked film reel in four colors, one per step

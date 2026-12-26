@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
+import '../config/app_config.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:movie_suggestion_app/i18n/i18n.dart';
 import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
@@ -119,6 +121,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text('Credits for movie and streaming data', style: TextStyle(color: AppColors.text2)),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.pushNamed(context, '/about'),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Privacy Policy'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => launchUrl(AppConfig.legalPage('privacy', I18n.lang), mode: LaunchMode.externalApplication),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.gavel_outlined),
+            title: const Text('Terms and Community Rules'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => launchUrl(AppConfig.legalPage('terms', I18n.lang), mode: LaunchMode.externalApplication),
           ),
           _heading('Account'),
           Row(children: [

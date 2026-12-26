@@ -16,6 +16,7 @@ import GuestPage from './components/GuestPage';
 import PersonPage from './components/PersonPage';
 import Tour from './components/Tour';
 import api from './api';
+import AdminInbox from './components/AdminInbox';
 
 function loadStoredUser() {
   try {
@@ -92,6 +93,7 @@ function App() {
         <Route path="/join/:inviteCode" element={protect(<JoinPage />)} />
         <Route path="/guest/:code" element={protect(<GuestPage />)} />
         <Route path="/u/:username" element={protect(<PersonPage />)} />
+        <Route path="/admin" element={protect(user && user.is_admin ? <AdminInbox /> : <Navigate to="/dashboard" replace />)} />
         <Route path="/tour" element={<RequireAuth user={user}><Tour /></RequireAuth>} />
         <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
       </Routes>

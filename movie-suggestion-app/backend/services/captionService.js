@@ -11,7 +11,7 @@ const path = require('path');
 const MAX_VTT = 20000;
 
 function isConfigured() {
-  return Boolean(process.env.WHISPER_CMD && process.env.WHISPER_MODEL);
+  return Boolean(process.env.WHISPER_CMD && process.env.WHISPER_MODEL && fs.existsSync(process.env.WHISPER_MODEL));
 }
 
 function run(cmd, args, timeoutMs) {

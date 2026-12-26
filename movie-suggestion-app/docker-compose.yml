@@ -1,0 +1,31 @@
+# Reel Society on your own server. See "Run it with Docker" in README.md.
+#   docker compose up -d --build
+name: reel-society
+
+services:
+  server:
+    build:
+      context: .
+      # server-captions adds whisper.cpp and ffmpeg for captions. Use "server" to leave them out.
+      target: ${REEL_TARGET:-server-captions}
+    image: reel-society:latest
+    platform: linux/amd64
+    restart: unless-stopped
+    init: true
+    # Keys and settings, read when the container starts. Never copied into the image.
+    env_file: .env
+    ports:
+      # Nginx Proxy Manager forwards your https address here
+      - "${REEL_PORT:-3001}:3001"
+    volumes:
+      # The database and every uploaded video and picture
+      - ./data:/data
+      # Where "npm run backup" writes
+      - ./backups:/backups
+      # The Whisper model file for captions (read only)
+      - ./models:/models:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
