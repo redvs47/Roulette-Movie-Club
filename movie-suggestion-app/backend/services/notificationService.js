@@ -227,6 +227,23 @@ class NotificationService {
     );
   }
 
+  // Movie night reminders: the day before and an hour before.
+  // Party Mode goes to the whole club; Solo Mode to one member, for their own watch date.
+  async notifyMovieNightReminder(userIds, sessionId, groupId, movieTitle, when, party) {
+    if (!userIds.length) return;
+    const soon = when === 'hour';
+    await this.createNotification(
+      userIds,
+      'watch_time_reminder',
+      soon ? 'Movie Night in an Hour' : 'Movie Night Tomorrow',
+      party
+        ? `${movieTitle} watch party starts ${soon ? 'in about an hour' : 'tomorrow'}.`
+        : `You planned to watch ${movieTitle} ${soon ? 'in about an hour' : 'tomorrow'}.`,
+      sessionId,
+      groupId
+    );
+  }
+
   async notifyPendingMember(groupId, username) {
     const leaderId = await this.getGroupLeader(groupId);
     if (leaderId) {

@@ -864,3 +864,31 @@ test('the club cannot suggest or spin a movie it has already watched', async () 
   const ok = await call('POST', `/api/sessions/${s2.data.id}/suggestions`, other.leader.token, { movieTitle: watched.movie_title, tmdbId: watched.tmdb_id });
   assert.equal(ok.status, 201);
 });
+
+test('movie night reminders go out the day before and an hour before, once each', async () => {
+  // Solo Mode: each member is reminded about their own watch date
+  const c = await pickedSession();
+  const tomorrow = new Date(Date.now() + 20 * 3600 * 1000).toISOString();
+  await db.runAsync(
+    `INSERT INTO user_watch_status (session_id, user_id, personal_watch_date) VALUES (?, ?, ?)
+     ON CONFLICT(session_id, user_id) DO UPDATE SET personal_watch_date = excluded.personal_watch_date`,
+    [c.sessionId, c.members[0].id, tomorrow]);
+  await scheduler.runOnce();
+  await scheduler.runOnce();
+  let rows = await db.allAsync("SELECT user_id, title FROM notifications WHERE session_id = ? AND type = 'watch_time_reminder'", [c.sessionId]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].user_id, c.members[0].id);
+  assert.equal(rows[0].title, 'Movie Night Tomorrow');
+  const inAnHour = new Date(Date.now() + 40 * 60 * 1000).toISOString();
+  await db.runAsync('UPDATE user_watch_status SET personal_watch_date = ? WHERE session_id = ? AND user_id = ?', [inAnHour, c.sessionId, c.members[0].id]);
+  await scheduler.runOnce();
+  rows = await db.allAsync("SELECT title FROM notifications WHERE session_id = ? AND type = 'watch_time_reminder'", [c.sessionId]);
+  assert.deepEqual(rows.map(r => r.title).sort(), ['Movie Night Tomorrow', 'Movie Night in an Hour']);
+  // Party Mode: the whole club hears about the chosen time
+  const p = await pickedSession({ watchModel: 'party' });
+  await db.runAsync("UPDATE movie_sessions SET status = 'watching', scheduled_watch_time = ? WHERE id = ?", [tomorrow, p.sessionId]);
+  await scheduler.runOnce();
+  await scheduler.runOnce();
+  const party = await db.allAsync("SELECT user_id FROM notifications WHERE session_id = ? AND type = 'watch_time_reminder'", [p.sessionId]);
+  assert.equal(party.length, 2, 'one per member');
+});

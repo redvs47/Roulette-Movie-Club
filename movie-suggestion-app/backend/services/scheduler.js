@@ -1,5 +1,6 @@
-// Sends the timed notifications: deadline warnings, missing-review reminders
-// and Party Mode watch-time reminders. Each one is sent once per session
+// Sends the timed notifications: deadline warnings, missing-review reminders,
+// and movie night reminders the day before and an hour before (Party Mode
+// times and each member's own Solo Mode watch date). Each one is sent once per session
 // (and per person where it applies), tracked in sent_reminders.
 const db = require('../database');
 const notificationService = require('./notificationService');
@@ -54,13 +55,30 @@ async function runOnce(now = new Date()) {
       }
     }
 
-    // Party Mode: remind everyone an hour before the chosen time
+    // Party Mode: remind the club the day before and an hour before the chosen time
     if (session.watch_model === 'party' && session.scheduled_watch_time) {
       const msUntil = new Date(session.scheduled_watch_time).getTime() - now.getTime();
-      if (msUntil > 0 && msUntil <= HOUR && (await markSent(session.id, 'watch_time_1h'))) {
-        await notificationService.notifyWatchTimeReminder(
-          session.id, session.group_id, title, `${Math.max(1, Math.round(msUntil / 60000))} minutes`
-        );
+      const when = msUntil > 0 && msUntil <= HOUR ? 'hour' : msUntil > HOUR && msUntil <= 24 * HOUR ? 'day' : null;
+      if (when && (await markSent(session.id, when === 'hour' ? 'watch_time_1h' : 'watch_time_24h'))) {
+        const members = await notificationService.getGroupMembers(session.group_id);
+        await notificationService.notifyMovieNightReminder(members, session.id, session.group_id, title, when, true);
+      }
+    }
+
+    // Solo Mode: remind each member the day before and an hour before their own watch date,
+    // unless they've already watched it
+    if (session.watch_model !== 'party' && session.status === 'watching') {
+      const plans = await db.allAsync(
+        `SELECT user_id, personal_watch_date FROM user_watch_status
+          WHERE session_id = ? AND personal_watch_date IS NOT NULL AND COALESCE(has_watched, 0) = 0`,
+        [session.id]
+      );
+      for (const plan of plans) {
+        const msUntil = new Date(plan.personal_watch_date).getTime() - now.getTime();
+        const when = msUntil > 0 && msUntil <= HOUR ? 'hour' : msUntil > HOUR && msUntil <= 24 * HOUR ? 'day' : null;
+        if (when && (await markSent(session.id, when === 'hour' ? 'my_date_1h' : 'my_date_24h', plan.user_id))) {
+          await notificationService.notifyMovieNightReminder([plan.user_id], session.id, session.group_id, title, when, false);
+        }
       }
     }
   }
