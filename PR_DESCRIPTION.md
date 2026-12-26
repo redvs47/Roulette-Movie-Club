@@ -52,6 +52,14 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
   card, and it sends people on to a join screen that shows the club before they ask to join.
   Join a club takes a pasted link. Clubs made before this keep their old 8-character code as the
   token. New packages: `qrcode` (web), `qr_flutter` and `share_plus` (phone).
+- **Where to Watch:** with `WATCHMODE_API_KEY` set, the server gets streaming services from Watchmode
+  by TMDB id (key stays on the server), caches answers in a `watchmode_cache` table (id 30 days,
+  services a day) and both apps list them by kind with links and a Watchmode credit. Without the key
+  it falls back to TMDB's list. The demo shows made-up services.
+- **About:** an About page (web) and screen (phone, from Settings) with TMDB's approved logo from its
+  logos page and the notice "This product uses the TMDB API but is not endorsed or certified by TMDB."
+- **Videos:** the phone's chat video button offers Record a Video or Choose from Library, and both
+  screens say plainly when there is no camera (as in the iOS Simulator).
 - **Security pass:** bcrypt 6, sqlite3 6 and multer 2 clear the server's critical and high
   advisories (Node 20.17+ now required); react-router-dom 7.18 fixes the web's open-redirect
   advisories; invite tokens use `crypto.randomInt`; passwords over 72 bytes are refused (bcrypt
@@ -66,15 +74,15 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 
 ## What was tested
 
-- `backend`: `npm test` passes, 40 of 40 (node:test, throwaway database): security checks,
+- `backend`: `npm test` passes, 43 of 43 (node:test, throwaway database): security checks,
   one test per core-flow bug, member time slots, the leader re-spin and invites (club preview,
   link tokens, resetting the link, old codes still working, the link-preview page escaping club
   names), the password length limit and the security headers. `npm audit --omit=dev`: one high
   advisory left, in `tar`, which sqlite3 uses only to unpack its own prebuilt file at install time.
-- `frontend`: `npm test` passes, 25 of 25; `CI=true npm run build` compiles with no warnings.
+- `frontend`: `npm test` passes, 26 of 26; `CI=true npm run build` compiles with no warnings.
 - `mobile` (Flutter 3.50.4): `flutter analyze` finds no errors or warnings (only notices that
   `package:flutter/material.dart` is deprecated in favor of `material_ui`); `flutter test` passes,
-  39 of 39 on Flutter 3.50.4 and on 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
+  43 of 43 on Flutter 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
   and home, clubs and Settings render in all four themes in widget-test screenshots.
 
 ## Not tested yet
