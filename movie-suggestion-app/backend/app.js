@@ -859,6 +859,154 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     ));
   }));
 
+  // ---------- Ratings and written reviews ----------
+  const REVIEW_MAX = 2000;
+
+  function cleanRating(body) {
+    const stars = Number(body && body.stars);
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, 'Pick 1 to 5 stars');
+    let review = body.review == null ? '' : String(body.review);
+    review = review.replace(/\r\n?/g, '\n').trim();
+    if (review.length > REVIEW_MAX) throw new HttpError(400, `Reviews can be up to ${REVIEW_MAX} characters`);
+    return { stars, review: review || null };
+  }
+
+  // Rate the picked movie; rating it also counts as having watched it
+  app.put('/api/sessions/:sessionId/rating', authenticateToken, requireSessionMember,
+    requireStatus('watching', 'closed'), ah(async (req, res) => {
+      const session = req.movieSession;
+      if (!session.selected_movie_id) throw new HttpError(409, 'No movie has been picked yet');
+      const { stars, review } = cleanRating(req.body);
+      await db.runAsync(
+        `INSERT INTO movie_ratings (session_id, user_id, stars, review) VALUES (?, ?, ?, ?)
+         ON CONFLICT(session_id, user_id) DO UPDATE SET stars = excluded.stars, review = excluded.review,
+           updated_at = datetime('now')`,
+        [session.id, req.user.id, stars, review]
+      );
+      await db.runAsync(
+        `INSERT INTO user_watch_status (session_id, user_id, has_watched, marked_at)
+         VALUES (?, ?, 1, datetime('now'))
+         ON CONFLICT(session_id, user_id) DO UPDATE SET has_watched = 1,
+           marked_at = COALESCE(user_watch_status.marked_at, datetime('now'))`,
+        [session.id, req.user.id]
+      );
+      const mine = await db.getAsync('SELECT stars, review, updated_at FROM movie_ratings WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]);
+      res.json(mine);
+    }));
+
+  // Everyone's ratings for this movie night. Others' written reviews stay hidden
+  // until you've watched it, so nobody reads spoilers first.
+  app.get('/api/sessions/:sessionId/ratings', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const session = req.movieSession;
+    const rows = await db.allAsync(
+      `SELECT r.user_id, u.username, r.stars, r.review, r.updated_at
+         FROM movie_ratings r JOIN users u ON u.id = r.user_id
+        WHERE r.session_id = ? ORDER BY r.updated_at DESC`,
+      [session.id]
+    );
+    const watched = await db.getAsync('SELECT has_watched FROM user_watch_status WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]);
+    const canRead = Boolean(watched && watched.has_watched);
+    const count = rows.length;
+    const average = count ? Math.round((rows.reduce((t, r) => t + r.stars, 0) / count) * 10) / 10 : null;
+    const mine = rows.find(r => r.user_id === req.user.id) || null;
+    res.json({
+      average,
+      count,
+      locked: !canRead,
+      mine: mine && { stars: mine.stars, review: mine.review, updated_at: mine.updated_at },
+      ratings: rows.map(r => ({
+        user_id: r.user_id,
+        username: displayName(r.username),
+        stars: r.stars,
+        review: canRead || r.user_id === req.user.id ? r.review : null,
+        updated_at: r.updated_at,
+      })),
+    });
+  }));
+
+  // Every movie I've watched, in any club, with my rating and review
+  const WATCHED_SELECT = `
+    SELECT ms.id AS session_id, ms.group_id, g.name AS group_name,
+           s.movie_title, s.poster_path, s.tmdb_id, s.release_year,
+           pu.username AS picked_by,
+           COALESCE(ws.marked_at, r.created_at, ms.created_at) AS watched_at,
+           r.stars, r.review,
+           EXISTS (SELECT 1 FROM video_reviews vr WHERE vr.session_id = ms.id AND vr.user_id = @me) AS has_video_review
+      FROM movie_sessions ms
+      JOIN groups g ON g.id = ms.group_id
+      JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+      LEFT JOIN users pu ON pu.id = s.user_id
+      LEFT JOIN user_watch_status ws ON ws.session_id = ms.id AND ws.user_id = @me
+      LEFT JOIN movie_ratings r ON r.session_id = ms.id AND r.user_id = @me
+     WHERE (ws.has_watched = 1 OR r.id IS NOT NULL)
+       AND EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ms.group_id AND gm.user_id = @me)`;
+
+  function watchedRow(r) {
+    return {
+      ...r,
+      picked_by: r.picked_by ? displayName(r.picked_by) : null,
+      has_video_review: Boolean(r.has_video_review),
+    };
+  }
+
+  app.get('/api/me/watched', authenticateToken, ah(async (req, res) => {
+    const rows = await db.allAsync(`${WATCHED_SELECT} ORDER BY watched_at DESC, ms.id DESC`, { '@me': req.user.id });
+    res.json(rows.map(watchedRow));
+  }));
+
+  // Year in Review: my year, and each of my clubs' year
+  app.get('/api/me/year', authenticateToken, ah(async (req, res) => {
+    const year = req.query.year ? Number(req.query.year) : new Date().getUTCFullYear();
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Invalid year');
+    const me = req.user.id;
+    const y = String(year);
+    const watched = (await db.allAsync(`${WATCHED_SELECT} AND strftime('%Y', COALESCE(ws.marked_at, r.created_at, ms.created_at)) = @y
+      ORDER BY watched_at DESC`, { '@me': me, '@y': y })).map(watchedRow);
+    const rated = watched.filter(w => w.stars);
+    const avg = list => list.length ? Math.round((list.reduce((t, x) => t + x, 0) / list.length) * 10) / 10 : null;
+    const { picks } = await db.getAsync(
+      `SELECT COUNT(*) AS picks FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+        WHERE s.user_id = ? AND strftime('%Y', ms.created_at) = ?`, [me, y]);
+    const groups = await db.allAsync(
+      `SELECT g.id, g.name FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name COLLATE NOCASE`, [me]);
+    const clubs = [];
+    for (const g of groups) {
+      const nights = await db.allAsync(
+        `SELECT ms.id, s.movie_title, s.poster_path, s.user_id AS picker_id, pu.username AS picker,
+                (SELECT AVG(stars) FROM movie_ratings r WHERE r.session_id = ms.id) AS average
+           FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+           LEFT JOIN users pu ON pu.id = s.user_id
+          WHERE ms.group_id = ? AND ms.status IN ('watching', 'closed') AND strftime('%Y', ms.created_at) = ?`,
+        [g.id, y]);
+      const ratedNights = nights.filter(n => n.average != null);
+      const byPicker = {};
+      for (const n of ratedNights) {
+        if (!n.picker) continue;
+        (byPicker[n.picker] = byPicker[n.picker] || []).push(n.average);
+      }
+      const best = Object.entries(byPicker)
+        .map(([name, list]) => ({ username: displayName(name), average: avg(list), picks: list.length }))
+        .sort((a, b) => b.average - a.average || b.picks - a.picks)[0] || null;
+      const top = ratedNights.sort((a, b) => b.average - a.average)[0];
+      clubs.push({
+        group_id: g.id,
+        name: g.name,
+        movies: nights.length,
+        average: avg(ratedNights.map(n => n.average)),
+        best_picker: best,
+        top_movie: top ? { title: top.movie_title, poster_path: top.poster_path, average: Math.round(top.average * 10) / 10 } : null,
+      });
+    }
+    res.json({
+      year,
+      watched_count: watched.length,
+      average_rating: avg(rated.map(w => w.stars)),
+      picks,
+      top_rated: [...rated].sort((a, b) => b.stars - a.stars || String(b.watched_at).localeCompare(String(a.watched_at))).slice(0, 3),
+      clubs,
+    });
+  }));
+
   app.post('/api/sessions/:sessionId/mark-watched', authenticateToken, requireSessionMember,
     requireStatus('watching'), ah(async (req, res) => {
       const session = req.movieSession;

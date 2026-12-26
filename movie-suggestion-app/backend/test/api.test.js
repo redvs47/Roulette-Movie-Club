@@ -707,3 +707,61 @@ test('where to watch says which service the list came from', async () => {
   // never a Watchmode call
   assert.ok([200, 503].includes(res.status), String(res.status));
 });
+
+// ==================== RATINGS, WATCHED, YEAR IN REVIEW ====================
+test('members rate the picked movie with 1 to 5 stars and a review, and can change it', async () => {
+  const c = await pickedSession();
+  const bad = await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 6 });
+  assert.equal(bad.status, 400);
+  const long = await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 4, review: 'x'.repeat(2001) });
+  assert.equal(long.status, 400);
+  const ok = await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 4, review: '  Great ending.  ' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.review, 'Great ending.');
+  const again = await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 5, review: 'Even better the next day.' });
+  assert.equal(again.data.stars, 5);
+  // Rating counts as watching it
+  const status = await call('GET', `/api/sessions/${c.sessionId}/watch-status`, c.leader.token);
+  assert.equal(status.data.find(x => x.user_id === c.leader.id).has_watched, 1);
+});
+
+test("others' written reviews stay hidden until you've watched the movie", async () => {
+  const c = await pickedSession();
+  await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 3, review: 'The twist is the ferry.' });
+  const hidden = await call('GET', `/api/sessions/${c.sessionId}/ratings`, c.members[0].token);
+  assert.equal(hidden.data.locked, true);
+  assert.equal(hidden.data.count, 1);
+  assert.equal(hidden.data.average, 3);
+  assert.equal(hidden.data.ratings[0].review, null);
+  await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, c.members[0].token);
+  const open = await call('GET', `/api/sessions/${c.sessionId}/ratings`, c.members[0].token);
+  assert.equal(open.data.locked, false);
+  assert.equal(open.data.ratings[0].review, 'The twist is the ferry.');
+  const outsider = await user('out');
+  assert.equal((await call('GET', `/api/sessions/${c.sessionId}/ratings`, outsider.token)).status, 403);
+});
+
+test('my watched list and Year in Review include my rating and review', async () => {
+  const c = await pickedSession();
+  await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.members[0].token, { stars: 5, review: 'Loved it.' });
+  await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 3 });
+  const w = await call('GET', '/api/me/watched', c.members[0].token);
+  assert.equal(w.status, 200);
+  assert.equal(w.data.length, 1);
+  assert.equal(w.data[0].movie_title, c.pick.movie_title || w.data[0].movie_title);
+  assert.equal(w.data[0].stars, 5);
+  assert.equal(w.data[0].review, 'Loved it.');
+  assert.equal(w.data[0].group_name, 'Friday Club');
+  const none = await call('GET', '/api/me/watched', (await user('new')).token);
+  assert.deepEqual(none.data, []);
+  const y = await call('GET', '/api/me/year', c.members[0].token);
+  assert.equal(y.status, 200, JSON.stringify(y.data));
+  assert.equal(y.data.watched_count, 1);
+  assert.equal(y.data.average_rating, 5);
+  assert.equal(y.data.top_rated[0].stars, 5);
+  assert.equal(y.data.clubs.length, 1);
+  assert.equal(y.data.clubs[0].movies, 1);
+  assert.equal(y.data.clubs[0].average, 4);
+  assert.ok(y.data.clubs[0].best_picker.username);
+  assert.equal((await call('GET', '/api/me/year?year=abc', c.leader.token)).status, 400);
+});

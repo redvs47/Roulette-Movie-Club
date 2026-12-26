@@ -9,6 +9,7 @@ import MovieDetails from './session/MovieDetails';
 import VotingCalendar from './session/VotingCalendar';
 import WatchPanel from './session/WatchPanel';
 import ReviewPanel from './session/ReviewPanel';
+import RatingPanel from './session/RatingPanel';
 import Chat from './session/Chat';
 import CalendarButtons from './session/CalendarButtons';
 import LeaderControls from './session/LeaderControls';
@@ -140,6 +141,9 @@ function MovieSession({ user }) {
               <ReviewPanel sessionId={session.id} onSubmitted={() => { load(); setTab('chat'); }} onError={setError} />
             )}
             {view.stage === 'closed' && <div className="empty">This movie night is closed. Thanks for watching together.</div>}
+            {(view.stage === 'watching' || view.stage === 'closed') && session.selected_movie_id && (
+              <RatingPanel sessionId={session.id} userId={user && user.id} onError={setError} />
+            )}
           </div>
           <aside className="stack" style={{ gap: 'var(--sp-5)' }}>
             {view.showCalendar && <CalendarButtons sessionId={session.id} onError={setError} />}

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import api from '../api';
-import Icon from './Icons';
 import Logo from './Logo';
 import { displayName } from '../lib/session';
 
@@ -34,16 +33,13 @@ function Layout({ user, children }) {
         <nav className="topnav-links" aria-label="Main">
           <NavLink to="/dashboard" end>Home</NavLink>
           <Link to="/dashboard#clubs">Clubs</Link>
+          <NavLink to="/notifications" aria-label={`Alerts${unread ? `, ${unread} unread` : ''}`}>
+            Alerts{unread > 0 && <span className="badge nav-badge">{unread > 99 ? '99+' : unread}</span>}
+          </NavLink>
+          <NavLink to="/profile">Profile</NavLink>
         </nav>
         <div className="topnav-right">
-          <Link to="/notifications" className="icon-btn" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
-            <Icon name="bell" size={22} />
-            {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
-          </Link>
-          <Link to="/settings" className="icon-btn" aria-label="Settings">
-            <Icon name="settings" size={22} />
-          </Link>
-          <Link to="/settings" className="account-link" aria-label={`Signed in as ${displayName(user.username)}. Open settings`}>
+          <Link to="/profile" className="account-link" aria-label={`Signed in as ${displayName(user.username)}. Open your profile`}>
             <span className="account-dot" aria-hidden="true">{(user.username || '?')[0].toUpperCase()}</span>
             <span className="subtle topnav-name">{displayName(user.username)}</span>
           </Link>

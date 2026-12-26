@@ -20,6 +20,7 @@ import '../widgets/voting_panel.dart';
 import '../widgets/watch_panel.dart';
 import 'dashboard_screen.dart' show ModePicker;
 import '../util/watch_modes.dart';
+import '../widgets/rating_panel.dart';
 
 class SessionScreen extends StatefulWidget {
   final int sessionId;
@@ -206,6 +207,10 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                       icon: Icons.check_circle_outline,
                       title: 'This Movie Night Is Closed',
                       message: 'Thanks for watching together.'),
+                if ((view.stage == 'watching' || view.stage == 'closed') && s.isPicked) ...[
+                  const SizedBox(height: AppSpace.lg),
+                  RatingPanel(sessionId: s.id, myUserId: context.read<AuthService>().user?.id),
+                ],
                 if (view.showCalendar) ...[const SizedBox(height: AppSpace.lg), CalendarButtons(sessionId: s.id)],
                 if (view.isLeader && s.status != 'closed') ...[
                   const SizedBox(height: AppSpace.lg),

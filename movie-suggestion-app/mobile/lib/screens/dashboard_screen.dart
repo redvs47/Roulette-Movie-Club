@@ -14,6 +14,7 @@ import '../widgets/club_art.dart';
 import 'auth_screen.dart' show BrandMark;
 import '../widgets/common.dart';
 import '../util/watch_modes.dart';
+import 'profile_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -32,6 +33,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   PendingInvite? _invite;
   HomeData _home = const HomeData();
   int _tab = 0;
+  final _profileKey = GlobalKey<ProfileScreenState>();
 
   ApiService get _api => context.read<ApiService>();
 
@@ -307,7 +309,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             hasClubs: groups.isNotEmpty,
             onOpen: featured == null ? null : () => _openSession(featured.sessionId),
             onStart: () => setState(() => _tab = 1),
-            onLogout: () => context.read<AuthService>().logout(),
+            onProfile: () => setState(() => _tab = 3),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
@@ -426,8 +428,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final user = context.watch<AuthService>().user;
 
     return Scaffold(
-      body: IndexedStack(
-          index: _tab, children: [_homeTab(user?.username ?? ''), SafeArea(bottom: false, child: _clubsTab())]),
+      body: IndexedStack(index: _tab, children: [
+        _homeTab(user?.username ?? ''),
+        SafeArea(bottom: false, child: _clubsTab()),
+        const SizedBox.shrink(), // Alerts opens its own screen
+        ProfileScreen(key: _profileKey),
+      ]),
       bottomNavigationBar: NavigationBar(
         backgroundColor: AppColors.bg,
         indicatorColor: AppColors.surface3,
@@ -438,6 +444,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _openNotifications();
           } else {
             setState(() => _tab = i);
+            if (i == 3) _profileKey.currentState?.load();
           }
         },
         destinations: [
@@ -453,6 +460,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             label: 'Alerts',
             tooltip: _unread > 0 ? 'Notifications, $_unread unread' : 'Notifications',
           ),
+          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
     );
@@ -545,7 +553,7 @@ class _Banner extends StatelessWidget {
   final bool hasClubs;
   final VoidCallback? onOpen;
   final VoidCallback onStart;
-  final VoidCallback onLogout;
+  final VoidCallback onProfile;
 
   const _Banner(
       {required this.night,
@@ -553,7 +561,7 @@ class _Banner extends StatelessWidget {
       required this.hasClubs,
       required this.onOpen,
       required this.onStart,
-      required this.onLogout});
+      required this.onProfile});
 
   @override
   Widget build(BuildContext context) {
@@ -625,22 +633,17 @@ class _Banner extends StatelessWidget {
                     fontSize: 19,
                     color: AppColors.text)),
           ),
-          PopupMenuButton<String>(
-            tooltip: 'Account',
-            onSelected: (v) {
-              if (v == 'logout') onLogout();
-              if (v == 'settings') Navigator.of(context).pushNamed('/settings');
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(enabled: false, child: Text(username)),
-              const PopupMenuItem(value: 'settings', child: Text('Settings')),
-              const PopupMenuItem(value: 'logout', child: Text('Log Out')),
-            ],
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: AppColors.warning,
-              child: Text(username.isEmpty ? '?' : username[0].toUpperCase(),
-                  style: TextStyle(color: AppColors.bg, fontWeight: FontWeight.w800, fontSize: 14)),
+          Semantics(
+            button: true,
+            label: 'Your profile',
+            child: GestureDetector(
+              onTap: onProfile,
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: AppColors.warning,
+                child: Text(username.isEmpty ? '?' : username[0].toUpperCase(),
+                    style: TextStyle(color: AppColors.bg, fontWeight: FontWeight.w800, fontSize: 14)),
+              ),
             ),
           ),
         ]),

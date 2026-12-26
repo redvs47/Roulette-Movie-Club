@@ -620,3 +620,38 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .mode-option-name { font-weight: 800; }
 .mode-option-desc { color: var(--text-2); font-size: 0.9em; line-height: 1.35; }
 .mode-note { margin: 0; }
+
+/* Stars */
+.stars { color: var(--accent-text); letter-spacing: 1px; white-space: nowrap; }
+.stars-off { opacity: .28; }
+.stars-input button { background: none; border: 0; padding: 0 2px; cursor: pointer; color: var(--text-3); line-height: 1; }
+.stars-input button.on { color: var(--accent-text); }
+.stars-input button:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.review-text { white-space: pre-wrap; margin: var(--sp-2) 0 0; }
+.rating-list { list-style: none; margin: var(--sp-3) 0 0; padding: 0; }
+.rating-list li { padding: var(--sp-3) 0; border-top: 1px solid var(--border); }
+
+/* Profile */
+.profile-head { display: flex; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.profile-head h1 { margin: 0; }
+.profile-dot { width: 64px; height: 64px; font-size: 28px; }
+.stat-row { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+.stat { flex: 1; min-width: 110px; display: grid; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-3); }
+.stat-num { font-family: var(--font-display); font-size: 30px; line-height: 1; }
+.club-years { list-style: none; padding: 0; margin: 0; }
+.club-years li { display: grid; gap: 2px; padding: var(--sp-3) 0; border-top: 1px solid var(--border); }
+.watched-list { list-style: none; padding: 0; margin: 0; }
+.watched-list li + li { border-top: 1px solid var(--border); }
+.watched-row { display: flex; gap: var(--sp-3); width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: var(--sp-3) 0; cursor: pointer; }
+.watched-row:hover .watched-title { text-decoration: underline; }
+.watched-row img, .poster-blank { width: 46px; height: 69px; border-radius: var(--r-sm); object-fit: cover; flex-shrink: 0; background: var(--surface-2); }
+.watched-info { display: grid; gap: 2px; min-width: 0; }
+.watched-title { font-weight: 700; }
+.watched-review { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-links { display: grid; gap: 0; }
+.profile-links > * { padding: var(--sp-3) 0; border-top: 1px solid var(--border); font-weight: 600; text-align: left; }
+.profile-links > *:first-child { border-top: 0; }
+.link-btn { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.review-dialog-head { display: flex; gap: var(--sp-4); align-items: flex-start; }
+.review-dialog-head img { border-radius: var(--r-sm); object-fit: cover; }
+.nav-badge { position: static; margin-left: 6px; vertical-align: 1px; }

@@ -37,6 +37,13 @@ class DemoBackend {
       'deadline_date': null, 'scheduled_watch_time': null, 'selected_movie_id': null, 'created_at': _iso(_now.subtract(const Duration(hours: 20)))},
     103: {'id': 103, 'group_id': 3, 'status': 'closed', 'watch_model': 'solo', 'deadline_duration': 7,
       'deadline_date': _iso(_now.subtract(const Duration(days: 9))), 'scheduled_watch_time': null, 'selected_movie_id': 1010, 'created_at': _iso(_now.subtract(const Duration(days: 16)))},
+    // Older movie nights, so Profile and Year in Review have history
+    104: {'id': 104, 'group_id': 1, 'status': 'closed', 'watch_model': 'solo', 'deadline_duration': 7,
+      'deadline_date': _iso(_now.subtract(const Duration(days: 21))), 'scheduled_watch_time': null, 'selected_movie_id': 1020, 'created_at': _iso(_now.subtract(const Duration(days: 28)))},
+    105: {'id': 105, 'group_id': 2, 'status': 'closed', 'watch_model': 'party', 'deadline_duration': 7,
+      'deadline_date': null, 'scheduled_watch_time': _iso(_now.subtract(const Duration(days: 35))), 'selected_movie_id': 1021, 'created_at': _iso(_now.subtract(const Duration(days: 40)))},
+    106: {'id': 106, 'group_id': 1, 'status': 'closed', 'watch_model': 'solo', 'deadline_duration': 7,
+      'deadline_date': _iso(_now.subtract(const Duration(days: 49))), 'scheduled_watch_time': null, 'selected_movie_id': 1022, 'created_at': _iso(_now.subtract(const Duration(days: 56)))},
   };
 
   late final Map<int, List<Map<String, dynamic>>> suggestions = {
@@ -52,6 +59,9 @@ class DemoBackend {
       _sug(1007, 4, 'Glass Garden', 2022, 91007),
     ],
     103: [_sug(1010, 5, 'Northbound', 2020, 91010)],
+    104: [_sug(1020, 3, 'Night Market', 2023, 91020)],
+    105: [_sug(1021, 1, 'Starlight Diner', 2022, 91021)],
+    106: [_sug(1022, 5, 'The Quiet Valley', 2021, 91022)],
   };
 
   late final Map<int, Map<int, Map<String, dynamic>>> watch = {
@@ -65,6 +75,19 @@ class DemoBackend {
   };
 
   late final Map<int, Set<int>> reviewed = {101: {1, 2, 3}};
+
+  // Star ratings and written reviews, by movie night and member
+  late final Map<int, Map<int, Map<String, dynamic>>> ratings = {
+    101: {
+      1: {'stars': 4, 'review': 'That last scene on the dock got me. The middle drags a little, but the ending makes up for it.'},
+      2: {'stars': 5, 'review': 'Best pick we have had in months.'},
+      3: {'stars': 4, 'review': 'Beautiful to look at. I want the soundtrack.'},
+    },
+    103: {1: {'stars': 5, 'review': 'Perfect Sunday movie. Everyone stayed awake, which is a first.'}, 5: {'stars': 4, 'review': 'Loved the train scenes.'}},
+    104: {1: {'stars': 4, 'review': 'Fun and loud. The food stall chase was the highlight.'}, 2: {'stars': 4, 'review': null}, 3: {'stars': 5, 'review': 'My pick, and I stand by it.'}},
+    105: {1: {'stars': 3, 'review': null}, 3: {'stars': 4, 'review': 'Cozy. Made me want pancakes at midnight.'}},
+    106: {1: {'stars': 4, 'review': 'Quiet in a good way. Not much happens, and that is the point.'}, 4: {'stars': 3, 'review': 'Too slow for me.'}},
+  };
 
   late final Map<int, List<Map<String, dynamic>>> chat = {
     101: [
@@ -97,6 +120,67 @@ class DemoBackend {
   static String posterUrlFor(String title) => 'posters/${title.toLowerCase().replaceAll(' ', '_')}.jpg';
 
   static String _iso(DateTime d) => d.toUtc().toIso8601String();
+
+  bool _watched(int sid, int uid) => (watch[sid]?[uid]?['has_watched'] ?? 0) == 1 || (ratings[sid]?.containsKey(uid) ?? false) ||
+      sessions[sid]?['status'] == 'closed' && (ratings[sid]?.containsKey(uid) ?? false);
+
+  List<Map<String, dynamic>> _watchedList() {
+    final out = <Map<String, dynamic>>[];
+    for (final s in sessions.values) {
+      final sid = s['id'] as int;
+      if (s['selected_movie_id'] == null || !_watched(sid, meId)) continue;
+      final pick = suggestions[sid]!.firstWhere((x) => x['id'] == s['selected_movie_id']);
+      final r = ratings[sid]?[meId];
+      out.add({
+        'session_id': sid, 'group_id': s['group_id'], 'group_name': _group(s['group_id'] as int)['name'],
+        'movie_title': pick['movie_title'], 'poster_path': pick['poster_path'], 'release_year': pick['release_year'], 'tmdb_id': pick['tmdb_id'],
+        'picked_by': pick['username'], 'watched_at': watch[sid]?[meId]?['personal_watch_date'] ?? s['deadline_date'] ?? s['scheduled_watch_time'] ?? s['created_at'],
+        'stars': r?['stars'], 'review': r?['review'], 'has_video_review': (reviewed[sid] ?? {}).contains(meId),
+      });
+    }
+    out.sort((a, b) => '${b['watched_at']}'.compareTo('${a['watched_at']}'));
+    return out;
+  }
+
+  Map<String, dynamic> _year() {
+    final w = _watchedList();
+    final rated = w.where((x) => x['stars'] != null).toList();
+    double? avg(Iterable<num> l) => l.isEmpty ? null : (l.fold<num>(0, (t, x) => t + x) / l.length * 10).round() / 10;
+    final mine = groups.where((g) => (g['members'] as List).contains(meId)).toList();
+    return {
+      'year': DateTime.now().year,
+      'watched_count': w.length,
+      'average_rating': avg(rated.map((x) => x['stars'] as int)),
+      'picks': sessions.values.where((s) => s['selected_movie_id'] != null && suggestions[s['id']]!.any((x) => x['id'] == s['selected_movie_id'] && x['user_id'] == meId)).length,
+      'top_rated': ([...rated]..sort((a, b) => (b['stars'] as int).compareTo(a['stars'] as int))).take(3).toList(),
+      'clubs': mine.map((g) {
+        final nights = sessions.values.where((s) => s['group_id'] == g['id'] && s['selected_movie_id'] != null && s['status'] != 'voting').toList();
+        final byPicker = <String, List<double>>{};
+        String? top;
+        double topAvg = 0;
+        final avgs = <double>[];
+        for (final s in nights) {
+          final r = ratings[s['id']] ?? {};
+          if (r.isEmpty) continue;
+          final a = r.values.fold<int>(0, (t, x) => t + (x['stars'] as int)) / r.length;
+          avgs.add(a);
+          final pick = suggestions[s['id']]!.firstWhere((x) => x['id'] == s['selected_movie_id']);
+          (byPicker[pick['username'] as String] ??= []).add(a);
+          if (a > topAvg) {
+            topAvg = a;
+            top = pick['movie_title'] as String;
+          }
+        }
+        final best = byPicker.entries.map((e) => {'username': e.key, 'average': avg(e.value), 'picks': e.value.length}).toList()
+          ..sort((a, b) => (b['average'] as double).compareTo(a['average'] as double));
+        return {
+          'group_id': g['id'], 'name': g['name'], 'movies': nights.length, 'average': avg(avgs),
+          'best_picker': best.isEmpty ? null : best.first,
+          'top_movie': top == null ? null : {'title': top, 'average': (topAvg * 10).round() / 10},
+        };
+      }).toList(),
+    };
+  }
 
   Map<String, dynamic> _sug(int id, int userId, String title, int year, int tmdb) =>
       {'id': id, 'user_id': userId, 'username': users[userId], 'movie_title': title, 'release_year': '$year', 'tmdb_id': tmdb, 'poster_path': _poster(title)};
@@ -165,6 +249,9 @@ class DemoBackend {
   dynamic _route(String method, String path, Map<String, String> q, Map<String, dynamic> body) {
     final seg = path.split('/').where((s) => s.isNotEmpty).toList();
     int n(int i) => int.parse(seg[i]);
+
+    if (path == '/me/watched') return _watchedList();
+    if (path == '/me/year') return _year();
 
     if (path == '/home') {
       final active = sessions.values.where((s) => s['status'] != 'closed').map((s) {
@@ -294,6 +381,23 @@ class DemoBackend {
         case 'mark-watched':
           (watch[sid] ??= {})[meId] = {...?watch[sid]?[meId], 'has_watched': 1};
           return {'ok': true};
+        case 'rating':
+          final stars = body['stars'];
+          if (stars is! int || stars < 1 || stars > 5) throw _DemoError(400, 'Pick 1 to 5 stars');
+          final review = '${body['review'] ?? ''}'.trim();
+          (ratings[sid] ??= {})[meId] = {'stars': stars, 'review': review.isEmpty ? null : review};
+          (watch[sid] ??= {})[meId] = {...?watch[sid]?[meId], 'has_watched': 1};
+          return {'stars': stars, 'review': review.isEmpty ? null : review};
+        case 'ratings':
+          final r = ratings[sid] ?? {};
+          final canRead = _watched(sid, meId);
+          final avg = r.isEmpty ? null : (r.values.fold<int>(0, (t, x) => t + (x['stars'] as int)) / r.length * 10).round() / 10;
+          return {
+            'average': avg, 'count': r.length, 'locked': !canRead,
+            'mine': r[meId],
+            'ratings': r.entries.map((e) => {'user_id': e.key, 'username': users[e.key], 'stars': e.value['stars'],
+              'review': canRead || e.key == meId ? e.value['review'] : null}).toList(),
+          };
         case 'vote-slots':
           if (method == 'POST') {
             for (final t in body['proposedTimes'] as List) {

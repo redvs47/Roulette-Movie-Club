@@ -7,6 +7,7 @@ import MovieSession from './components/MovieSession';
 import Notifications from './components/Notifications';
 import Settings from './components/Settings';
 import About from './components/About';
+import Profile from './components/Profile';
 import JoinPage from './components/JoinPage';
 import Layout from './components/Layout';
 
@@ -66,6 +67,7 @@ function App() {
         <Route path="/session/:sessionId" element={protect(<MovieSession user={user} />)} />
         <Route path="/notifications" element={protect(<Notifications />)} />
         <Route path="/about" element={protect(<About />)} />
+        <Route path="/profile" element={protect(<Profile user={user} onLogout={handleLogout} />)} />
         <Route path="/settings" element={protect(<Settings user={user} onLogout={handleLogout} />)} />
         <Route path="/join/:inviteCode" element={protect(<JoinPage />)} />
         <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />

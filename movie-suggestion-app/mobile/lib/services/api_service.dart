@@ -199,6 +199,19 @@ class ApiService {
   /// Takes no body: the personal watch date is kept on the server
   Future<void> markWatched(int id) => post('/sessions/$id/mark-watched');
 
+  // Ratings and written reviews
+  Future<RatingsResult> getRatings(int id) async =>
+      RatingsResult.fromJson(Map<String, dynamic>.from(await get('/sessions/$id/ratings')));
+
+  Future<void> saveRating(int id, int stars, String review) =>
+      put('/sessions/$id/rating', {'stars': stars, 'review': review});
+
+  Future<List<WatchedMovie>> getWatched() async =>
+      ((await get('/me/watched')) as List).map((r) => WatchedMovie.fromJson(Map<String, dynamic>.from(r))).toList();
+
+  Future<YearReview> getYear({int? year}) async =>
+      YearReview.fromJson(Map<String, dynamic>.from(await get('/me/year', year == null ? null : {'year': '$year'})));
+
   Future<List<TimeSlot>> getSlots(int id) async => ((await get('/sessions/$id/vote-slots')) as List)
       .map((s) => TimeSlot.fromJson(Map<String, dynamic>.from(s)))
       .toList();

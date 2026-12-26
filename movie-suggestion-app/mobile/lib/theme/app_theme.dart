@@ -67,6 +67,8 @@ class ReelPalette {
 
   /// Marquee headlines are set in capitals; Program's are not.
   String headline(String s) => isMarquee ? s.toUpperCase() : s;
+  TextStyle displayStyle(double size) =>
+      TextStyle(fontFamily: displayFont, fontWeight: FontWeight.w900, fontSize: size, height: 1.05, color: text);
 
   static const marqueeBlue = ReelPalette(
     id: ReelThemeId.marqueeBlue, name: 'Marquee Blue', note: 'Cinema lights, tall lettering, dark',

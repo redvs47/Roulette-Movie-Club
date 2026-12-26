@@ -488,3 +488,144 @@ class HomeData {
         recent: ((j['recent'] as List?) ?? []).map((e) => HomeNight.fromJson(Map<String, dynamic>.from(e))).toList(),
       );
 }
+
+// ---------- Ratings, watched history, Year in Review ----------
+
+class Rating {
+  final int userId;
+  final String username;
+  final int stars;
+  final String? review;
+
+  Rating({required this.userId, required this.username, required this.stars, this.review});
+
+  factory Rating.fromJson(Map<String, dynamic> j) => Rating(
+        userId: _int(j['user_id']),
+        username: displayName(j['username']),
+        stars: _int(j['stars']),
+        review: j['review'] as String?,
+      );
+}
+
+class RatingsResult {
+  final double? average;
+  final int count;
+  final bool locked;
+  final int? myStars;
+  final String? myReview;
+  final List<Rating> ratings;
+
+  RatingsResult(
+      {this.average, required this.count, required this.locked, this.myStars, this.myReview, required this.ratings});
+
+  factory RatingsResult.fromJson(Map<String, dynamic> j) {
+    final mine = j['mine'] is Map ? Map<String, dynamic>.from(j['mine']) : null;
+    return RatingsResult(
+      average: _double(j['average']),
+      count: _int(j['count']),
+      locked: _bool(j['locked']),
+      myStars: mine == null ? null : _int(mine['stars']),
+      myReview: mine?['review'] as String?,
+      ratings: ((j['ratings'] as List?) ?? []).map((r) => Rating.fromJson(Map<String, dynamic>.from(r))).toList(),
+    );
+  }
+}
+
+class WatchedMovie {
+  final int sessionId;
+  final int groupId;
+  final String groupName;
+  final String title;
+  final String? posterPath;
+  final String? releaseYear;
+  final String? pickedBy;
+  final DateTime? watchedAt;
+  final int? stars;
+  final String? review;
+
+  WatchedMovie({
+    required this.sessionId,
+    required this.groupId,
+    required this.groupName,
+    required this.title,
+    this.posterPath,
+    this.releaseYear,
+    this.pickedBy,
+    this.watchedAt,
+    this.stars,
+    this.review,
+  });
+
+  factory WatchedMovie.fromJson(Map<String, dynamic> j) => WatchedMovie(
+        sessionId: _int(j['session_id']),
+        groupId: _int(j['group_id']),
+        groupName: (j['group_name'] ?? '') as String,
+        title: (j['movie_title'] ?? '') as String,
+        posterPath: j['poster_path'] as String?,
+        releaseYear: j['release_year']?.toString(),
+        pickedBy: j['picked_by'] == null ? null : displayName(j['picked_by']),
+        watchedAt: parseServerTime(j['watched_at']),
+        stars: j['stars'] == null ? null : _int(j['stars']),
+        review: j['review'] as String?,
+      );
+}
+
+class ClubYear {
+  final int groupId;
+  final String name;
+  final int movies;
+  final double? average;
+  final String? bestPicker;
+  final double? bestPickerAverage;
+  final String? topMovie;
+
+  ClubYear(
+      {required this.groupId,
+      required this.name,
+      required this.movies,
+      this.average,
+      this.bestPicker,
+      this.bestPickerAverage,
+      this.topMovie});
+
+  factory ClubYear.fromJson(Map<String, dynamic> j) {
+    final best = j['best_picker'] is Map ? Map<String, dynamic>.from(j['best_picker']) : null;
+    final top = j['top_movie'] is Map ? Map<String, dynamic>.from(j['top_movie']) : null;
+    return ClubYear(
+      groupId: _int(j['group_id']),
+      name: (j['name'] ?? '') as String,
+      movies: _int(j['movies']),
+      average: _double(j['average']),
+      bestPicker: best == null ? null : displayName(best['username']),
+      bestPickerAverage: best == null ? null : _double(best['average']),
+      topMovie: top?['title'] as String?,
+    );
+  }
+}
+
+class YearReview {
+  final int year;
+  final int watchedCount;
+  final double? averageRating;
+  final int picks;
+  final List<WatchedMovie> topRated;
+  final List<ClubYear> clubs;
+
+  YearReview(
+      {required this.year,
+      required this.watchedCount,
+      this.averageRating,
+      required this.picks,
+      required this.topRated,
+      required this.clubs});
+
+  factory YearReview.fromJson(Map<String, dynamic> j) => YearReview(
+        year: _int(j['year']),
+        watchedCount: _int(j['watched_count']),
+        averageRating: _double(j['average_rating']),
+        picks: _int(j['picks']),
+        topRated:
+            ((j['top_rated'] as List?) ?? []).map((r) => WatchedMovie.fromJson(Map<String, dynamic>.from(r))).toList(),
+        clubs: ((j['clubs'] as List?) ?? []).map((r) => ClubYear.fromJson(Map<String, dynamic>.from(r))).toList(),
+      );
+}

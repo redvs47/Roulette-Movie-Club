@@ -206,6 +206,19 @@ const TABLES = [
     body TEXT NOT NULL,
     fetched_at INTEGER NOT NULL
   )`,
+  // Star rating (1 to 5) and written review each member gives the movie they watched
+  `CREATE TABLE IF NOT EXISTS movie_ratings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    review TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (session_id) REFERENCES movie_sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE(session_id, user_id)
+  )`,
 ];
 
 // Columns added after the first release, for databases created earlier
