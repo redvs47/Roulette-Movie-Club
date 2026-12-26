@@ -2,14 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import api from '../api';
 import Logo from './Logo';
-import { myName } from '../lib/session';
-import Avatar from './Avatar';
+import AccountMenu from './AccountMenu';
 
 export function BrandMark({ size = 30 }) {
   return <Logo size={size} />;
 }
 
-function Layout({ user, children }) {
+function Layout({ user, onLogout, children }) {
   const [unread, setUnread] = useState(0);
   const location = useLocation();
 
@@ -40,10 +39,7 @@ function Layout({ user, children }) {
           <NavLink to="/profile">Profile</NavLink>
         </nav>
         <div className="topnav-right">
-          <Link to="/profile" className="account-link" aria-label={`Signed in as ${myName(user)}. Open your profile`}>
-            <Avatar avatar={user.avatar} name={myName(user)} size={34} />
-            <span className="subtle topnav-name">{myName(user)}</span>
-          </Link>
+          <AccountMenu user={user} onLogout={onLogout} />
         </div>
       </header>
       <main className="app-main">{children}</main>

@@ -26,6 +26,7 @@
   "About Reel Society": "Acerca de Reel Society",
   "Access token required": "Tienes que iniciar sesión",
   "Account": "Cuenta",
+  "Account menu": "Menú de la cuenta",
   "Account not found": "No se encontró la cuenta",
   "Action": "Acción",
   "Add Captions": "Agregar subtítulos",
@@ -366,6 +367,7 @@
   "Log In": "Iniciar sesión",
   "Log Out": "Cerrar sesión",
   "Log in to see what your club is watching.": "Inicia sesión para ver qué está viendo tu club.",
+  "Log out of Reel Society?": "¿Cerrar sesión en Reel Society?",
   "Login successful": "Sesión iniciada",
   "Long press for options": "Mantén presionado para ver opciones",
   "Lowest rated:": "Peor calificada:",
@@ -871,6 +873,7 @@
   "Which Club Page Design Do You Like Better?": "¿Qué diseño de página del club te gusta más?",
   "Who Can See Your Profile": "Quién puede ver tu perfil",
   "Who can see your profile": "Quién puede ver tu perfil",
+  "Who sees your profile, blocked people, password, your data": "Quién ve tu perfil, personas bloqueadas, contraseña, tus datos",
   "Who's Watched": "Quién la vio",
   "Writer": "Guionista",
   "Written By": "Escrita por",
@@ -884,6 +887,7 @@
   "You already used your veto for this movie night": "Ya usaste tu veto en esta noche de cine",
   "You approve each person who asks to join.": "Apruebas a cada persona que pide unirse.",
   "You can change it later from the club page.": "Puedes cambiarlo después desde la página del club.",
+  "You can log back in anytime.": "Puedes volver a iniciar sesión cuando quieras.",
   "You can watch, review and join the discussion for this one night, without joining the club.": "Puedes verla, reseñarla y unirte a la conversación por esta noche, sin unirte al club.",
   "You can't block yourself": "No puedes bloquearte a ti mismo",
   "You can't report yourself": "No puedes reportarte a ti mismo",
@@ -1084,6 +1088,7 @@
   "{1} suggestions": "{1} sugerencias",
   "{1} suggestion": "{1} sugerencia",
   "{1} review is waiting.": "{1} reseña está esperando.",
-  "{1} reviews are waiting.": "{1} reseñas están esperando."
+  "{1} reviews are waiting.": "{1} reseñas están esperando.",
+  "Account menu for {1}": "Menú de la cuenta de {1}"
  }
 }

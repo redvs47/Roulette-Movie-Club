@@ -73,7 +73,7 @@ function App() {
 
   const protect = el => (
     <RequireAuth user={user}>
-      <Layout user={user}>{el}</Layout>
+      <Layout user={user} onLogout={handleLogout}>{el}</Layout>
     </RequireAuth>
   );
 
@@ -89,7 +89,7 @@ function App() {
         <Route path="/club/:groupId" element={protect(<ClubPage />)} />
         <Route path="/profile" element={protect(<Profile user={user} onUserChange={handleUserChange} onLogout={handleLogout} />)} />
         <Route path="/welcome" element={<RequireAuth user={user}><Welcome user={user} onUserChange={handleUserChange} /></RequireAuth>} />
-        <Route path="/settings" element={protect(<Settings user={user} onLogout={handleLogout} />)} />
+        <Route path="/settings" element={protect(<Settings user={user} onUserChange={handleUserChange} onLogout={handleLogout} />)} />
         <Route path="/join/:inviteCode" element={protect(<JoinPage />)} />
         <Route path="/guest/:code" element={protect(<GuestPage />)} />
         <Route path="/u/:username" element={protect(<PersonPage />)} />

@@ -814,3 +814,24 @@ html[data-easy-font="1"] body, html[data-easy-font="1"] button, html[data-easy-f
   input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
   label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 44px; display: inline-flex; align-items: center; gap: var(--sp-2); }
 }
+
+/* Poster Header clubs: the movie's poster behind the whole movie night page, blurred and
+   covered with the theme's background, so text stays as readable as on a plain page */
+.page-poster { position: fixed; inset: -40px; z-index: -1; background-size: cover; background-position: center top; filter: blur(14px) saturate(1.15); transform: scale(1.05); pointer-events: none; }
+.page-poster::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 86%, transparent); }
+[data-theme="program-light"] .page-poster::after { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.has-poster-bg .card { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+[data-theme^="program"] .has-poster-bg .card { background: transparent; }
+@media (prefers-reduced-transparency: reduce) { .page-poster { display: none; } }
+
+/* Account menu from the profile circle */
+.account-menu { position: relative; }
+button.account-link { background: none; border: 0; padding: 4px; border-radius: var(--r-pill); font: inherit; cursor: pointer; }
+button.account-link:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 200px; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 6px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
+.menu-pop button { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; background: none; border: 0;
+  border-radius: var(--r-sm); color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.menu-pop button:hover, .menu-pop button:focus-visible { background: var(--surface-2); }
+.menu-sub { display: flex; flex-direction: column; padding-left: 12px; border-left: 2px solid var(--border); margin: 0 0 4px 12px; }
+.menu-pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; width: 100%; }

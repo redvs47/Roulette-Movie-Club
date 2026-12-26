@@ -14,11 +14,10 @@ import '../widgets/movie_search_sheet.dart';
 import '../widgets/share_cards.dart';
 import '../widgets/stars.dart';
 import '../widgets/tastes_editor.dart';
-import 'privacy_screen.dart';
 
 /// Profile tab: who you are to your clubs, all-time favorites, Top 4, stats,
 /// Year in Review, taste match, badges, watchlist, everything you've watched
-/// with your rating and review, Letterboxd, Privacy & Safety, and account links
+/// with your rating and review, Letterboxd, and account links
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -430,11 +429,6 @@ class ProfileScreenState extends State<ProfileScreen> {
             ],
             Card(
               child: Column(children: [
-                ListTile(
-                    leading: const Icon(Icons.shield_outlined),
-                    title: const Text('Privacy & Safety'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrivacyScreen()))),
                 ListTile(
                     leading: const Icon(Icons.settings_outlined),
                     title: const Text('Settings'),

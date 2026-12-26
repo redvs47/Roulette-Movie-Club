@@ -15,6 +15,7 @@ import '../util/session_logic.dart';
 import '../widgets/club_art.dart';
 import 'auth_screen.dart' show BrandMark;
 import '../widgets/common.dart';
+import '../widgets/profile_menu.dart';
 import '../util/watch_modes.dart';
 import 'profile_screen.dart';
 import 'club_screen.dart';
@@ -681,19 +682,7 @@ class _Banner extends StatelessWidget {
                     fontSize: 19,
                     color: AppColors.text)),
           ),
-          Semantics(
-            button: true,
-            label: tr('Your profile'),
-            child: GestureDetector(
-              onTap: onProfile,
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: AppColors.warning,
-                child: Text(username.isEmpty ? '?' : username[0].toUpperCase(),
-                    style: TextStyle(color: AppColors.bg, fontWeight: FontWeight.w800, fontSize: 14)),
-              ),
-            ),
-          ),
+          ProfileMenuButton(onAccount: onProfile),
         ]),
         const SizedBox(height: AppSpace.xl),
         art,

@@ -10,6 +10,8 @@ import '../services/auth_service.dart';
 import '../services/theme_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/feedback_form.dart';
+import '../widgets/profile_menu.dart';
+import 'privacy_screen.dart';
 import '../util/notification_types.dart';
 import '../widgets/common.dart';
 
@@ -93,6 +95,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.shield_outlined),
+            title: const Text('Privacy & Safety'),
+            subtitle: Text('Who sees your profile, blocked people, password, your data', style: TextStyle(color: AppColors.text2)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrivacyScreen())),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.tour_outlined),
             title: const Text('Take the Quick Tour'),
             trailing: const Icon(Icons.chevron_right),
@@ -145,10 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ])),
             ),
             OutlinedButton(
-              onPressed: () {
-                auth.logout();
-                Navigator.of(context).popUntil((r) => r.isFirst);
-              },
+              onPressed: () => confirmLogOut(context),
               child: const Text('Log Out'),
             ),
           ]),

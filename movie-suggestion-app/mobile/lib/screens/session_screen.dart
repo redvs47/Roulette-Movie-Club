@@ -13,6 +13,7 @@ import '../util/session_logic.dart';
 import '../widgets/calendar_buttons.dart';
 import '../widgets/chat_view.dart';
 import '../widgets/common.dart';
+import '../widgets/poster_backdrop.dart';
 import '../widgets/night_extras.dart';
 import '../widgets/leader_controls.dart';
 import '../widgets/movie_details_view.dart';
@@ -212,7 +213,10 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
       );
     }
 
-    return Scaffold(
+    // Clubs with the Poster Header design see the movie's poster behind the whole movie night
+    final backdrop = s.clubLayout == 'poster' && (s.posterPath ?? '').isNotEmpty;
+    final page = Scaffold(
+      backgroundColor: backdrop ? Colors.transparent : null,
       appBar: AppBar(
         title: Text(s.selectedMovieTitle ?? s.groupName, overflow: TextOverflow.ellipsis),
         bottom: TabBar(
@@ -312,6 +316,11 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         ],
       ),
     );
+    if (!backdrop) return page;
+    return Stack(children: [
+      Positioned.fill(child: PosterBackdrop(path: s.posterPath!)),
+      Theme(data: PosterBackdrop.backdropTheme(Theme.of(context)), child: page),
+    ]);
   }
 
   Widget _suggestStage(MovieSession s, SessionView view) {

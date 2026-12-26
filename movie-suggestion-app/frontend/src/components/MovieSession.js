@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import api, { errorMessage } from '../api';
+import api, { errorMessage, posterUrl } from '../api';
 import { sessionView, STATUS_LABELS, timeLeft } from '../lib/session';
 import Hero from './session/Hero';
 import SuggestPanel from './session/SuggestPanel';
@@ -104,8 +104,12 @@ function MovieSession({ user }) {
     }
   };
 
+  // Clubs with the Poster Header design see the movie's poster behind the whole movie night
+  const posterBehind = session.club_layout !== 'stubs' && session.poster_path ? posterUrl(session.poster_path, 'w342') : '';
+
   return (
-    <div className="page">
+    <div className={`page${posterBehind ? ' has-poster-bg' : ''}`}>
+      {posterBehind && <div className="page-poster" aria-hidden="true" style={{ backgroundImage: `url("${posterBehind}")` }} />}
       <Hero session={session} details={details}>
         <div className="banner-status">
           <span className="pill accent">{STATUS_LABELS[session.status] || session.status}</span>

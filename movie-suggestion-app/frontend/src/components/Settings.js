@@ -5,6 +5,7 @@ import { currentLanguage } from '../lib/i18n';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme';
 import { LANGUAGES, easyFontOn, savedLanguage, setEasyFont, setLanguage } from '../lib/prefs';
 import Feedback from './Feedback';
+import PrivacySafety from './PrivacySafety';
 
 const TYPE_LABELS = {
   movie_selected: 'A Movie Was Picked',
@@ -44,21 +45,23 @@ function ThemeSwatch({ theme }) {
   );
 }
 
-function Settings({ user, onLogout }) {
+function Settings({ user, onUserChange, onLogout }) {
   const location = useLocation();
   const [theme, setTheme] = useState(savedTheme());
   const [easyFont, setEasy] = useState(easyFontOn());
   const [language, setLang] = useState(savedLanguage());
   const [prefs, setPrefs] = useState(null);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
 
   useEffect(() => {
     api.get('/notification-preferences').then(r => setPrefs(r.data)).catch(() => setPrefs([]));
   }, []);
 
   useEffect(() => {
-    if (location.hash === '#notifications' && prefs) {
-      const el = document.getElementById('notifications');
+    const id = location.hash.slice(1);
+    if ((id === 'notifications' && prefs) || id === 'feedback') {
+      const el = document.getElementById(id);
       if (el && el.scrollIntoView) el.scrollIntoView();
     }
   }, [location.hash, prefs]);
@@ -88,6 +91,7 @@ function Settings({ user, onLogout }) {
     <div className="page" style={{ maxWidth: 880 }}>
       <h1>Settings</h1>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {note && <div className="alert" role="status">{note}</div>}
 
       <section className="settings-section" aria-labelledby="theme-title">
         <h2 id="theme-title">Theme</h2>
@@ -179,6 +183,8 @@ function Settings({ user, onLogout }) {
         </section>
       )}
 
+      <PrivacySafety user={user} onUserChange={onUserChange} onLogout={onLogout} onNote={setNote} onError={setError} />
+
       <section className="settings-section" id="feedback" aria-labelledby="feedback-title">
         <h2 id="feedback-title">Send Feedback</h2>
         <p className="muted">Found a bug, or have an idea? It goes straight to the people who run Reel Society.</p>
@@ -189,7 +195,7 @@ function Settings({ user, onLogout }) {
         <h2 id="account-title">Account</h2>
         <div className="settings-row">
           <span>Signed in as <strong>{user.username}</strong>{user.email ? <span className="muted"> · {user.email}</span> : null}</span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>Log Out</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { if (window.confirm('Log out of Reel Society?')) onLogout(); }}>Log Out</button>
         </div>
       </section>
     </div>

@@ -6,7 +6,6 @@ import LetterboxdImport from './LetterboxdImport';
 import MovieSearch from './MovieSearch';
 import Stars from './Stars';
 import TastesEditor from './TastesEditor';
-import PrivacySafety from './PrivacySafety';
 import { formatDate, myName } from '../lib/session';
 import { genreName } from '../lib/profile';
 import { drawYearCard, shareCanvas, yearCardYear } from '../lib/shareCards';
@@ -172,8 +171,6 @@ export default function Profile({ user, onUserChange, onLogout }) {
           <LetterboxdImport summary={profile.letterboxd} onChanged={load} onNote={setNote} onError={setError} />
         </section>
       )}
-
-      <PrivacySafety user={user} onUserChange={changeUser} onLogout={onLogout} onNote={setNote} onError={setError} />
 
       <section className="card profile-links">
         <Link to="/settings">Settings</Link>
