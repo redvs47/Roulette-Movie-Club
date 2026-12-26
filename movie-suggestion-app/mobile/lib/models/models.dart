@@ -629,3 +629,111 @@ class YearReview {
         clubs: ((j['clubs'] as List?) ?? []).map((r) => ClubYear.fromJson(Map<String, dynamic>.from(r))).toList(),
       );
 }
+
+// ---------- Club page ----------
+
+class ClubPick {
+  final int sessionId;
+  final String title;
+  final String? posterPath;
+  final String? pickedBy;
+  final DateTime? watchedOn;
+  final double? average;
+  final int ratingCount;
+  final String? reviewText;
+  final String? reviewBy;
+
+  ClubPick({
+    required this.sessionId,
+    required this.title,
+    this.posterPath,
+    this.pickedBy,
+    this.watchedOn,
+    this.average,
+    this.ratingCount = 0,
+    this.reviewText,
+    this.reviewBy,
+  });
+
+  factory ClubPick.fromJson(Map<String, dynamic> j) {
+    final r = j['top_review'] is Map ? Map<String, dynamic>.from(j['top_review']) : null;
+    return ClubPick(
+      sessionId: _int(j['session_id']),
+      title: (j['movie_title'] ?? '') as String,
+      posterPath: j['poster_path'] as String?,
+      pickedBy: j['picked_by'] == null ? null : displayName(j['picked_by']),
+      watchedOn: parseServerTime(j['watched_on']),
+      average: _double(j['average']),
+      ratingCount: _int(j['rating_count']),
+      reviewText: r?['text'] as String?,
+      reviewBy: r == null ? null : displayName(r['username']),
+    );
+  }
+}
+
+class ClubPage {
+  final int id;
+  final String name;
+  final String layout;
+  final String defaultWatchModel;
+  final bool isLeader;
+  final String? leader;
+  final DateTime? createdAt;
+  final List<String> members;
+  final MovieSession? active;
+  final String? activePickedBy;
+  final int activeWatched;
+  final int activeSuggestions;
+  final int activeVoters;
+  final List<TimeSlot> slots;
+  final List<ClubPick> history;
+  final ClubYear year;
+  final int yearNumber;
+
+  ClubPage({
+    required this.id,
+    required this.name,
+    required this.layout,
+    required this.defaultWatchModel,
+    required this.isLeader,
+    this.leader,
+    this.createdAt,
+    required this.members,
+    this.active,
+    this.activePickedBy,
+    this.activeWatched = 0,
+    this.activeSuggestions = 0,
+    this.activeVoters = 0,
+    this.slots = const [],
+    required this.history,
+    required this.year,
+    required this.yearNumber,
+  });
+
+  bool get isStubs => layout == 'stubs';
+
+  factory ClubPage.fromJson(Map<String, dynamic> j) {
+    final g = Map<String, dynamic>.from(j['group'] as Map);
+    final a = j['active'] is Map ? Map<String, dynamic>.from(j['active']) : null;
+    final y = j['year'] is Map ? Map<String, dynamic>.from(j['year']) : <String, dynamic>{};
+    return ClubPage(
+      id: _int(g['id']),
+      name: (g['name'] ?? '') as String,
+      layout: g['layout'] == 'stubs' ? 'stubs' : 'poster',
+      defaultWatchModel: (g['default_watch_model'] ?? 'solo') as String,
+      isLeader: _bool(g['is_leader']),
+      leader: g['leader'] == null ? null : displayName(g['leader']),
+      createdAt: parseServerTime(g['created_at']),
+      members: ((j['members'] as List?) ?? []).map((m) => displayName((m as Map)['username'])).toList(),
+      active: a == null ? null : MovieSession.fromJson({...a, 'is_leader': g['is_leader'], 'member_count': g['member_count']}),
+      activePickedBy: a?['picked_by'] == null || a!['picked_by'] == '' ? null : displayName(a['picked_by']),
+      activeWatched: _int(a?['watched_count']),
+      activeSuggestions: _int(a?['suggestion_count']),
+      activeVoters: _int(a?['voter_count']),
+      slots: ((a?['slots'] as List?) ?? []).map((s) => TimeSlot.fromJson(Map<String, dynamic>.from(s))).toList(),
+      history: ((j['history'] as List?) ?? []).map((h) => ClubPick.fromJson(Map<String, dynamic>.from(h))).toList(),
+      year: ClubYear.fromJson({...y, 'group_id': g['id'], 'name': g['name']}),
+      yearNumber: _int(y['year'], DateTime.now().year),
+    );
+  }
+}

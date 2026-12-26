@@ -7,6 +7,7 @@ import InviteSheet from './InviteSheet';
 import ClubArt from './ClubArt';
 import Icon from './Icons';
 import ModeOptions from './ModeOptions';
+import LayoutOptions from './LayoutOptions';
 
 const STATUS_PILL = {
   collecting_suggestions: ['warning', 'Suggesting'],
@@ -98,6 +99,7 @@ function Dashboard({ user }) {
   const [pending, setPending] = useState({}); // groupId -> requests
   const [newName, setNewName] = useState('');
   const [newMode, setNewMode] = useState('solo');
+  const [newLayout, setNewLayout] = useState('poster');
   const [code, setCode] = useState('');
   const [inviting, setInviting] = useState(null);
   const [error, setError] = useState('');
@@ -134,7 +136,7 @@ function Dashboard({ user }) {
   const createGroup = async e => {
     e.preventDefault();
     try {
-      const res = await api.post('/groups', { name: newName, watchModel: newMode });
+      const res = await api.post('/groups', { name: newName, watchModel: newMode, layout: newLayout });
       setNewName('');
       flash('Club created. Invite people to bring them in.');
       setInviting(res.data);
@@ -305,6 +307,13 @@ function Dashboard({ user }) {
             <div style={{ marginTop: 6 }}>
               <ModeOptions value={newMode} onChange={setNewMode} label="Default Watch Mode" />
             </div>
+          </div>
+          <div className="field">
+            <span className="subtle">Which club page design do you like better?</span>
+            <div style={{ marginTop: 6 }}>
+              <LayoutOptions value={newLayout} onChange={setNewLayout} />
+            </div>
+            <span className="subtle" style={{ fontSize: 12 }}>You can change it later from the club page.</span>
           </div>
           <button type="submit" className="btn btn-primary" disabled={newName.trim().length < 2}>Create Club</button>
         </form>

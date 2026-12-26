@@ -236,6 +236,7 @@ const COLUMN_MIGRATIONS = [
   `ALTER TABLE movie_suggestions ADD COLUMN vote_average REAL`,
   `ALTER TABLE movie_suggestions ADD COLUMN overview TEXT`,
   `ALTER TABLE video_reviews ADD COLUMN duration_seconds REAL`,
+  `ALTER TABLE groups ADD COLUMN club_layout TEXT DEFAULT 'poster'`,
 ];
 
 // Data fixes for databases written by the old status logic

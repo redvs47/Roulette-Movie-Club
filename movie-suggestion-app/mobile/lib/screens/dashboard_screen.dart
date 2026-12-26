@@ -15,6 +15,7 @@ import 'auth_screen.dart' show BrandMark;
 import '../widgets/common.dart';
 import '../util/watch_modes.dart';
 import 'profile_screen.dart';
+import 'club_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -120,9 +121,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _openClub(Group g) async {
+    final result = await Navigator.of(context).push<ClubPageResult>(MaterialPageRoute(builder: (_) => ClubScreen(group: g)));
+    if (!mounted) return;
+    if (result == ClubPageResult.startNight) {
+      await _startSession(g);
+    } else {
+      _load();
+    }
+  }
+
   Future<void> _showCreate() async {
     final name = TextEditingController();
     var mode = 'solo';
+    var layout = 'poster';
     final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -139,6 +151,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Text('Default Watch Mode', style: TextStyle(color: AppColors.text2)),
             const SizedBox(height: AppSpace.sm),
             ModePicker(value: mode, onChanged: (v) => setSheet(() => mode = v)),
+            const SizedBox(height: AppSpace.lg),
+            Text('Which Club Page Design Do You Like Better?', style: TextStyle(color: AppColors.text2)),
+            const SizedBox(height: AppSpace.sm),
+            LayoutPicker(value: layout, onChanged: (v) => setSheet(() => layout = v)),
+            const SizedBox(height: AppSpace.xs),
+            Text('You can change it later from the club page.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
             const SizedBox(height: AppSpace.xl),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -151,7 +169,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
     if (created == true && name.text.trim().length >= 2) {
       try {
-        final club = await _api.createGroup(name.text.trim(), mode);
+        final club = await _api.createGroup(name.text.trim(), mode, layout: layout);
         await _load();
         if (mounted) await _openInvite(club);
       } on ApiException catch (e) {
@@ -400,6 +418,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 padding: const EdgeInsets.only(bottom: AppSpace.lg),
                 child: _GroupCard(
                   group: g,
+                  onClub: () => _openClub(g),
                   muted: _muted[g.id] ?? false,
                   onOpen: g.activeSessionId == null ? null : () => _openSession(g.activeSessionId!),
                   onStart: () => _startSession(g),
@@ -765,6 +784,7 @@ class _GroupCard extends StatelessWidget {
   final bool muted;
   final VoidCallback? onOpen;
   final VoidCallback onStart;
+  final VoidCallback onClub;
   final VoidCallback onInvite;
   final ValueChanged<bool> onMute;
 
@@ -774,14 +794,18 @@ class _GroupCard extends StatelessWidget {
       required this.onOpen,
       required this.onStart,
       required this.onInvite,
-      required this.onMute});
+      required this.onMute,
+      required this.onClub});
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final canStart = group.memberCount >= 2;
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onClub,
+        child: Padding(
         padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,6 +857,7 @@ class _GroupCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -932,7 +957,7 @@ class _Sheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
           AppSpace.xl, AppSpace.xl, AppSpace.xl, AppSpace.xl + MediaQuery.of(context).viewInsets.bottom),
       child: Column(

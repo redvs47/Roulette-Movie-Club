@@ -46,6 +46,23 @@ void main() {
     expect(y.clubs, isNotEmpty);
   });
 
+  test('the demo club page has members, a movie night, history with reviews, and a leader-only design choice', () async {
+    final a = demoApi();
+    final p = await a.getClubPage(1);
+    expect(p.layout, 'poster');
+    expect(p.isLeader, isTrue);
+    expect(p.members.first, 'Ruben');
+    expect(p.active, isNotNull);
+    expect(p.history, isNotEmpty);
+    expect(p.history.any((h) => h.reviewText != null), isTrue);
+    await a.setClubLayout(1, 'stubs');
+    expect((await a.getClubPage(1)).isStubs, isTrue);
+    expect((await a.getClubPage(2)).isStubs, isTrue);
+    expect(() => a.setClubLayout(2, 'poster'), throwsA(isA<ApiException>()));
+    final g = await a.createGroup('Test Club', 'solo', layout: 'stubs');
+    expect((await a.getClubPage(g.id)).isStubs, isTrue);
+  });
+
   testWidgets('tapping a watched movie opens a pop-up with the full review', (tester) async {
     final movie = WatchedMovie(sessionId: 1, groupId: 1, groupName: 'Friday Night Picks', title: 'Midnight Ferry', stars: 4,
         review: 'That last scene on the dock got me. The middle drags a little, but the ending makes up for it.');

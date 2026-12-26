@@ -401,6 +401,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const name = String(req.body.name || '').trim();
     if (name.length < 2 || name.length > 50) throw new HttpError(400, 'Group name must be between 2 and 50 characters');
     const watchModel = WATCH_MODELS.includes(req.body.watchModel) ? req.body.watchModel : 'solo';
+    const layout = ['poster', 'stubs'].includes(req.body.layout) ? req.body.layout : 'poster';
 
     const group = await db.transaction(async () => {
       let inviteCode;
@@ -409,11 +410,11 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         if (!(await db.getAsync('SELECT 1 FROM groups WHERE invite_code = ?', [inviteCode]))) break;
       }
       const { lastID } = await db.runAsync(
-        'INSERT INTO groups (name, created_by, invite_code, default_watch_model) VALUES (?, ?, ?, ?)',
-        [name, req.user.id, inviteCode, watchModel]
+        'INSERT INTO groups (name, created_by, invite_code, default_watch_model, club_layout) VALUES (?, ?, ?, ?, ?)',
+        [name, req.user.id, inviteCode, watchModel, layout]
       );
       await db.runAsync('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)', [lastID, req.user.id]);
-      return { id: lastID, name, invite_code: inviteCode, invite_url: inviteUrl(inviteCode), default_watch_model: watchModel };
+      return { id: lastID, name, invite_code: inviteCode, invite_url: inviteUrl(inviteCode), default_watch_model: watchModel, club_layout: layout };
     });
 
     res.status(201).json({ ...group, is_leader: 1, member_count: 1, message: 'Group created successfully' });
@@ -954,6 +955,122 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     res.json(rows.map(watchedRow));
   }));
 
+  // One club's year: movies, average rating, best picker, top-rated movie
+  async function clubYear(groupId, y) {
+    const avg = list => list.length ? Math.round((list.reduce((t, x) => t + x, 0) / list.length) * 10) / 10 : null;
+    const nights = await db.allAsync(
+      `SELECT ms.id, s.movie_title, s.poster_path, pu.username AS picker,
+              (SELECT AVG(stars) FROM movie_ratings r WHERE r.session_id = ms.id) AS average
+         FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+         LEFT JOIN users pu ON pu.id = s.user_id
+        WHERE ms.group_id = ? AND ms.status IN ('watching', 'closed') AND strftime('%Y', ms.created_at) = ?`,
+      [groupId, String(y)]);
+    const rated = nights.filter(n => n.average != null);
+    const byPicker = {};
+    for (const n of rated) if (n.picker) (byPicker[n.picker] = byPicker[n.picker] || []).push(n.average);
+    const best = Object.entries(byPicker)
+      .map(([name, list]) => ({ username: displayName(name), average: avg(list), picks: list.length }))
+      .sort((a, b) => b.average - a.average || b.picks - a.picks)[0] || null;
+    const top = [...rated].sort((a, b) => b.average - a.average)[0];
+    return {
+      movies: nights.length,
+      average: avg(rated.map(n => n.average)),
+      best_picker: best,
+      top_movie: top ? { title: top.movie_title, poster_path: top.poster_path, average: Math.round(top.average * 10) / 10 } : null,
+    };
+  }
+
+  const CLUB_LAYOUTS = ['poster', 'stubs'];
+
+  // The leader picks how the club page looks for everyone in the club
+  app.put('/api/groups/:groupId/layout', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
+    const layout = req.body && req.body.layout;
+    if (!CLUB_LAYOUTS.includes(layout)) throw new HttpError(400, 'Layout must be poster or stubs');
+    await db.runAsync('UPDATE groups SET club_layout = ? WHERE id = ?', [layout, req.group.id]);
+    res.json({ layout });
+  }));
+
+  // Everything the club page shows, in one call
+  app.get('/api/groups/:groupId/page', authenticateToken, requireGroupMember, ah(async (req, res) => {
+    const g = req.group;
+    const me = req.user.id;
+    const members = await db.allAsync(
+      `SELECT u.id, u.username FROM group_members gm JOIN users u ON u.id = gm.user_id
+        WHERE gm.group_id = ? ORDER BY (u.id = ?) DESC, gm.joined_at, u.id`, [g.id, g.created_by]);
+    const leader = members.find(m => m.id === g.created_by);
+    const active = await db.getAsync(
+      `${SESSION_SELECT} WHERE ms.group_id = ? AND ms.status != 'closed' ORDER BY ms.created_at DESC, ms.id DESC LIMIT 1`, [g.id]);
+    let activeOut = null;
+    if (active) {
+      const counts = await db.getAsync(
+        `SELECT (SELECT COUNT(*) FROM user_watch_status WHERE session_id = @s AND has_watched = 1) AS watched,
+                (SELECT COUNT(*) FROM movie_suggestions WHERE session_id = @s) AS suggestions,
+                (SELECT COUNT(DISTINCT user_id) FROM time_votes v JOIN time_vote_slots t ON t.id = v.slot_id WHERE t.session_id = @s) AS voters`,
+        { '@s': active.id });
+      activeOut = {
+        ...active,
+        picked_by: active.selected_movie_id
+          ? displayName((await db.getAsync('SELECT u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [active.selected_movie_id]) || {}).username || '')
+          : null,
+        watched_count: counts.watched,
+        suggestion_count: counts.suggestions,
+        voter_count: counts.voters,
+        slots: active.status === 'voting' ? await slotsWithVotes(active.id, me) : [],
+      };
+    }
+    const past = await db.allAsync(
+      `SELECT ms.id AS session_id, ms.status, s.movie_title, s.poster_path, s.tmdb_id, pu.username AS picked_by,
+              COALESCE(ms.scheduled_watch_time, ms.deadline_date, ms.created_at) AS watched_on,
+              (SELECT AVG(stars) FROM movie_ratings r WHERE r.session_id = ms.id) AS average,
+              (SELECT COUNT(*) FROM movie_ratings r WHERE r.session_id = ms.id) AS rating_count,
+              (SELECT COALESCE(has_watched, 0) FROM user_watch_status w WHERE w.session_id = ms.id AND w.user_id = @me) AS me_watched,
+              EXISTS (SELECT 1 FROM movie_ratings r WHERE r.session_id = ms.id AND r.user_id = @me) AS me_rated
+         FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+         LEFT JOIN users pu ON pu.id = s.user_id
+        WHERE ms.group_id = @g AND ms.id != @active
+        ORDER BY ms.created_at DESC, ms.id DESC LIMIT 50`,
+      { '@g': g.id, '@me': me, '@active': active ? active.id : 0 });
+    const history = [];
+    for (const p of past) {
+      const canRead = Boolean(p.me_watched || p.me_rated);
+      const review = canRead ? await db.getAsync(
+        `SELECT u.username, r.stars, r.review FROM movie_ratings r JOIN users u ON u.id = r.user_id
+          WHERE r.session_id = ? AND r.review IS NOT NULL AND r.review != '' ORDER BY r.stars DESC, r.updated_at DESC LIMIT 1`,
+        [p.session_id]) : null;
+      history.push({
+        session_id: p.session_id,
+        status: p.status,
+        movie_title: p.movie_title,
+        poster_path: p.poster_path,
+        tmdb_id: p.tmdb_id,
+        picked_by: p.picked_by ? displayName(p.picked_by) : null,
+        watched_on: p.watched_on,
+        average: p.average == null ? null : Math.round(p.average * 10) / 10,
+        rating_count: p.rating_count,
+        top_review: review ? { username: displayName(review.username), stars: review.stars, text: review.review } : null,
+      });
+    }
+    const year = new Date().getUTCFullYear();
+    res.json({
+      group: {
+        id: g.id,
+        name: g.name,
+        layout: CLUB_LAYOUTS.includes(g.club_layout) ? g.club_layout : 'poster',
+        default_watch_model: g.default_watch_model || 'solo',
+        created_at: g.created_at,
+        is_leader: req.isLeader ? 1 : 0,
+        invite_code: g.invite_code,
+        invite_url: inviteUrl(g.invite_code),
+        leader: leader ? displayName(leader.username) : null,
+        member_count: members.length,
+      },
+      members: members.map(m => ({ id: m.id, username: displayName(m.username) })),
+      active: activeOut,
+      history,
+      year: { year, ...(await clubYear(g.id, year)) },
+    });
+  }));
+
   // Year in Review: my year, and each of my clubs' year
   app.get('/api/me/year', authenticateToken, ah(async (req, res) => {
     const year = req.query.year ? Number(req.query.year) : new Date().getUTCFullYear();
@@ -970,33 +1087,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const groups = await db.allAsync(
       `SELECT g.id, g.name FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name COLLATE NOCASE`, [me]);
     const clubs = [];
-    for (const g of groups) {
-      const nights = await db.allAsync(
-        `SELECT ms.id, s.movie_title, s.poster_path, s.user_id AS picker_id, pu.username AS picker,
-                (SELECT AVG(stars) FROM movie_ratings r WHERE r.session_id = ms.id) AS average
-           FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
-           LEFT JOIN users pu ON pu.id = s.user_id
-          WHERE ms.group_id = ? AND ms.status IN ('watching', 'closed') AND strftime('%Y', ms.created_at) = ?`,
-        [g.id, y]);
-      const ratedNights = nights.filter(n => n.average != null);
-      const byPicker = {};
-      for (const n of ratedNights) {
-        if (!n.picker) continue;
-        (byPicker[n.picker] = byPicker[n.picker] || []).push(n.average);
-      }
-      const best = Object.entries(byPicker)
-        .map(([name, list]) => ({ username: displayName(name), average: avg(list), picks: list.length }))
-        .sort((a, b) => b.average - a.average || b.picks - a.picks)[0] || null;
-      const top = ratedNights.sort((a, b) => b.average - a.average)[0];
-      clubs.push({
-        group_id: g.id,
-        name: g.name,
-        movies: nights.length,
-        average: avg(ratedNights.map(n => n.average)),
-        best_picker: best,
-        top_movie: top ? { title: top.movie_title, poster_path: top.poster_path, average: Math.round(top.average * 10) / 10 } : null,
-      });
-    }
+    for (const g of groups) clubs.push({ group_id: g.id, name: g.name, ...(await clubYear(g.id, y)) });
     res.json({
       year,
       watched_count: watched.length,

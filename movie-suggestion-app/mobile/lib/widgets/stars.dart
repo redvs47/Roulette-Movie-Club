@@ -58,3 +58,12 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 
 /// "Dec 19, 2026"
 String shortDate(DateTime? d) => d == null ? '' : '${_months[d.month - 1]} ${d.day}, ${d.year}';
+
+const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// "Fri, Jan 2 · 8 PM" or "Sat, Jan 3 · 7:30 PM"
+String formatSlot(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute == 0 ? '' : ':${d.minute.toString().padLeft(2, '0')}';
+  return '${_days[d.weekday - 1]}, ${_months[d.month - 1]} ${d.day} · $h$m ${d.hour < 12 ? 'AM' : 'PM'}';
+}

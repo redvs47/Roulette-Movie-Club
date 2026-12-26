@@ -130,8 +130,13 @@ class ApiService {
   Future<List<Group>> getGroups() async =>
       ((await get('/groups')) as List).map((g) => Group.fromJson(Map<String, dynamic>.from(g))).toList();
 
-  Future<Group> createGroup(String name, String watchModel) async =>
-      Group.fromJson(Map<String, dynamic>.from(await post('/groups', {'name': name, 'watchModel': watchModel}) as Map));
+  Future<Group> createGroup(String name, String watchModel, {String layout = 'poster'}) async => Group.fromJson(
+      Map<String, dynamic>.from(await post('/groups', {'name': name, 'watchModel': watchModel, 'layout': layout}) as Map));
+
+  Future<ClubPage> getClubPage(int groupId) async =>
+      ClubPage.fromJson(Map<String, dynamic>.from(await get('/groups/$groupId/page')));
+
+  Future<void> setClubLayout(int groupId, String layout) => put('/groups/$groupId/layout', {'layout': layout});
 
   /// Asks to join with an invite link or its token
   Future<String> joinGroup(String inviteCode) async {

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { DEADLINE_OPTIONS } from '../lib/session';
 import ClubArt from './ClubArt';
@@ -39,7 +40,7 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <ClubArt name={group.name} size={56} />
         <div className="grow">
-          <h2 style={{ marginBottom: 4 }}>{group.name}</h2>
+          <h2 style={{ marginBottom: 4 }}><Link to={`/club/${group.id}`} className="club-link">{group.name}</Link></h2>
           <div className="row" style={{ gap: 8 }}>
             <span className="subtle">{group.member_count} member{Number(group.member_count) === 1 ? '' : 's'}</span>
             {isLeader && <span className="pill accent">Leader</span>}

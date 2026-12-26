@@ -17,7 +17,7 @@ class DemoBackend {
 
   late final List<Map<String, dynamic>> groups = [
     {'id': 1, 'name': 'Friday Night Picks', 'created_by': 1, 'invite_code': 'fNp7Kq2xRm', 'default_watch_model': 'solo', 'members': [1, 2, 3, 4, 5]},
-    {'id': 2, 'name': 'Anime Nation Watch Club', 'created_by': 3, 'invite_code': 'aN9mWc4Lzt', 'default_watch_model': 'party', 'members': [1, 2, 3, 4]},
+    {'id': 2, 'name': 'Anime Nation Watch Club', 'created_by': 3, 'invite_code': 'aN9mWc4Lzt', 'default_watch_model': 'party', 'members': [1, 2, 3, 4], 'club_layout': 'stubs'},
     {'id': 3, 'name': 'Family Movie Sundays', 'created_by': 1, 'invite_code': 'sUn5dHy8Pe', 'default_watch_model': 'solo', 'members': [1, 5]},
     // Not one of yours: paste reelsociety.example/join/hRr6vGx3Nq into "Join another club" to see the join screen
     {'id': 4, 'name': 'Horror Hangout', 'created_by': 6, 'invite_code': 'hRr6vGx3Nq', 'default_watch_model': 'party', 'members': [2, 5, 6]},
@@ -140,6 +140,60 @@ class DemoBackend {
     }
     out.sort((a, b) => '${b['watched_at']}'.compareTo('${a['watched_at']}'));
     return out;
+  }
+
+  Map<String, dynamic> _clubPage(int gid) {
+    final g = _group(gid);
+    if (!(g['members'] as List).contains(meId)) throw _DemoError(403, 'Not a member of this group');
+    final memberIds = [g['created_by'] as int, ...(g['members'] as List).cast<int>().where((u) => u != g['created_by'])];
+    final a = _activeFor(gid);
+    Map<String, dynamic>? active;
+    if (a != null) {
+      final j = _sessionJson(a);
+      final sid = a['id'] as int;
+      final pick = a['selected_movie_id'] == null ? null : suggestions[sid]!.firstWhere((x) => x['id'] == a['selected_movie_id']);
+      active = {
+        ...j,
+        'picked_by': pick?['username'],
+        'watched_count': (watch[sid] ?? {}).values.where((v) => v['has_watched'] == 1).length,
+        'suggestion_count': suggestions[sid]!.length,
+        'voter_count': slots.where((x) => x['session_id'] == sid).expand((x) => x['votes'] as Set<int>).toSet().length,
+        'slots': a['status'] == 'voting' ? slots.where((x) => x['session_id'] == sid).map((x) => {
+              'id': x['id'], 'proposed_time': x['proposed_time'], 'vote_count': (x['votes'] as Set<int>).length,
+              'my_vote': (x['votes'] as Set<int>).contains(meId) ? 1 : 0, 'voters': [for (final u in x['votes'] as Set<int>) users[u]],
+            }).toList() : [],
+      };
+    }
+    final history = sessions.values
+        .where((s) => s['group_id'] == gid && s['id'] != a?['id'] && s['selected_movie_id'] != null)
+        .toList()
+      ..sort((x, y) => '${y['created_at']}'.compareTo('${x['created_at']}'));
+    final year = (_year()['clubs'] as List).cast<Map<String, dynamic>>().firstWhere((c) => c['group_id'] == gid);
+    return {
+      'group': {
+        'id': gid, 'name': g['name'], 'layout': g['club_layout'] ?? 'poster', 'default_watch_model': g['default_watch_model'],
+        'is_leader': g['created_by'] == meId ? 1 : 0, 'invite_code': g['invite_code'], 'invite_url': _inviteUrl(g['invite_code'] as String),
+        'leader': users[g['created_by']], 'member_count': memberIds.length, 'created_at': _iso(_now.subtract(const Duration(days: 280))),
+      },
+      'members': [for (final u in memberIds) {'id': u, 'username': users[u]}],
+      'active': active,
+      'history': history.map((s) {
+        final sid = s['id'] as int;
+        final pick = suggestions[sid]!.firstWhere((x) => x['id'] == s['selected_movie_id']);
+        final r = ratings[sid] ?? {};
+        final canRead = _watched(sid, meId);
+        final withText = r.entries.where((e) => (e.value['review'] ?? '').toString().isNotEmpty).toList()
+          ..sort((x, y) => (y.value['stars'] as int).compareTo(x.value['stars'] as int));
+        return {
+          'session_id': sid, 'status': s['status'], 'movie_title': pick['movie_title'], 'poster_path': pick['poster_path'],
+          'picked_by': pick['username'], 'watched_on': s['scheduled_watch_time'] ?? s['deadline_date'] ?? s['created_at'],
+          'average': r.isEmpty ? null : (r.values.fold<int>(0, (t, x) => t + (x['stars'] as int)) / r.length * 10).round() / 10,
+          'rating_count': r.length,
+          'top_review': !canRead || withText.isEmpty ? null : {'username': users[withText.first.key], 'stars': withText.first.value['stars'], 'text': withText.first.value['review']},
+        };
+      }).toList(),
+      'year': {'year': DateTime.now().year, ...year},
+    };
   }
 
   Map<String, dynamic> _year() {
@@ -284,7 +338,8 @@ class DemoBackend {
       if (seg.length == 1 && method == 'POST') {
         final id = groups.length + 1;
         final code = 'dEmo${1000 + id}Xq';
-        groups.add({'id': id, 'name': body['name'] ?? 'New club', 'created_by': meId, 'invite_code': code, 'default_watch_model': body['watchModel'] ?? 'solo', 'members': [meId]});
+        groups.add({'id': id, 'name': body['name'] ?? 'New club', 'created_by': meId, 'invite_code': code, 'default_watch_model': body['watchModel'] ?? 'solo', 'members': [meId],
+          'club_layout': body['layout'] == 'stubs' ? 'stubs' : 'poster'});
         return {'id': id, 'name': body['name'] ?? 'New club', 'created_by': meId, 'invite_code': code, 'invite_url': _inviteUrl(code),
           'default_watch_model': body['watchModel'] ?? 'solo', 'is_leader': 1, 'member_count': 1};
       }
@@ -297,6 +352,14 @@ class DemoBackend {
         return {'message': 'Join request sent. Waiting for approval.', 'groupName': g['name']};
       }
       final gid = n(1);
+      if (seg.length == 3 && seg[2] == 'page') return _clubPage(gid);
+      if (seg.length == 3 && seg[2] == 'layout') {
+        final g = _group(gid);
+        if (g['created_by'] != meId) throw _DemoError(403, 'Only the group leader can do that');
+        if (body['layout'] != 'poster' && body['layout'] != 'stubs') throw _DemoError(400, 'Layout must be poster or stubs');
+        g['club_layout'] = body['layout'];
+        return {'layout': body['layout']};
+      }
       if (seg.length == 3 && seg[2] == 'pending') return pending.where((p) => p['group_id'] == gid).toList();
       if (seg.length == 5 && seg[2] == 'pending') {
         final p = pending.firstWhere((x) => x['id'] == n(3));

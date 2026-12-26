@@ -765,3 +765,45 @@ test('my watched list and Year in Review include my rating and review', async ()
   assert.ok(y.data.clubs[0].best_picker.username);
   assert.equal((await call('GET', '/api/me/year?year=abc', c.leader.token)).status, 400);
 });
+
+// ==================== CLUB PAGE ====================
+test('a new club starts with the design its creator picked, and only the leader can change it', async () => {
+  const lead = await user('lead');
+  const g = await call('POST', '/api/groups', lead.token, { name: 'Stub Club', layout: 'stubs' });
+  assert.equal(g.status, 201);
+  assert.equal(g.data.club_layout, 'stubs');
+  const page = await call('GET', `/api/groups/${g.data.id}/page`, lead.token);
+  assert.equal(page.data.group.layout, 'stubs');
+  const plain = await call('POST', '/api/groups', lead.token, { name: 'Plain Club', layout: 'nonsense' });
+  assert.equal(plain.data.club_layout, 'poster');
+
+  const c = await club(1);
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/layout`, c.members[0].token, { layout: 'stubs' })).status, 403);
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/layout`, c.leader.token, { layout: 'wide' })).status, 400);
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/layout`, c.leader.token, { layout: 'stubs' })).status, 200);
+  const after = await call('GET', `/api/groups/${c.group.id}/page`, c.members[0].token);
+  assert.equal(after.data.group.layout, 'stubs');
+});
+
+test('the club page shows the movie night, members, past picks with ratings, and the year', async () => {
+  const c = await pickedSession();
+  const page = await call('GET', `/api/groups/${c.group.id}/page`, c.members[0].token);
+  assert.equal(page.status, 200, JSON.stringify(page.data));
+  assert.equal(page.data.members.length, 2);
+  assert.equal(page.data.members[0].id, c.leader.id, 'the leader is listed first');
+  assert.equal(page.data.active.id, c.sessionId);
+  assert.ok(page.data.active.selected_movie_title);
+  assert.deepEqual(page.data.history, []);
+  // Close it after ratings; it moves to the history with its average and a review
+  await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 5, review: 'Loved it' });
+  await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.members[0].token, { stars: 3 });
+  await call('POST', `/api/sessions/${c.sessionId}/close`, c.leader.token);
+  const later = await call('GET', `/api/groups/${c.group.id}/page`, c.members[0].token);
+  assert.equal(later.data.active, null);
+  assert.equal(later.data.history.length, 1);
+  assert.equal(later.data.history[0].average, 4);
+  assert.equal(later.data.history[0].top_review.text, 'Loved it');
+  assert.equal(later.data.year.movies, 1);
+  const outsider = await user('out');
+  assert.equal((await call('GET', `/api/groups/${c.group.id}/page`, outsider.token)).status, 403);
+});
