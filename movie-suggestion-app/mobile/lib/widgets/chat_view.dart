@@ -8,6 +8,8 @@ import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import 'night_extras.dart';
+import 'reviews_sheet.dart';
 import '../util/session_logic.dart';
 import 'common.dart';
 import 'review_recorder.dart' show localVideoSeconds;
@@ -19,9 +21,11 @@ class ChatView extends StatefulWidget {
   final MovieSession session;
   final bool unlocked;
   final bool canReview;
+  final bool needsWatchFirst;
   final VoidCallback onGoReview;
 
-  const ChatView({super.key, required this.session, required this.unlocked, required this.canReview, required this.onGoReview});
+  const ChatView(
+      {super.key, required this.session, required this.unlocked, required this.canReview, this.needsWatchFirst = false, required this.onGoReview});
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -142,16 +146,46 @@ class _ChatViewState extends State<ChatView> {
         icon: Icons.lock_outline,
         title: 'Reviews and Chat Are Locked',
         message: '${_reviewCount > 0 ? '$_reviewCount review${_reviewCount == 1 ? ' is' : 's are'} waiting. ' : ''}'
-            "Post your own video review to see everyone else's and join the conversation.",
-        action: widget.canReview ? ElevatedButton(onPressed: widget.onGoReview, child: const Text('Record My Review')) : null,
+            '${widget.needsWatchFirst ? "Once you watch it, mark it as watched and send in your video review. Then you can see everyone else's and join the discussion." : "Send in your video review to see everyone else's and join the discussion."}',
+        action: widget.canReview
+            ? ElevatedButton(onPressed: widget.onGoReview, child: const Text('Record My Review'))
+            : widget.needsWatchFirst
+                ? OutlinedButton(onPressed: widget.onGoReview, child: const Text('Go to Mark as Watched'))
+                : null,
       );
     }
 
     final me = context.read<AuthService>().user?.id;
     final closed = widget.session.status == 'closed';
     final loc = MaterialLocalizations.of(context);
+    final isLeader = widget.session.isLeader;
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, 0),
+          child: Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.video_library_outlined),
+                label: const Text('Video Reviews'),
+                onPressed: () => showReviewsSheet(context, widget.session),
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.local_fire_department_outlined),
+                label: const Text('Hot Take'),
+                onPressed: () => showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  builder: (_) => SingleChildScrollView(padding: const EdgeInsets.all(AppSpace.lg), child: HotTakeCard(session: widget.session)),
+                ),
+              ),
+            ),
+          ]),
+        ),
         Expanded(
           child: _messages.isEmpty
               ? Center(child: Text('No messages yet. Say something about the movie.', style: TextStyle(color: AppColors.text2)))
@@ -183,7 +217,33 @@ class _ChatViewState extends State<ChatView> {
                             padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 2),
                             child: Text('Video Review', style: TextStyle(color: AppColors.accentText, fontSize: 12, fontWeight: FontWeight.w800)),
                           ),
-                        _Bubble(message: m, mine: mine),
+                        GestureDetector(
+                          onLongPress: m.isReview
+                              ? null
+                              : () => showPostActions(
+                                    context,
+                                    kind: 'chat',
+                                    id: m.id,
+                                    authorId: m.userId,
+                                    authorName: m.username,
+                                    isLeader: isLeader,
+                                    onRemove: () async {
+                                      await _api.delete('/sessions/${widget.session.id}/chat/${m.id}');
+                                      if (mounted) setState(() => _messages.removeWhere((x) => x.id == m.id));
+                                    },
+                                    onChanged: () {
+                                      setState(() {
+                                        _messages.clear();
+                                        _lastId = 0;
+                                      });
+                                      _load();
+                                    },
+                                  ),
+                          child: Semantics(
+                            hint: m.isReview ? null : 'Long press for options',
+                            child: _Bubble(message: m, mine: mine),
+                          ),
+                        ),
                         const SizedBox(height: AppSpace.sm),
                       ],
                     );

@@ -9,6 +9,7 @@ import '../config/app_config.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import 'common.dart';
 import '../util/session_logic.dart';
 import 'club_art.dart';
 import '../util/watch_modes.dart';
@@ -333,5 +334,58 @@ class _JoinPreviewState extends State<_JoinPreview> {
         ]),
       ),
     );
+  }
+}
+
+/// Opening a guest pass: whose movie night it is, then joining just that night.
+/// Returns the movie night's id once joined.
+Future<int?> showGuestPassPreview(BuildContext context, String code) async {
+  final api = context.read<ApiService>();
+  Map<String, dynamic> pass;
+  try {
+    pass = Map<String, dynamic>.from(await api.get('/guest/${Uri.encodeComponent(code)}'));
+  } on ApiException catch (e) {
+    if (context.mounted) showMessage(context, e.message);
+    return null;
+  }
+  if (pass['status'] == 'joined') return pass['session_id'] as int;
+  if (!context.mounted) return null;
+  final go = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('GUEST PASS', style: TextStyle(color: AppColors.highlight, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12)),
+          const SizedBox(height: 4),
+          Text("${pass['club']}'s Movie Night", style: AppColors.current.displayStyle(28)),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            '${pass['invited_by'] != null ? '${pass['invited_by']} invited you' : 'You were invited'}'
+            '${pass['movie_title'] != null ? ' to watch ${pass['movie_title']}' : ' to their next movie night'}. '
+            'You can watch, review and join the discussion for this one night, without joining the club.',
+            style: TextStyle(color: AppColors.text2),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          if (pass['status'] == 'expired')
+            const ErrorBanner('This guest pass has been used or has expired. Ask for a new one.')
+          else
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              child: const Text('Join This Movie Night'),
+            ),
+        ]),
+      ),
+    ),
+  );
+  if (go != true) return null;
+  try {
+    final r = await api.post('/guest/${Uri.encodeComponent(code)}');
+    return r['session_id'] as int;
+  } on ApiException catch (e) {
+    if (context.mounted) showMessage(context, e.message);
+    return null;
   }
 }

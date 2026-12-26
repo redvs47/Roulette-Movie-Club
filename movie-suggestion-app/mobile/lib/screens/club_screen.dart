@@ -10,6 +10,7 @@ import '../util/session_logic.dart';
 import '../util/watch_modes.dart';
 import '../widgets/club_art.dart';
 import '../widgets/common.dart';
+import '../widgets/club_extras.dart';
 import '../widgets/invite_sheet.dart';
 import '../widgets/stars.dart';
 
@@ -117,11 +118,15 @@ class _ClubScreenState extends State<ClubScreen> {
             onSelected: (v) {
               if (v == 'invite') _invite();
               if (v == 'design') _chooseDesign();
+              if (v == 'members' && _page != null) {
+                showMembersSheet(context, _page!, onChanged: _load, onLeft: () => Navigator.of(context).pop());
+              }
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'invite', child: Text('Invite Friends')),
               if (p?.isLeader ?? widget.group.isLeader)
                 const PopupMenuItem(value: 'design', child: Text('Club Page Design')),
+              const PopupMenuItem(value: 'members', child: Text('Members and Leaving')),
             ],
           ),
         ],
@@ -406,6 +411,8 @@ class _ClubScreenState extends State<ClubScreen> {
                     ]),
             ),
             const SizedBox(height: AppSpace.xl),
+            ThemePanel(page: p, onChanged: _load),
+            const SizedBox(height: AppSpace.lg),
             _sectionLabel('Past Picks', trailing: p.history.isEmpty ? null : '${p.history.length} ${p.history.length == 1 ? 'Movie' : 'Movies'}'),
             if (p.history.isEmpty)
               Text('Movies the club watches show up here, with everyone\'s stars.',
@@ -444,6 +451,10 @@ class _ClubScreenState extends State<ClubScreen> {
                 ),
               ),
             const SizedBox(height: AppSpace.xl),
+            HallOfFamePanel(page: p, onOpen: _openNight),
+            const SizedBox(height: AppSpace.lg),
+            PickHistoryPanel(page: p),
+            const SizedBox(height: AppSpace.lg),
             _sectionLabel('This Year'),
             Row(children: [
               _StatTile('${stat.movies}', 'Movies watched'),
@@ -491,6 +502,8 @@ class _ClubScreenState extends State<ClubScreen> {
         if (_error != null) ...[ErrorBanner(_error!, onRetry: _load), const SizedBox(height: AppSpace.md)],
         a == null ? _Panel(child: _emptyNight(p)) : _nowShowing(p, a),
         const SizedBox(height: AppSpace.xl),
+        ThemePanel(page: p, onChanged: _load),
+        const SizedBox(height: AppSpace.lg),
         _sectionLabel('Box Office'),
         _LetterBoard(lines: [
           '${stat.movies} WATCHED',
@@ -498,6 +511,10 @@ class _ClubScreenState extends State<ClubScreen> {
           if (stat.bestPicker != null) '${stat.bestPicker!.toUpperCase()} ${stat.bestPickerAverage}',
         ]),
         const SizedBox(height: AppSpace.xl),
+        HallOfFamePanel(page: p, onOpen: _openNight),
+        const SizedBox(height: AppSpace.lg),
+        PickHistoryPanel(page: p),
+        const SizedBox(height: AppSpace.lg),
         _sectionLabel('Ticket Stubs', trailing: p.history.isEmpty ? null : '${p.history.length} ${p.history.length == 1 ? 'Movie' : 'Movies'}'),
         if (p.history.isEmpty)
           Text('Every movie the club watches gets a stub here, with its stars and a review.',

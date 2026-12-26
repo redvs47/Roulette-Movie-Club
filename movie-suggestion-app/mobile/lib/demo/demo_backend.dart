@@ -315,7 +315,10 @@ class DemoBackend {
   http.Client client() => MockClient((req) async {
         await Future<void>.delayed(Duration(milliseconds: 120 + _rand.nextInt(160)));
         try {
-          final body = req.body.isEmpty ? <String, dynamic>{} : (json.decode(req.body) as Map).cast<String, dynamic>();
+          Map<String, dynamic> body = {};
+          if (req.body.trimLeft().startsWith('{')) {
+            body = (json.decode(req.body) as Map).cast<String, dynamic>();
+          }
           final out = _route(req.method, req.url.path.replaceFirst(RegExp(r'^.*?/api'), ''), req.url.queryParameters, body);
           return http.Response(json.encode(out), 200, headers: {'content-type': 'application/json; charset=utf-8'});
         } on _DemoError catch (e) {
@@ -326,6 +329,8 @@ class DemoBackend {
   dynamic _route(String method, String path, Map<String, String> q, Map<String, dynamic> body) {
     final seg = path.split('/').where((s) => s.isNotEmpty).toList();
     int n(int i) => int.parse(seg[i]);
+    final extra = _extras(method, path, seg, q, body);
+    if (!identical(extra, _none)) return extra;
 
     if (path == '/me/watched') return _watchedList();
     if (path == '/me/year') return _year();
@@ -623,6 +628,263 @@ class DemoBackend {
       ];
     }
     throw _DemoError(404, 'Not in the demo');
+  }
+
+  // ---------- newer features: profile, tastes, safety, club extras, night extras ----------
+  static const _none = Object();
+
+  late final Map<String, dynamic> account = {
+    'id': meId, 'username': 'Ruben', 'email': 'demo@example.com', 'name': 'Ruben', 'real_name': '', 'show_real_name': false,
+    'avatar': {'kind': 'preset', 'id': 'clapper'}, 'profile_visibility': 'club',
+    'all_time': {
+      'movie': {'tmdb_id': 91010, 'title': 'Northbound', 'poster_path': _poster('Northbound'), 'release_year': '2020'},
+      'director': {'id': 7001, 'name': 'Lena Ortiz'},
+      'favorite_genres': [53, 9648, 35],
+      'avoid_genres': [27],
+    },
+  };
+  late final List<Map<String, dynamic>> favorites = [
+    for (final t in ['Northbound', 'Night Market', 'Midnight Ferry']) {'tmdb_id': 91000 + t.length, 'title': t, 'poster_path': _poster(t), 'release_year': '2022'},
+  ];
+  late final List<Map<String, dynamic>> watchlist = [
+    {'tmdb_id': 92001, 'title': 'Copper Kites', 'poster_path': _poster('Copper Kites'), 'release_year': '2018', 'source': 'reel'},
+    {'tmdb_id': 92003, 'title': 'Rainbound', 'poster_path': _poster('Rainbound'), 'release_year': '2024', 'source': 'letterboxd'},
+  ];
+  final Set<int> blocks = {};
+  final Map<int, Map<int, double>> predictions = {101: {2: 4.5, 3: 4.0}};
+  final Map<int, Map<String, dynamic>> hotTakes = {101: {'question': 'Better than the trailer made it look?', 'option_a': 'Better', 'option_b': 'Worse'}};
+  final Map<int, Map<int, String>> hotVotes = {101: {2: 'a', 3: 'a'}};
+  final Map<int, String> playAt = {};
+  Map<String, dynamic>? clubTheme;
+
+  Map<String, dynamic> _avatarFor(int uid) => uid == meId
+      ? Map<String, dynamic>.from(account['avatar'] as Map)
+      : {'kind': 'preset', 'id': ['popcorn', 'reel', 'ticket', 'camera', 'glasses', 'star', 'chair'][uid % 7]};
+
+  dynamic _extras(String method, String path, List<String> seg, Map<String, String> q, Map<String, dynamic> body) {
+    if (path == '/auth/me') return account;
+    if (path == '/me/name') {
+      account['real_name'] = '${body['realName'] ?? ''}'.trim();
+      account['show_real_name'] = body['showRealName'] == true && (account['real_name'] as String).isNotEmpty;
+      account['name'] = account['show_real_name'] == true ? account['real_name'] : account['username'];
+      return account;
+    }
+    if (path == '/me/tastes') {
+      final at = account['all_time'] as Map<String, dynamic>;
+      if (body.containsKey('movie')) at['movie'] = body['movie'];
+      if (body.containsKey('director')) at['director'] = body['director'];
+      if (body.containsKey('favoriteGenres')) at['favorite_genres'] = body['favoriteGenres'] ?? [];
+      if (body.containsKey('avoidGenres')) at['avoid_genres'] = body['avoidGenres'] ?? [];
+      return at;
+    }
+    if (path == '/me/avatar') {
+      if (method == 'DELETE') {
+        account['avatar'] = null;
+      } else if (method == 'PUT') {
+        account['avatar'] = {'kind': 'preset', 'id': body['preset']};
+      } else {
+        throw _DemoError(400, 'Photo uploads are turned off in the demo. Pick a movie avatar instead.');
+      }
+      return {'avatar': account['avatar']};
+    }
+    if (path == '/me/visibility') {
+      account['profile_visibility'] = body['visibility'];
+      return {'visibility': body['visibility']};
+    }
+    if (path == '/me/favorites') {
+      favorites
+        ..clear()
+        ..addAll([for (final f in body['favorites'] as List) {'tmdb_id': f['tmdbId'], 'title': f['title'], 'poster_path': f['posterPath'], 'release_year': f['releaseYear']}]);
+      return favorites;
+    }
+    if (seg.length >= 2 && seg[0] == 'me' && seg[1] == 'watchlist') {
+      if (method == 'POST') {
+        watchlist.insert(0, {'tmdb_id': body['tmdbId'], 'title': body['title'], 'poster_path': body['posterPath'], 'release_year': body['releaseYear'], 'source': 'reel'});
+      }
+      if (method == 'DELETE') watchlist.removeWhere((w) => '${w['tmdb_id']}' == seg[2]);
+      return watchlist;
+    }
+    if (seg.length >= 2 && seg[0] == 'me' && seg[1] == 'blocks') {
+      if (method == 'POST') blocks.add(body['userId'] as int);
+      if (method == 'DELETE') blocks.remove(int.parse(seg[2]));
+      return [for (final b in blocks) {'user_id': b, 'username': users[b], 'avatar': _avatarFor(b)}];
+    }
+    if (path == '/me/password') throw _DemoError(400, 'Passwords are not used in the demo.');
+    if (path == '/me/logout-all') return {'message': 'Signed out on every device'};
+    if (path == '/me/export') return {'exported_at': _iso(DateTime.now()), 'account': account, 'note': 'Demo data only'};
+    if (path == '/me' && method == 'DELETE') throw _DemoError(400, "Accounts can't be deleted in the demo.");
+    if (path == '/feedback') return {'message': 'Thanks! Your feedback was sent.'};
+    if (path == '/reports') return {'message': 'Thanks. The club leader will take a look.'};
+    if (path == '/me/profile') {
+      final mine = [for (final e in ratings.entries) if (e.value.containsKey(meId)) e.value[meId]!['stars'] as int];
+      return {
+        'all_time': account['all_time'],
+        'favorites': favorites,
+        'stats': {
+          'watched': mine.length,
+          'average_rating': mine.isEmpty ? null : (mine.reduce((a, b) => a + b) / mine.length * 10).round() / 10,
+          'favorite_genres': [{'id': 53, 'name': 'Thriller', 'count': 3}, {'id': 35, 'name': 'Comedy', 'count': 2}],
+          'top_director': {'name': 'Lena Ortiz', 'count': 2},
+        },
+        'taste_match': [
+          {'user_id': 3, 'username': 'Maya', 'match': 88, 'shared': 4},
+          {'user_id': 2, 'username': 'Devon', 'match': 75, 'shared': 3},
+        ],
+        'taste_match_min': 3,
+        'badges': [
+          {'id': 'first_spin', 'name': 'First Spin', 'description': 'Suggested a movie for your first movie night', 'earned': true},
+          {'id': 'lucky_pick', 'name': 'Lucky Pick', 'description': 'The wheel landed on your suggestion', 'earned': true},
+          {'id': 'movies_10', 'name': '10 Movies', 'description': 'Watched 10 movies with your clubs', 'earned': false},
+          {'id': 'critic', 'name': 'Critic', 'description': 'Wrote 5 reviews', 'earned': true},
+          {'id': 'horror_month', 'name': 'Survived a Horror Month', 'description': 'Watched every movie in a horror themed month', 'earned': false},
+          {'id': 'movies_50', 'name': '50 Movies', 'description': 'Watched 50 movies with your clubs', 'earned': false},
+        ],
+        'watchlist': watchlist,
+        'letterboxd': {'watched': 214, 'rated': 160, 'watchlist': 1},
+      };
+    }
+    if (seg.length == 2 && seg[0] == 'people') {
+      final uid = users.entries.firstWhere((e) => e.value.toLowerCase() == seg[1].toLowerCase(), orElse: () => const MapEntry(0, '')).key;
+      if (uid == 0) throw _DemoError(404, 'Profile not found');
+      return {
+        'user_id': uid, 'username': users[uid], 'avatar': _avatarFor(uid), 'all_time': {'movie': null, 'director': null, 'favorite_genres': [35, 18]},
+        'favorites': favorites.take(2).toList(), 'watched': 6,
+        'reviews': [
+          for (final e in ratings.entries)
+            if (e.value.containsKey(uid))
+              {'movie_title': _selected(sessions[e.key]!)?['movie_title'], 'poster_path': _selected(sessions[e.key]!)?['poster_path'], 'stars': e.value[uid]!['stars'], 'review': e.value[uid]!['review']},
+        ],
+      };
+    }
+    if (seg.length == 2 && seg[0] == 'tmdb' && seg[1] == 'directors') {
+      return [
+        {'id': 7001, 'name': 'Lena Ortiz', 'known_for': ['Midnight Ferry', 'Northbound']},
+        {'id': 7002, 'name': 'Sam Okafor', 'known_for': ['Low Tide']},
+      ];
+    }
+    if (seg.length == 4 && seg[0] == 'tmdb' && seg[3] == 'trailer') {
+      return {'kind': 'search', 'url': 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent('${q['title'] ?? 'movie'} trailer')}'};
+    }
+    if (seg.length >= 3 && seg[0] == 'guest') {
+      if (method == 'GET') return {'session_id': 101, 'club': 'Friday Night Picks', 'movie_title': 'Midnight Ferry', 'invited_by': 'Maya', 'status': 'joined'};
+      return {'session_id': 101};
+    }
+    if (seg.length >= 3 && seg[0] == 'groups') {
+      final gid = int.tryParse(seg[1]) ?? 0;
+      final g = groups.where((x) => x['id'] == gid).firstOrNull;
+      if (g == null) return _none;
+      final leader = g['created_by'] == meId;
+      switch (seg.sublist(2).join('/')) {
+        case 'theme':
+          if (!leader) throw _DemoError(403, 'Only the group leader can do that');
+          if (body['kind'] == null) {
+            g['theme'] = null;
+            return {'theme': null};
+          }
+          final label = body['kind'] == 'genre'
+              ? const {28: 'Action', 35: 'Comedy', 27: 'Horror', 53: 'Thriller', 18: 'Drama', 9648: 'Mystery', 878: 'Science Fiction', 10749: 'Romance'}[body['value']] ?? 'Genre Month'
+              : body['kind'] == 'decade'
+                  ? 'The ${body['value']}s'
+                  : '${body['label']}';
+          g['theme'] = {'kind': body['kind'], 'value': '${body['value']}', 'label': label, 'until': body['until'] ?? _iso(DateTime.now().add(const Duration(days: 20)))};
+          return {'theme': g['theme']};
+        case 'theme/suggestions':
+          if (g['theme'] == null) return {'theme': null, 'movies': []};
+          return {
+            'theme': g['theme'],
+            'movies': [for (final m in _searchPool) {'tmdb_id': 93000 + _searchPool.indexOf(m), 'title': m[0], 'release_year': '${m[1]}', 'poster_path': _poster(m[0] as String)}],
+          };
+        case 'leader':
+          if (!leader) throw _DemoError(403, 'Only the group leader can do that');
+          g['created_by'] = body['userId'];
+          return {'leader': users[body['userId']]};
+        case 'leave':
+          if (leader && (g['members'] as List).length > 1) throw _DemoError(409, 'Hand leadership to another member first, then you can leave');
+          (g['members'] as List).remove(meId);
+          return {'left': true};
+      }
+      if (seg.length == 4 && seg[2] == 'members' && method == 'DELETE') {
+        (g['members'] as List).remove(int.parse(seg[3]));
+        return {'removed': true};
+      }
+      return _none;
+    }
+    if (seg.length == 2 && seg[0] == 'groups' && method == 'DELETE') {
+      groups.removeWhere((x) => x['id'] == int.parse(seg[1]));
+      return {'deleted': true};
+    }
+    if (seg.length >= 3 && seg[0] == 'sessions') {
+      final sid = int.tryParse(seg[1]) ?? 0;
+      final s = sessions[sid];
+      if (s == null) return _none;
+      final action = seg.sublist(2).join('/');
+      final members = (_group(s['group_id'] as int)['members'] as List).cast<int>();
+      switch (action) {
+        case 'prediction':
+          (predictions[sid] ??= {})[meId] = (body['guess'] as num).toDouble();
+          return {'guess': body['guess']};
+        case 'predictions':
+          final p = predictions[sid] ?? {};
+          final r = ratings[sid] ?? {};
+          final avg = r.isEmpty ? null : (r.values.fold<int>(0, (t, x) => t + (x['stars'] as int)) / r.length * 10).round() / 10;
+          final revealed = avg != null && (s['status'] == 'closed' || r.length >= members.length);
+          final results = !revealed
+              ? []
+              : (p.entries.map((e) => {'user_id': e.key, 'username': users[e.key], 'guess': e.value, 'off_by': ((e.value - avg).abs() * 10).round() / 10}).toList()
+                ..sort((a, b) => (a['off_by'] as num).compareTo(b['off_by'] as num)));
+          if (results.isNotEmpty) {
+            final best = results.first['off_by'];
+            for (final x in results) {
+              x['winner'] = x['off_by'] == best;
+            }
+          }
+          return {
+            'mine': p[meId], 'can_guess': s['selected_movie_id'] != null && (s['status'] == 'watching' || s['status'] == 'voting') && !_watched(sid, meId),
+            'guesses': p.length, 'revealed': revealed, 'average': revealed ? avg : null, 'results': results,
+          };
+        case 'hot-take':
+          if (!(reviewed[sid] ?? {}).contains(meId)) return {'locked': true, 'presets': []};
+          if (method == 'PUT') {
+            hotTakes[sid] = {'question': body['question'], 'option_a': body['optionA'] ?? 'Yes', 'option_b': body['optionB'] ?? 'No'};
+            return hotTakes[sid];
+          }
+          final t = hotTakes[sid];
+          if (t == null) {
+            return {'locked': false, 'take': null, 'presets': [
+              {'question': 'Better than the book?', 'option_a': 'Yes', 'option_b': 'No'},
+              {'question': 'Would you watch it again?', 'option_a': 'Yes', 'option_b': 'No'},
+              {'question': 'Did the ending work?', 'option_a': 'Yes', 'option_b': 'No'},
+            ]};
+          }
+          final v = hotVotes[sid] ?? {};
+          final mine = v[meId];
+          return {
+            'locked': false, 'take': t, 'mine': mine, 'votes': v.length,
+            'results': mine == null ? null : {'a': v.values.where((x) => x == 'a').length, 'b': v.values.where((x) => x == 'b').length},
+          };
+        case 'hot-take/vote':
+          (hotVotes[sid] ??= {})[meId] = '${body['choice']}';
+          return {'choice': body['choice']};
+        case 'play-together':
+          if (method == 'POST') {
+            if (s['watch_model'] != 'party' || s['status'] != 'watching') throw _DemoError(409, 'Press Play Together is for Party Mode nights once the time is set');
+            playAt[sid] = _iso(DateTime.now().add(const Duration(seconds: 10)));
+          }
+          final at = playAt[sid];
+          final live = at != null && DateTime.parse(at).isAfter(DateTime.now().subtract(const Duration(seconds: 60)));
+          return {'play_at': live ? at : null, 'started_by': live ? users[meId] : null, 'server_now': _iso(DateTime.now())};
+        case 'guest-pass':
+          return {'code': 'demoGuestPass_0123456789ab', 'url': 'https://reelsociety.example/guest/demoGuestPass_0123456789ab', 'expires_at': _iso(DateTime.now().add(const Duration(days: 14)))};
+        case 'guests':
+          return [];
+      }
+      if (seg.length == 4 && seg[2] == 'chat' && method == 'DELETE') {
+        chat[sid]?.removeWhere((m) => '${m['id']}' == seg[3]);
+        return {'removed': true};
+      }
+      if (seg.length == 4 && seg[2] == 'guests' && method == 'DELETE') return {'ok': true};
+    }
+    return _none;
   }
 }
 

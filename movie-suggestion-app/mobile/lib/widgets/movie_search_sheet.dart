@@ -10,13 +10,15 @@ import 'common.dart';
 
 /// Bottom sheet with TMDB autocomplete. Pops with the chosen [MovieResult].
 class MovieSearchSheet extends StatefulWidget {
-  const MovieSearchSheet({super.key});
+  final String hint;
+  const MovieSearchSheet({super.key, this.hint = 'Search for a movie to suggest'});
 
-  static Future<MovieResult?> show(BuildContext context) => showModalBottomSheet<MovieResult>(
+  static Future<MovieResult?> show(BuildContext context, {String hint = 'Search for a movie to suggest'}) =>
+      showModalBottomSheet<MovieResult>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        builder: (_) => const FractionallySizedBox(heightFactor: 0.9, child: MovieSearchSheet()),
+        builder: (_) => FractionallySizedBox(heightFactor: 0.9, child: MovieSearchSheet(hint: hint)),
       );
 
   @override
@@ -78,7 +80,7 @@ class _MovieSearchSheetState extends State<MovieSearchSheet> {
             onChanged: _onChanged,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: 'Search for a movie to suggest',
+              hintText: widget.hint,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _loading
                   ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
@@ -115,6 +117,79 @@ class _MovieSearchSheetState extends State<MovieSearchSheet> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Bottom sheet that searches TMDB for directors. Pops with (id, name).
+class DirectorSearchSheet extends StatefulWidget {
+  const DirectorSearchSheet({super.key});
+
+  static Future<(int, String)?> show(BuildContext context) => showModalBottomSheet<(int, String)>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => const FractionallySizedBox(heightFactor: 0.9, child: DirectorSearchSheet()),
+      );
+
+  @override
+  State<DirectorSearchSheet> createState() => _DirectorSearchSheetState();
+}
+
+class _DirectorSearchSheetState extends State<DirectorSearchSheet> {
+  Timer? _debounce;
+  List<Map<String, dynamic>> _results = [];
+  String? _error;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _onChanged(String q) {
+    _query = q.trim();
+    _debounce?.cancel();
+    if (_query.length < 2) {
+      setState(() => _results = []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final r = await context.read<ApiService>().get('/tmdb/directors', {'query': _query});
+        if (mounted) setState(() => _results = (r as List).map((e) => Map<String, dynamic>.from(e)).toList());
+      } on ApiException catch (e) {
+        if (mounted) setState(() => _error = e.message);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+      child: Column(children: [
+        TextField(
+          autofocus: true,
+          onChanged: _onChanged,
+          decoration: const InputDecoration(hintText: 'Search for a director', prefixIcon: Icon(Icons.search)),
+        ),
+        const SizedBox(height: AppSpace.md),
+        if (_error != null) ErrorBanner(_error!),
+        Expanded(
+          child: _results.isEmpty
+              ? Center(child: Text(_query.length < 2 ? 'Type at least 2 letters' : 'No directors found', style: TextStyle(color: AppColors.text2)))
+              : ListView(children: [
+                  for (final d in _results)
+                    ListTile(
+                      title: Text('${d['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: (d['known_for'] as List? ?? []).isEmpty ? null : Text((d['known_for'] as List).join(', ')),
+                      onTap: () => Navigator.pop(context, (int.parse('${d['id']}'), '${d['name']}')),
+                    ),
+                ]),
+        ),
+      ]),
     );
   }
 }

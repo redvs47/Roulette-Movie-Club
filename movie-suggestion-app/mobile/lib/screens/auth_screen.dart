@@ -45,6 +45,7 @@ class _AuthScreenState extends State<AuthScreen> {
       final (token, user) = _register
           ? await api.register(_username.text.trim(), _email.text.trim(), _password.text)
           : await api.login(_username.text.trim(), _password.text);
+      auth.newAccount = _register;
       await auth.setAuth(token, user);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);

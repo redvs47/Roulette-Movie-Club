@@ -8,7 +8,11 @@ class VideoPlayerWidget extends StatefulWidget {
   final String videoUrl;
   final double aspectRatio;
 
-  const VideoPlayerWidget({super.key, required this.videoUrl, this.aspectRatio = 9 / 16});
+  /// WebVTT captions, shown by default and switchable with the CC button
+  final String? captions;
+  final String? label;
+
+  const VideoPlayerWidget({super.key, required this.videoUrl, this.aspectRatio = 9 / 16, this.captions, this.label});
 
   @override
   State<VideoPlayerWidget> createState() => _VideoPlayerWidgetState();
@@ -17,6 +21,7 @@ class VideoPlayerWidget extends StatefulWidget {
 class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   VideoPlayerController? _controller;
   bool _error = false;
+  bool _showCaptions = true;
 
   @override
   void initState() {
@@ -25,7 +30,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   }
 
   Future<void> _init() async {
-    final c = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+    final caps = widget.captions;
+    final c = VideoPlayerController.networkUrl(
+      Uri.parse(widget.videoUrl),
+      closedCaptionFile: caps == null || caps.isEmpty ? null : Future.value(WebVTTCaptionFile(caps)),
+    );
     _controller = c;
     try {
       await c.initialize();
@@ -51,7 +60,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   Widget build(BuildContext context) {
     final c = _controller;
     final ready = c != null && c.value.isInitialized;
-    return ClipRRect(
+    final hasCaptions = (widget.captions ?? '').isNotEmpty;
+    return Semantics(
+      label: widget.label ?? 'Video',
+      hint: ready ? (c.value.isPlaying ? 'Double tap to pause' : 'Double tap to play') : null,
+      child: ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: AspectRatio(
         aspectRatio: ready ? c.value.aspectRatio : widget.aspectRatio,
@@ -68,6 +81,18 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
                       onTap: () => c.value.isPlaying ? c.pause() : c.play(),
                       child: Stack(alignment: Alignment.center, children: [
                         VideoPlayer(c),
+                        if (hasCaptions && _showCaptions)
+                          Positioned(left: 8, right: 8, bottom: 22, child: ClosedCaption(text: c.value.caption.text)),
+                        if (hasCaptions)
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: IconButton(
+                              tooltip: _showCaptions ? 'Hide Captions' : 'Show Captions',
+                              onPressed: () => setState(() => _showCaptions = !_showCaptions),
+                              icon: Icon(_showCaptions ? Icons.closed_caption : Icons.closed_caption_off, color: Colors.white),
+                            ),
+                          ),
                         if (!c.value.isPlaying)
                           Container(
                             decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
@@ -84,6 +109,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
                     ),
         ),
       ),
+    ),
     );
   }
 }

@@ -11,6 +11,7 @@ import '../util/session_logic.dart';
 import '../widgets/calendar_buttons.dart';
 import '../widgets/chat_view.dart';
 import '../widgets/common.dart';
+import '../widgets/night_extras.dart';
 import '../widgets/leader_controls.dart';
 import '../widgets/movie_details_view.dart';
 import '../widgets/movie_search_sheet.dart';
@@ -119,6 +120,35 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
     if (yes == true) await _run(() => _api.suggest(widget.sessionId, movie));
   }
 
+  Future<void> _suggestRewatch() async {
+    final s = _session;
+    if (s == null) return;
+    try {
+      final page = await _api.getClubPage(s.groupId);
+      if (!mounted) return;
+      final pick = await showModalBottomSheet<ClubPick>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) => ListView(padding: const EdgeInsets.all(AppSpace.lg), children: [
+          Text("Your Club's Movies", style: AppColors.current.displayStyle(24)),
+          const SizedBox(height: AppSpace.sm),
+          for (final h in page.history.where((h) => h.tmdbId != null))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Poster(path: h.posterPath, title: '', width: 40, size: 'w92'),
+              title: Text(h.title),
+              onTap: () => Navigator.pop(ctx, h),
+            ),
+        ]),
+      );
+      if (pick == null) return;
+      await _run(() => _api.suggest(widget.sessionId, MovieResult(tmdbId: pick.tmdbId!, title: pick.title, posterPath: pick.posterPath)));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
   Future<void> _veto() async {
     final s = _session;
     if (s == null) return;
@@ -213,11 +243,26 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                 ],
                 const SizedBox(height: AppSpace.lg),
                 if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: AppSpace.lg)],
+                if (s.avoidHits.isNotEmpty && s.status != 'closed') ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpace.md),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface2,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border(left: BorderSide(color: AppColors.warning, width: 3)),
+                    ),
+                    child: Text(
+                        "Heads-up: this pick is ${s.avoidHits.join(' and ')}, which you said you'd rather skip. The club's pick still stands.",
+                        style: TextStyle(color: AppColors.text)),
+                  ),
+                  const SizedBox(height: AppSpace.lg),
+                ],
                 if (s.vetoNotes.isNotEmpty || s.canVeto) ...[
                   _VetoCard(session: s, busy: _spinning, onVeto: _veto),
                   const SizedBox(height: AppSpace.lg),
                 ],
                 if (view.stage == 'voting') VotingPanel(session: s, onChanged: _load),
+                if (view.stage == 'watching' && !s.isSolo) PlayTogetherCard(session: s),
                 if (view.stage == 'watching') WatchPanel(session: s, view: view, onChanged: _load),
                 if (view.stage == 'watching' && view.canReview) ...[
                   const SizedBox(height: AppSpace.lg),
@@ -238,6 +283,10 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                   RatingPanel(sessionId: s.id, myUserId: context.read<AuthService>().user?.id),
                 ],
                 if (view.showCalendar) ...[const SizedBox(height: AppSpace.lg), CalendarButtons(sessionId: s.id)],
+                const SizedBox(height: AppSpace.lg),
+                if (s.isPicked) PredictScoreCard(session: s),
+                if (s.isPicked && (s.status == 'closed' || s.me.hasWatched)) ShareNightButton(session: s),
+                if (view.isLeader && s.status != 'closed') GuestPassCard(session: s),
                 if (view.isLeader && s.status != 'closed') ...[
                   const SizedBox(height: AppSpace.lg),
                   LeaderControls(session: s, onChanged: _load, onRespin: () => _spin(respin: true))
@@ -252,7 +301,11 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
             ],
           ),
           ChatView(
-              session: s, unlocked: view.chatUnlocked, canReview: view.canReview, onGoReview: () => _tabs.animateTo(0)),
+              session: s,
+              unlocked: view.chatUnlocked,
+              canReview: view.canReview,
+              needsWatchFirst: view.needsWatchFirst,
+              onGoReview: () => _tabs.animateTo(0)),
         ],
       ),
     );
@@ -299,12 +352,19 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
           const SizedBox(height: AppSpace.lg),
         ],
         SectionCard(
-          title: mine.isEmpty ? 'Suggest a Movie' : 'Your Pick Is In',
-          child: mine.isEmpty
-              ? ElevatedButton.icon(
-                  onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a Movie'))
-              : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.',
-                  style: TextStyle(color: AppColors.text2)),
+          title: mine.isEmpty ? (s.isRewatch ? 'Bring Back a Favorite' : 'Suggest a Movie') : 'Your Pick Is In',
+          child: s.isGuest
+              ? Text("You're a guest for this movie night, so the club's members pick the movies. You can watch, review and join the discussion.",
+                  style: TextStyle(color: AppColors.text2))
+              : mine.isEmpty
+                  ? (s.isRewatch
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text("It's a Rewatch Night, so pick a movie your club has already watched.", style: TextStyle(color: AppColors.text2)),
+                          const SizedBox(height: AppSpace.sm),
+                          ElevatedButton.icon(onPressed: _suggestRewatch, icon: const Icon(Icons.history), label: const Text("Pick From the Club's Movies")),
+                        ])
+                      : ElevatedButton.icon(onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a Movie')))
+                  : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.', style: TextStyle(color: AppColors.text2)),
         ),
         const SizedBox(height: AppSpace.xl),
         Row(children: [
@@ -333,6 +393,11 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       Text('from ${x.userId == me ? 'you' : x.username}',
                           maxLines: 1, style: TextStyle(color: AppColors.text3, fontSize: 12)),
+                      if (x.meSeen)
+                        Tooltip(
+                          message: "Only you see this. It's from your Letterboxd import.",
+                          child: Text('SEEN IT', style: TextStyle(color: AppColors.text2, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                        ),
                     ]))
                 .toList(),
           ),
@@ -448,6 +513,10 @@ class _StatusRow extends StatelessWidget {
           StatusPill(session.isSolo ? 'Solo Mode' : 'Party Mode'),
           if (session.deadlineDate != null && session.status != 'closed')
             StatusPill.warning(timeLeft(session.deadlineDate)),
+          if (session.isRewatch) const StatusPill('Rewatch Night'),
+          if (session.isGuest) const StatusPill("You're a Guest"),
+          if (session.themeLabel != null && (session.status == 'collecting_suggestions' || session.raw['theme_label'] != null))
+            StatusPill('Theme: ${session.themeLabel}'),
           Text('${session.memberCount} members', style: TextStyle(color: AppColors.text3, fontSize: 13)),
         ]);
   }

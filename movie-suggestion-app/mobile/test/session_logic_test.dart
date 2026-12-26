@@ -23,8 +23,11 @@ void main() {
     test('Solo Mode shows the watch date step and the review form after the pick', () {
       final v = SessionView.of(session({}));
       expect(v.needsWatchDate, isTrue);
-      expect(v.canReview, isTrue);
+      expect(v.canReview, isFalse, reason: 'the video review comes after watching');
+      expect(v.needsWatchFirst, isTrue);
       expect(v.chatUnlocked, isFalse);
+      final watched = SessionView.of(session({'me': {'has_suggested': true, 'has_watched': 1, 'has_reviewed': false}}));
+      expect(watched.canReview, isTrue);
     });
 
     test('reviews in { locked, reviews } shape parse without crashing', () {

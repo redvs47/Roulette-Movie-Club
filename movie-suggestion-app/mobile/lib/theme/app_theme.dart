@@ -60,13 +60,16 @@ class ReelPalette {
         ReelThemeId.programDark => 'program-dark',
       };
 
-  String get displayFont => isMarquee ? 'BigShouldersDisplay' : 'Fraunces';
-  String get bodyFont => isMarquee ? 'InstrumentSans' : 'PublicSans';
+  /// The easy-to-read font from Settings: one clear typeface everywhere
+  static bool easyFont = false;
+
+  String get displayFont => easyFont ? 'AtkinsonHyperlegible' : (isMarquee ? 'BigShouldersDisplay' : 'Fraunces');
+  String get bodyFont => easyFont ? 'AtkinsonHyperlegible' : (isMarquee ? 'InstrumentSans' : 'PublicSans');
   double get buttonRadius => isMarquee ? 10 : 2;
   double get cardRadius => isMarquee ? 14 : 3;
 
   /// Marquee headlines are set in capitals; Program's are not.
-  String headline(String s) => isMarquee ? s.toUpperCase() : s;
+  String headline(String s) => isMarquee && !easyFont ? s.toUpperCase() : s;
   TextStyle displayStyle(double size) =>
       TextStyle(fontFamily: displayFont, fontWeight: FontWeight.w900, fontSize: size, height: 1.05, color: text);
 

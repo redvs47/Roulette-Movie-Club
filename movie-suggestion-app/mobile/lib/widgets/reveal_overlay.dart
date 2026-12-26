@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/api_service.dart';
 
 import '../models/models.dart';
 import '../theme/app_theme.dart';
@@ -63,12 +67,30 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
     });
   }
 
+  String? _trailer;
+
+  // The trailer link is fetched as soon as the wheel lands, so the button is ready
+  Future<void> _loadTrailer() async {
+    final pick = widget.result.selected;
+    final query = '${pick.movieTitle} ${pick.releaseYear ?? ''}'.trim();
+    String? url;
+    if (pick.tmdbId != null) {
+      try {
+        final r = await context.read<ApiService>().get('/tmdb/movie/${pick.tmdbId}/trailer', {'title': query});
+        url = r is Map ? r['url'] as String? : null;
+      } catch (_) {}
+    }
+    url ??= 'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent('$query trailer')}';
+    if (mounted && RegExp(r'^https://(www\.)?youtube\.com/').hasMatch(url)) setState(() => _trailer = url);
+  }
+
   void _finish() {
     if (!mounted) return;
     setState(() {
       _index = _sequence.isEmpty ? 0 : _sequence.length - 1;
       _landed = true;
     });
+    _loadTrailer();
     _land.forward();
     _glow.repeat();
   }
@@ -167,6 +189,15 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                       const SizedBox(height: AppSpace.xs),
                       Text('Suggested by ${pick.username.isEmpty ? 'a club member' : pick.username}', style: TextStyle(color: AppColors.text2)),
                       const SizedBox(height: AppSpace.xl),
+                      if (_trailer != null) ...[
+                        OutlinedButton.icon(
+                          onPressed: () => launchUrl(Uri.parse(_trailer!), mode: LaunchMode.externalApplication),
+                          icon: const Icon(Icons.play_circle_outline),
+                          label: const Text('Watch the Trailer'),
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(220, 52), foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70)),
+                        ),
+                        const SizedBox(height: AppSpace.sm),
+                      ],
                       ElevatedButton(
                         onPressed: _landed ? () => Navigator.pop(context) : null,
                         style: ElevatedButton.styleFrom(minimumSize: const Size(220, 56)),

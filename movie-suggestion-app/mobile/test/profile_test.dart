@@ -20,14 +20,14 @@ void main() {
       ],
     });
     expect(r.myStars, 4);
-    expect(r.ratings[1].username, 'Maya');
+    expect(r.ratings[1].username, 'maya');
     final w = WatchedMovie.fromJson({'session_id': 7, 'group_id': 1, 'group_name': 'Club', 'movie_title': 'Heat', 'watched_at': '2026-12-19 03:00:00', 'stars': 5, 'review': 'Yes', 'picked_by': 'devon'});
-    expect(w.pickedBy, 'Devon');
+    expect(w.pickedBy, 'devon');
     expect(w.watchedAt, isNotNull);
     final y = YearReview.fromJson({'year': 2026, 'watched_count': 3, 'average_rating': 4.3, 'picks': 1, 'top_rated': [], 'clubs': [
       {'group_id': 1, 'name': 'Club', 'movies': 3, 'average': 4.1, 'best_picker': {'username': 'priya', 'average': 4.6}, 'top_movie': {'title': 'Heat'}},
     ]});
-    expect(y.clubs.first.bestPicker, 'Priya');
+    expect(y.clubs.first.bestPicker, 'priya');
     expect(shortDate(DateTime(2026, 12, 19)), 'Dec 19, 2026');
   });
 

@@ -41,8 +41,25 @@ class AuthService extends ChangeNotifier {
   }
 
   bool get isAuthenticated => _token != null && _user != null;
+
+  /// Set right after sign-up, so the app can ask its quick questions once
+  bool newAccount = false;
   String? get token => _token;
   User? get user => _user;
+
+  /// Keeps the stored account current after a profile change
+  Future<void> updateUser(User user) async {
+    _user = user;
+    await _prefs.setString('user', json.encode(user.toJson()));
+    notifyListeners();
+  }
+
+  /// A new login token, as after a password change
+  Future<void> updateToken(String token) async {
+    _token = token;
+    await _store.write(token);
+    notifyListeners();
+  }
 
   Future<void> setAuth(String token, User user) async {
     _token = token;

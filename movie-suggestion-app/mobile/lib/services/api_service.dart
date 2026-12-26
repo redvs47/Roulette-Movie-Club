@@ -89,6 +89,30 @@ class ApiService {
   Future<dynamic> put(String path, Object body) =>
       _send(() => _client.put(_uri(path), headers: _headers(), body: json.encode(body)));
 
+  Future<dynamic> delete(String path, [Object? body]) =>
+      _send(() => _client.delete(_uri(path), headers: _headers(), body: body == null ? null : json.encode(body)));
+
+  /// Sends a picture (profile photo or feedback screenshot) as a form upload
+  Future<dynamic> uploadImage(String path, String field, List<int> bytes, String fileName, [Map<String, String> fields = const {}]) async {
+    final lower = fileName.toLowerCase();
+    final type = lower.endsWith('.png') ? MediaType('image', 'png') : lower.endsWith('.webp') ? MediaType('image', 'webp') : MediaType('image', 'jpeg');
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(_headers(json: false))
+      ..fields.addAll(fields)
+      ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: fileName, contentType: type));
+    return _send(() async => http.Response.fromStream(await _client.send(req)));
+  }
+
+  /// A form post with only text fields
+  Future<dynamic> postForm(String path, Map<String, String> fields) async {
+    final req = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(_headers(json: false))
+      ..fields.addAll(fields);
+    return _send(() async => http.Response.fromStream(await _client.send(req)));
+  }
+
+  Future<User> me() async => User.fromJson(Map<String, dynamic>.from(await get('/auth/me')));
+
   Future<dynamic> _multipart(String path, String filePath, Map<String, String> fields) async {
     final req = http.MultipartRequest('POST', _uri(path))
       ..headers.addAll(_headers(json: false))
@@ -166,9 +190,10 @@ class ApiService {
   Future<void> setMuted(int groupId, bool muted) => post('/groups/$groupId/mute', {'muted': muted});
 
   // ---------- sessions ----------
-  Future<int> createSession(int groupId, {String? watchModel, int? deadlineDays}) async {
+  Future<int> createSession(int groupId, {String? watchModel, int? deadlineDays, bool rewatch = false}) async {
     final d = await post('/sessions', {
       'groupId': groupId,
+      if (rewatch) 'rewatch': true,
       if (watchModel != null) 'watchModel': watchModel,
       if (deadlineDays != null) 'deadlineDuration': deadlineDays,
     });

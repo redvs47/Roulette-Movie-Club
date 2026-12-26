@@ -10,6 +10,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 class AppConfig {
   static const String _override = String.fromEnvironment('API_URL');
 
+  /// Shown in Send Feedback so problems can be matched to a release
+  static const String appVersion = '1.0.0';
+
   /// Server root without /api, e.g. http://10.0.2.2:3001
   static String get apiOrigin {
     if (_override.isNotEmpty) return _override.replaceAll(RegExp(r'/+$'), '');

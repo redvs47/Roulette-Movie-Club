@@ -48,6 +48,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _invite = context.read<PendingInvite>();
       _invite!.addListener(_joinFromLink);
       _joinFromLink();
+      // A brand-new account gets the quick questions, then the tour
+      final auth = context.read<AuthService>();
+      if (auth.newAccount) {
+        auth.newAccount = false;
+        Navigator.pushNamed(context, '/welcome');
+      } else {
+        // Keep the stored account (name, picture, tastes) current
+        context.read<ApiService>().me().then((u) => auth.updateUser(u)).catchError((_) {});
+      }
     });
   }
 
@@ -110,6 +119,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // Shows the club first, then sends the request if they ask to join
   Future<void> _join(String code) async {
+    final guest = code.startsWith('guest:') ? code.substring(6) : guestCodeFromText(code);
+    if (guest != null) {
+      final id = await showGuestPassPreview(context, guest);
+      if (id != null && mounted) {
+        await Navigator.pushNamed(context, '/session/$id');
+        _load();
+      }
+      return;
+    }
     final message = await showJoinPreview(context, code);
     if (message != null && mounted) showMessage(context, message);
   }
@@ -205,12 +223,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
     );
-    if (go == true && normalizeInviteCode(code.text).length >= 6) await _join(code.text);
+    if (go == true && (guestCodeFromText(code.text) != null || normalizeInviteCode(code.text).length >= 6)) await _join(code.text);
   }
 
   Future<void> _startSession(Group g) async {
     var mode = g.defaultWatchModel;
     var deadline = 7;
+    var rewatch = false;
     final go = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -233,6 +252,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       .toList(),
                 ),
               ],
+              const SizedBox(height: AppSpace.sm),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: rewatch,
+                onChanged: (v) => setSheet(() => rewatch = v),
+                title: const Text('Rewatch Night'),
+                subtitle: const Text('Once a year, bring back a movie the club already watched'),
+              ),
             ] else
               Text(
                 "Uses the club's default, ${watchModeInfo(g.defaultWatchModel).name}: ${watchModeInfo(g.defaultWatchModel).description} The leader can change it before the pick.",
@@ -251,7 +278,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (go != true) return;
     try {
       final id = await _api.createSession(g.id,
-          watchModel: g.isLeader ? mode : null, deadlineDays: g.isLeader ? deadline : null);
+          watchModel: g.isLeader ? mode : null, deadlineDays: g.isLeader ? deadline : null, rewatch: g.isLeader && rewatch);
       if (mounted) await Navigator.pushNamed(context, '/session/$id');
       _load();
     } on ApiException catch (e) {

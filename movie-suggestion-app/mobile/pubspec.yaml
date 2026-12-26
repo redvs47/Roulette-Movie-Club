@@ -1,7 +1,7 @@
 name: movie_suggestion_app
 description: Reel Society - suggest, spin, watch and review movies with your club.
 publish_to: 'none'
-version: 2.0.0+2
+version: 1.0.0+3
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -56,6 +56,11 @@ flutter:
           weight: 700
         - asset: assets/fonts/Fraunces-Black.ttf
           weight: 900
+    - family: AtkinsonHyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf
+        - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
+          weight: 700
     - family: PublicSans
       fonts:
         - asset: assets/fonts/PublicSans-Regular.ttf

@@ -34,12 +34,25 @@ class User {
   final String username;
   final String email;
 
-  User({required this.id, required this.username, required this.email});
+  /// Everything the server sent about the account (name choice, picture, tastes)
+  final Map<String, dynamic> raw;
+
+  User({required this.id, required this.username, required this.email, Map<String, dynamic>? raw}) : raw = raw ?? const {};
 
   factory User.fromJson(Map<String, dynamic> j) =>
-      User(id: _int(j['id']), username: displayName(j['username']), email: j['email'] ?? '');
+      User(id: _int(j['id']), username: (j['username'] ?? '').toString(), email: j['email'] ?? '', raw: Map<String, dynamic>.from(j));
 
-  Map<String, dynamic> toJson() => {'id': id, 'username': username, 'email': email};
+  /// The name clubmates see: the username, or their own name if they chose it
+  String get name => displayName((raw['name'] ?? username).toString());
+  String get realName => (raw['real_name'] ?? '').toString();
+  bool get showRealName => raw['show_real_name'] == true;
+  Map<String, dynamic>? get avatar => raw['avatar'] is Map ? Map<String, dynamic>.from(raw['avatar']) : null;
+  Map<String, dynamic> get allTime => raw['all_time'] is Map ? Map<String, dynamic>.from(raw['all_time']) : const {};
+  String get visibility => raw['profile_visibility'] == 'link' ? 'link' : 'club';
+
+  User copyWithRaw(Map<String, dynamic> changes) => User.fromJson({...raw, 'id': id, 'username': username, 'email': email, ...changes});
+
+  Map<String, dynamic> toJson() => {...raw, 'id': id, 'username': username, 'email': email};
 }
 
 class Group {
@@ -215,10 +228,20 @@ class MovieSession {
     this.canVeto = false,
     this.vetoNotes = const [],
     required this.me,
+    this.raw = const {},
   });
+
+  /// Everything the server sent (theme, guest and rewatch flags, heads-ups)
+  final Map<String, dynamic> raw;
 
   bool get isSolo => watchModel != 'party';
   bool get isPicked => selectedMovieId != null;
+  bool get isRewatch => raw['is_rewatch'] == true;
+  bool get isGuest => raw['me'] is Map && raw['me']['is_guest'] == true;
+  String get clubLayout => raw['club_layout'] == 'stubs' ? 'stubs' : 'poster';
+  String? get pickedBy => raw['picked_by'] as String?;
+  String? get themeLabel => (raw['theme_label'] ?? (raw['theme'] is Map ? raw['theme']['label'] : null)) as String?;
+  List<String> get avoidHits => raw['me'] is Map && raw['me']['avoid_genres_hit'] is List ? [for (final g in raw['me']['avoid_genres_hit']) '$g'] : const [];
 
   factory MovieSession.fromJson(Map<String, dynamic> j) => MovieSession(
         id: _int(j['id']),
@@ -243,6 +266,7 @@ class MovieSession {
             .map((v) => '${displayName((v as Map)['username'])} vetoed ${v['movie_title']}')
             .toList(),
         me: MyStatus.fromJson(j['me'] is Map ? Map<String, dynamic>.from(j['me'] as Map) : null),
+        raw: j,
       );
 }
 
@@ -255,6 +279,9 @@ class Suggestion {
   final String? posterPath;
   final String? releaseYear;
 
+  /// From the member's own Letterboxd import; only they see it
+  final bool meSeen;
+
   Suggestion({
     required this.id,
     required this.userId,
@@ -263,6 +290,7 @@ class Suggestion {
     this.tmdbId,
     this.posterPath,
     this.releaseYear,
+    this.meSeen = false,
   });
 
   factory Suggestion.fromJson(Map<String, dynamic> j) => Suggestion(
@@ -273,6 +301,7 @@ class Suggestion {
         tmdbId: _intOrNull(j['tmdb_id']),
         posterPath: j['poster_path'],
         releaseYear: j['release_year']?.toString(),
+        meSeen: j['me_seen'] == true,
       );
 }
 
@@ -621,6 +650,8 @@ class YearReview {
   final int picks;
   final List<WatchedMovie> topRated;
   final List<ClubYear> clubs;
+  final String? favoriteGenre;
+  final String? topDirector;
 
   YearReview(
       {required this.year,
@@ -628,7 +659,9 @@ class YearReview {
       this.averageRating,
       required this.picks,
       required this.topRated,
-      required this.clubs});
+      required this.clubs,
+      this.favoriteGenre,
+      this.topDirector});
 
   factory YearReview.fromJson(Map<String, dynamic> j) => YearReview(
         year: _int(j['year']),
@@ -638,6 +671,8 @@ class YearReview {
         topRated:
             ((j['top_rated'] as List?) ?? []).map((r) => WatchedMovie.fromJson(Map<String, dynamic>.from(r))).toList(),
         clubs: ((j['clubs'] as List?) ?? []).map((r) => ClubYear.fromJson(Map<String, dynamic>.from(r))).toList(),
+        favoriteGenre: j['favorite_genre'] as String?,
+        topDirector: j['top_director'] as String?,
       );
 }
 
@@ -653,10 +688,12 @@ class ClubPick {
   final int ratingCount;
   final String? reviewText;
   final String? reviewBy;
+  final int? tmdbId;
 
   ClubPick({
     required this.sessionId,
     required this.title,
+    this.tmdbId,
     this.posterPath,
     this.pickedBy,
     this.watchedOn,
@@ -678,6 +715,7 @@ class ClubPick {
       ratingCount: _int(j['rating_count']),
       reviewText: r?['text'] as String?,
       reviewBy: r == null ? null : displayName(r['username']),
+      tmdbId: _intOrNull(j['tmdb_id']),
     );
   }
 }
@@ -701,6 +739,9 @@ class ClubPage {
   final ClubYear year;
   final int yearNumber;
 
+  /// Everything the server sent, for the theme, Hall of Fame, Pick History and members
+  final Map<String, dynamic> raw;
+
   ClubPage({
     required this.id,
     required this.name,
@@ -719,6 +760,7 @@ class ClubPage {
     required this.history,
     required this.year,
     required this.yearNumber,
+    this.raw = const {},
   });
 
   bool get isStubs => layout == 'stubs';
@@ -745,6 +787,7 @@ class ClubPage {
       history: ((j['history'] as List?) ?? []).map((h) => ClubPick.fromJson(Map<String, dynamic>.from(h))).toList(),
       year: ClubYear.fromJson({...y, 'group_id': g['id'], 'name': g['name']}),
       yearNumber: _int(y['year'], DateTime.now().year),
+      raw: j,
     );
   }
 }

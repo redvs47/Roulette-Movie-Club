@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/theme_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/feedback_form.dart';
 import '../util/notification_types.dart';
 import '../widgets/common.dart';
 
@@ -62,6 +63,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ThemeOption(palette: p, selected: themes.palette.id == p.id, onTap: () => themes.select(p)),
             const SizedBox(height: AppSpace.sm),
           ],
+          _heading('Reading and Language'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: themes.easyFont,
+            onChanged: themes.setEasyFont,
+            title: const Text('Easy-to-Read Font'),
+            subtitle: Text('Atkinson Hyperlegible, a font made to be clear for everyone, including people with dyslexia or low vision.',
+                style: TextStyle(color: AppColors.text2)),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Language'),
+            trailing: DropdownButton<String>(
+              value: themes.language,
+              onChanged: (v) {
+                if (v != null) themes.setLanguage(v);
+              },
+              items: const [
+                DropdownMenuItem(value: 'auto', child: Text('Same as This Phone')),
+                DropdownMenuItem(value: 'en', child: Text('English')),
+                DropdownMenuItem(value: 'es', child: Text('Español')),
+              ],
+            ),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.tour_outlined),
+            title: const Text('Take the Quick Tour'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(context, '/tour'),
+          ),
           _heading('Notifications'),
           Text('Choose what you hear about. You can also mute a whole club from its card.', style: TextStyle(color: AppColors.text2)),
           if (_prefs == null)
@@ -73,6 +105,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: _prefs![e.key] ?? true,
                   onChanged: (v) => _toggle(e.key, v),
                 )),
+          _heading('Send Feedback'),
+          Text('Found a bug, or have an idea? It goes straight to the people who run Reel Society.', style: TextStyle(color: AppColors.text2)),
+          const SizedBox(height: AppSpace.sm),
+          const FeedbackForm(),
           _heading('About'),
           ListTile(
             contentPadding: EdgeInsets.zero,

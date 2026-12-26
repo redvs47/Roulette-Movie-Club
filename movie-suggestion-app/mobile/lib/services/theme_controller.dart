@@ -8,9 +8,28 @@ import '../theme/app_theme.dart';
 class ThemeController extends ChangeNotifier {
   ThemeController(this._prefs) : _palette = ReelPalette.byKey(_prefs.getString(storageKey)) {
     AppColors.current = _palette;
+    ReelPalette.easyFont = _prefs.getBool(easyFontKey) ?? false;
   }
 
   static const storageKey = 'reel-theme';
+  static const easyFontKey = 'reel-easy-font';
+  static const languageKey = 'reel-language';
+
+  bool get easyFont => ReelPalette.easyFont;
+
+  Future<void> setEasyFont(bool on) async {
+    ReelPalette.easyFont = on;
+    notifyListeners();
+    await _prefs.setBool(easyFontKey, on);
+  }
+
+  /// 'auto' follows the phone's language; 'en' or 'es' picks one
+  String get language => _prefs.getString(languageKey) ?? 'auto';
+
+  Future<void> setLanguage(String id) async {
+    await _prefs.setString(languageKey, id);
+    notifyListeners();
+  }
 
   final SharedPreferences _prefs;
   ReelPalette _palette;

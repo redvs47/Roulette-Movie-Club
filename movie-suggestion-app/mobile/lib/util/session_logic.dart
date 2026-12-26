@@ -70,6 +70,7 @@ class SessionView {
   final bool needsWatchDate;
   final bool canMarkWatched;
   final bool canReview;
+  final bool needsWatchFirst;
   final bool chatUnlocked;
   final bool showCalendar;
   final bool isLeader;
@@ -82,6 +83,7 @@ class SessionView {
     required this.needsWatchDate,
     required this.canMarkWatched,
     required this.canReview,
+    this.needsWatchFirst = false,
     required this.chatUnlocked,
     required this.showCalendar,
     required this.isLeader,
@@ -96,7 +98,9 @@ class SessionView {
       canChooseMode: stage == 'suggest' && s.isLeader,
       needsWatchDate: stage == 'watching' && s.isSolo && s.me.personalWatchDate == null,
       canMarkWatched: stage == 'watching' && !s.me.hasWatched,
-      canReview: stage == 'watching' && !s.me.hasReviewed,
+      // The discussion opens after you've watched it and sent your video review
+      canReview: stage == 'watching' && s.me.hasWatched && !s.me.hasReviewed,
+      needsWatchFirst: stage == 'watching' && !s.me.hasWatched && !s.me.hasReviewed,
       chatUnlocked: s.me.hasReviewed,
       showCalendar: s.isPicked &&
           ((!s.isSolo && s.scheduledWatchTime != null) || (s.isSolo && s.me.personalWatchDate != null)),
@@ -198,6 +202,11 @@ Map<String, Uri> shareLinks(String clubName, String url) {
 /// Pulls the invite token out of reelsociety://join/TOKEN or https://host/join/TOKEN
 String? inviteCodeFromUri(Uri uri) {
   final segments = [if (uri.host.isNotEmpty && uri.scheme != 'http' && uri.scheme != 'https') uri.host, ...uri.pathSegments];
+  final g = segments.indexOf('guest');
+  if (g >= 0 && g + 1 < segments.length) {
+    final code = segments[g + 1].trim();
+    return RegExp(r'^[A-Za-z0-9_-]{20,30}$').hasMatch(code) ? 'guest:$code' : null;
+  }
   final i = segments.indexOf('join');
   if (i < 0 || i + 1 >= segments.length) return null;
   final code = segments[i + 1].trim();
@@ -243,4 +252,10 @@ String homeLine(HomeNight night, {DateTime? now}) {
   if (night.status == 'voting') return 'Voting on a time';
   final left = timeLeft(night.deadline, now: now);
   return left.isEmpty ? 'Watching' : 'Watching · $left';
+}
+
+/// A guest pass code from a pasted link like https://host/guest/CODE, or null
+String? guestCodeFromText(String raw) {
+  final m = RegExp(r'/guest/([A-Za-z0-9_-]{20,30})').firstMatch(raw.trim());
+  return m?.group(1);
 }
