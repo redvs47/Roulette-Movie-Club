@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -94,7 +96,7 @@ class _RatingPanelState extends State<RatingPanel> {
             minLines: 3,
             maxLines: 8,
             decoration:
-                const InputDecoration(labelText: 'Your Review', hintText: 'What did you think? A line is plenty.'),
+                InputDecoration(labelText: tr('Your Review'), hintText: tr('What did you think? A line is plenty.')),
           ),
           Row(children: [
             Expanded(

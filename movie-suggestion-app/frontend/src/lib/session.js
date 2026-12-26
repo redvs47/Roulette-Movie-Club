@@ -1,5 +1,6 @@
 // Pure helpers for the movie night flow. Kept free of React so they can be
 // unit tested (see lib/__tests__/session.test.js).
+import { dateLocale } from './i18n';
 
 export const STATUS_LABELS = {
   collecting_suggestions: 'Taking suggestions',
@@ -89,7 +90,7 @@ export function canSpin(session, suggestions) {
 }
 
 // Groups Party Mode slots by local day for the calendar view
-export function groupSlotsByDay(slots, locale) {
+export function groupSlotsByDay(slots, locale = dateLocale()) {
   const days = new Map();
   [...(slots || [])]
     .sort((a, b) => new Date(a.proposed_time) - new Date(b.proposed_time))
@@ -127,14 +128,14 @@ export function fromLocalInputValue(value) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-export function formatDateTime(value, locale) {
+export function formatDateTime(value, locale = dateLocale()) {
   if (!value) return '';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString(locale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-export function formatDate(value, locale) {
+export function formatDate(value, locale = dateLocale()) {
   if (!value) return '';
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' });

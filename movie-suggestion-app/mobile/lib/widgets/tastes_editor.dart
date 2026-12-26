@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -241,7 +243,7 @@ class _NameSettingState extends State<NameSetting> {
             controller: _name,
             maxLength: 40,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Your Name', helperText: 'Only shown if you pick it above'),
+            decoration: InputDecoration(labelText: tr('Your Name'), helperText: tr('Only shown if you pick it above')),
           ),
         ),
         const SizedBox(width: AppSpace.sm),

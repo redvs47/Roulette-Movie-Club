@@ -1,3 +1,4 @@
+import { dateLocale } from '../../lib/i18n';
 import Avatar from '../Avatar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api, { errorMessage, mediaUrl } from '../../api';
@@ -121,7 +122,7 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
             lastDay = day;
             return (
               <React.Fragment key={m.id}>
-                {showDay && <div className="timestamp">{when.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</div>}
+                {showDay && <div className="timestamp">{when.toLocaleDateString(dateLocale(), { weekday: 'long', month: 'short', day: 'numeric' })}</div>}
                 <div className={`msg ${mine ? 'mine' : ''}`}>
                   {!mine && <span className="sender"><Avatar avatar={m.avatar} name={displayName(m.username)} size={20} /> {displayName(m.username)}</span>}
                   {m.is_review ? <span className="review-tag">Video Review</span> : null}
@@ -139,7 +140,7 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
                       <video src={mediaUrl(m.video_url)} controls playsInline preload="metadata" />
                     </div>
                   ) : (
-                    <div className="bubble" title={when.toLocaleTimeString()}>{m.content}</div>
+                    <div className="bubble" title={when.toLocaleTimeString(dateLocale())}>{m.content}</div>
                   )}
                 </div>
               </React.Fragment>

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../services/api_service.dart';
@@ -111,7 +113,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.email],
                           textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(labelText: 'Email'),
+                          decoration: InputDecoration(labelText: tr('Email')),
                           validator: (v) => v != null && RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim()) ? null : 'Enter a valid email',
                         ),
                       ],
@@ -122,7 +124,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
                         onFieldSubmitted: (_) => _submit(),
                         decoration: InputDecoration(
-                          labelText: 'Password',
+                          labelText: tr('Password'),
                           helperText: _register ? 'At least 8 characters, with a letter and a number' : null,
                           suffixIcon: IconButton(
                             tooltip: _obscure ? 'Show Password' : 'Hide Password',
@@ -177,7 +179,7 @@ class BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Reel Society logo',
+      label: tr('Reel Society logo'),
       child: SizedBox(width: size, height: size, child: CustomPaint(painter: _ReelPainter())),
     );
   }

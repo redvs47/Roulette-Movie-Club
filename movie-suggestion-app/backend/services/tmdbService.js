@@ -26,12 +26,12 @@ class TMDBService {
   }
 
   // Search movies with autocomplete
-  async searchMovies(query) {
+  async searchMovies(query, language = 'en-US') {
     try {
       const response = await this.request('/search/movie', {
         query,
         include_adult: false,
-        language: 'en-US',
+        language,
         page: 1
       });
 
@@ -54,14 +54,19 @@ class TMDBService {
   }
 
   // Get movie details by TMDB ID
-  async getMovieDetails(tmdbId) {
+  async getMovieDetails(tmdbId, language = 'en-US') {
     try {
       const response = await this.request(`/movie/${Number(tmdbId)}`, {
-        language: 'en-US',
+        language,
         append_to_response: 'credits,videos,keywords'
       });
 
       const movie = response.data;
+      // TMDB leaves the summary empty when nobody has translated it yet
+      if (!movie.overview && language !== 'en-US') {
+        const en = await this.request(`/movie/${Number(tmdbId)}`, { language: 'en-US' }).catch(() => null);
+        if (en) movie.overview = en.data.overview;
+      }
 
       return {
         tmdb_id: movie.id,
@@ -112,8 +117,8 @@ class TMDBService {
   }
 
   // Movies that fit a club theme: by genre, decade or director, most popular first
-  async discover({ genreId, decade, directorId }, exclude = new Set()) {
-    const params = { language: 'en-US', include_adult: false, sort_by: 'popularity.desc', 'vote_count.gte': 200, page: 1 };
+  async discover({ genreId, decade, directorId }, exclude = new Set(), language = 'en-US') {
+    const params = { language, include_adult: false, sort_by: 'popularity.desc', 'vote_count.gte': 200, page: 1 };
     if (genreId) params.with_genres = String(genreId);
     if (decade) {
       params['primary_release_date.gte'] = `${decade}-01-01`;

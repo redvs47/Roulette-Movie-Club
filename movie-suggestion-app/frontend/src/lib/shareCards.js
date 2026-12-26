@@ -1,5 +1,6 @@
 // Share cards, drawn on a canvas at Instagram story size (1080 x 1920).
 // Colors and fonts come from the theme in use, so a card matches the app.
+import { dateLocale } from './i18n';
 import { posterUrl } from '../api';
 
 export const CARD_W = 1080;
@@ -214,7 +215,7 @@ export async function drawClubCard(layout, night) {
     ctx.fillStyle = fade; ctx.fillRect(0, 520, CARD_W, 800);
     ctx.fillStyle = look.bg; ctx.fillRect(0, 1320, CARD_W, CARD_H - 1320);
     eyebrow(ctx, look, night.club, 66, 96, '#ffffff');
-    eyebrow(ctx, look, `We Watched${d ? ` · ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}`, 66, 880);
+    eyebrow(ctx, look, `We Watched${d ? ` · ${d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}`, 66, 880);
     ctx.fillStyle = look.text; ctx.font = font(look.display, 140);
     const tl = lines(ctx, up(look, night.title), CARD_W - 132, 2);
     tl.forEach((l, i) => ctx.fillText(l, 62, 1010 + i * 130));

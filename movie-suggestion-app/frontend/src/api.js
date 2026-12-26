@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { currentLanguage } from './lib/i18n';
 
 // Empty in development: the CRA proxy forwards /api, /media and /calendar to :3001.
 // Set REACT_APP_API_URL when the API lives on another host.
@@ -10,6 +11,12 @@ export function setToken(token) {
   if (token) api.defaults.headers.common.Authorization = `Bearer ${token}`;
   else delete api.defaults.headers.common.Authorization;
 }
+
+// Movie details come back in Spanish where TMDB has them
+api.interceptors.request.use(config => {
+  config.headers['Accept-Language'] = currentLanguage();
+  return config;
+});
 
 let unauthorizedHandler = null;
 export function onUnauthorized(fn) {

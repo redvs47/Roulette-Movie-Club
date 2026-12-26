@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -363,7 +365,7 @@ Future<void> showMembersSheet(BuildContext context, ClubPage page, {required Voi
                   : () => Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => PersonScreen(username: '${m['handle']}'))),
               trailing: page.isLeader && '${m['username']}' != leaderName
                   ? PopupMenuButton<String>(
-                      tooltip: 'Options for ${m['username']}',
+                      tooltip: tr('Options for ${m['username']}'),
                       onSelected: (v) async {
                         if (v == 'lead') {
                           if (!await confirmDialog(ctx, "Make ${m['username']} the leader of ${page.name}? You'll be a regular member.", 'Make Leader')) return;

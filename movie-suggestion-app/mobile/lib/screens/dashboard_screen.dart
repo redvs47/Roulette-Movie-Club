@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -164,7 +166,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 controller: name,
                 autofocus: true,
                 maxLength: 50,
-                decoration: const InputDecoration(labelText: 'Club Name', hintText: 'Friday Night Picks')),
+                decoration: InputDecoration(labelText: tr('Club Name'), hintText: tr('Friday Night Picks'))),
             const SizedBox(height: AppSpace.sm),
             Text('Default Watch Mode', style: TextStyle(color: AppColors.text2)),
             const SizedBox(height: AppSpace.sm),
@@ -212,7 +214,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             keyboardType: TextInputType.url,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: const InputDecoration(labelText: 'Invite Link', hintText: 'Paste an invite link'),
+            decoration: InputDecoration(labelText: tr('Invite Link'), hintText: tr('Paste an invite link')),
           ),
           const SizedBox(height: AppSpace.lg),
           ElevatedButton(
@@ -318,13 +320,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ])),
             ),
             IconButton(
-              tooltip: 'Decline',
+              tooltip: tr('Decline'),
               icon: Icon(Icons.close, color: AppColors.text2),
               onPressed: () => _run(() => _api.decidePending(groupId, r.id, 'deny'),
                   success: 'Request from ${r.username} declined.'),
             ),
             IconButton.filled(
-              tooltip: 'Approve',
+              tooltip: tr('Approve'),
               style: IconButton.styleFrom(backgroundColor: AppColors.accent),
               icon: Icon(Icons.check, color: AppColors.onAccent),
               onPressed: () =>
@@ -438,7 +440,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             EmptyState(
               icon: Icons.movie_outlined,
               title: 'No Clubs Yet',
-              message: 'Start one, or ask a friend for an invite link.',
+              message: tr('Start one, or ask a friend for an invite link.'),
               action: _ClubActions(onNew: _showCreate, onJoin: _showJoin),
             ),
           ...?_groups?.map((g) => Padding(
@@ -494,19 +496,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          const NavigationDestination(
-              icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library), label: 'Clubs'),
+          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: tr('Home')),
+          NavigationDestination(
+              icon: const Icon(Icons.video_library_outlined), selectedIcon: const Icon(Icons.video_library), label: tr('Clubs')),
           NavigationDestination(
             icon: Badge(
               isLabelVisible: _unread > 0,
               label: Text(_unread > 99 ? '99+' : '$_unread'),
               child: const Icon(Icons.notifications_outlined),
             ),
-            label: 'Alerts',
+            label: tr('Alerts'),
             tooltip: _unread > 0 ? 'Notifications, $_unread unread' : 'Notifications',
           ),
-          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+          NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: tr('Profile')),
         ],
       ),
     );
@@ -564,7 +566,7 @@ class _Shelf extends StatelessWidget {
                 );
           return Semantics(
             button: onTap != null,
-            label: '$title, ${subtitle(n)}',
+            label: tr('$title, ${subtitle(n)}'),
             excludeSemantics: true,
             child: InkWell(
               onTap: onTap == null ? null : () => onTap!(n),
@@ -681,7 +683,7 @@ class _Banner extends StatelessWidget {
           ),
           Semantics(
             button: true,
-            label: 'Your profile',
+            label: tr('Your profile'),
             child: GestureDetector(
               onTap: onProfile,
               child: CircleAvatar(

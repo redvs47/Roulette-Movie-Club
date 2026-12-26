@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -274,10 +276,10 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                       }),
                 ],
                 if (view.stage == 'closed')
-                  const EmptyState(
+                  EmptyState(
                       icon: Icons.check_circle_outline,
                       title: 'This Movie Night Is Closed',
-                      message: 'Thanks for watching together.'),
+                      message: tr('Thanks for watching together.')),
                 if ((view.stage == 'watching' || view.stage == 'closed') && s.isPicked) ...[
                   const SizedBox(height: AppSpace.lg),
                   RatingPanel(sessionId: s.id, myUserId: context.read<AuthService>().user?.id),
@@ -374,7 +376,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         ]),
         const SizedBox(height: AppSpace.md),
         if (_suggestions.isEmpty)
-          const EmptyState(icon: Icons.local_movies_outlined, title: 'No Suggestions Yet', message: 'Be the first.')
+          EmptyState(icon: Icons.local_movies_outlined, title: 'No Suggestions Yet', message: tr('Be the first.'))
         else
           GridView.count(
             crossAxisCount: columns,
@@ -395,7 +397,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                           maxLines: 1, style: TextStyle(color: AppColors.text3, fontSize: 12)),
                       if (x.meSeen)
                         Tooltip(
-                          message: "Only you see this. It's from your Letterboxd import.",
+                          message: tr("Only you see this. It's from your Letterboxd import."),
                           child: Text('SEEN IT', style: TextStyle(color: AppColors.text2, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
                         ),
                     ]))

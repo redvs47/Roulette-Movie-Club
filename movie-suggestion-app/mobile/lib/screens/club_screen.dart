@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -113,7 +115,7 @@ class _ClubScreenState extends State<ClubScreen> {
         title: p != null && p.isStubs ? const Text('Club') : null,
         actions: [
           PopupMenuButton<String>(
-            tooltip: 'Club Options',
+            tooltip: tr('Club Options'),
             icon: const Icon(Icons.more_horiz),
             onSelected: (v) {
               if (v == 'invite') _invite();
@@ -151,9 +153,9 @@ class _ClubScreenState extends State<ClubScreen> {
   ({String label, VoidCallback? onTap}) _action(ClubPage p) {
     final a = p.active;
     if (a == null) {
-      if (!p.isLeader) return (label: 'Waiting for the Leader to Start', onTap: null);
-      if (p.members.length < 2) return (label: 'Needs 2 Members to Start', onTap: null);
-      return (label: 'Start a Movie Night', onTap: () => Navigator.pop(context, ClubPageResult.startNight));
+      if (!p.isLeader) return (label: tr('Waiting for the Leader to Start'), onTap: null);
+      if (p.members.length < 2) return (label: tr('Needs 2 Members to Start'), onTap: null);
+      return (label: tr('Start a Movie Night'), onTap: () => Navigator.pop(context, ClubPageResult.startNight));
     }
     void open() => _openNight(a.id);
     return switch (a.status) {
@@ -161,8 +163,8 @@ class _ClubScreenState extends State<ClubScreen> {
           label: p.activeSuggestions > 0 ? 'Suggest a Movie' : 'Be the First to Suggest',
           onTap: open
         ),
-      'voting' => (label: 'Vote on a Time', onTap: open),
-      _ => (label: 'Open Movie Night', onTap: open),
+      'voting' => (label: tr('Vote on a Time'), onTap: open),
+      _ => (label: tr('Open Movie Night'), onTap: open),
     };
   }
 
@@ -819,7 +821,7 @@ class LayoutPicker extends StatelessWidget {
           child: Semantics(
             selected: value == id,
             button: true,
-            label: '$name. $note',
+            label: tr('$name. $note'),
             excludeSemantics: true,
             child: InkWell(
               onTap: () => onChanged(id),

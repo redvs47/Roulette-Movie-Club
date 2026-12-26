@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 
 import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
@@ -178,7 +180,7 @@ class Poster extends StatelessWidget {
               : Image.network(
                   posterUrl(path, size: size),
                   fit: BoxFit.cover,
-                  semanticLabel: '$title poster',
+                  semanticLabel: tr('$title poster'),
                   loadingBuilder: (context, child, progress) =>
                       progress == null ? child : Container(color: AppColors.surface2),
                   errorBuilder: (context, error, stack) => fallback,

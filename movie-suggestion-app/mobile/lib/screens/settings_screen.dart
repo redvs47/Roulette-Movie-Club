@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../services/api_service.dart';
@@ -155,7 +157,7 @@ class ThemeOption extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       checked: selected,
       button: true,
-      label: '${p.name}. ${p.note}',
+      label: tr('${p.name}. ${p.note}'),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,

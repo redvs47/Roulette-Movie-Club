@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -173,7 +175,7 @@ class _DirectorSearchSheetState extends State<DirectorSearchSheet> {
         TextField(
           autofocus: true,
           onChanged: _onChanged,
-          decoration: const InputDecoration(hintText: 'Search for a director', prefixIcon: Icon(Icons.search)),
+          decoration: InputDecoration(hintText: tr('Search for a director'), prefixIcon: const Icon(Icons.search)),
         ),
         const SizedBox(height: AppSpace.md),
         if (_error != null) ErrorBanner(_error!),

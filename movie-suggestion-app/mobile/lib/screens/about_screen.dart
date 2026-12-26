@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
@@ -41,7 +43,7 @@ class AboutScreen extends StatelessWidget {
           Center(child: Text('Movie nights for your club', style: TextStyle(color: AppColors.text2))),
           _heading(context, 'Movie Data'),
           Semantics(
-            label: 'The Movie Database (TMDB) logo',
+            label: tr('The Movie Database (TMDB) logo'),
             image: true,
             child: Align(
               alignment: Alignment.centerLeft,

@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -218,7 +220,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                       Expanded(
                         child: i < favs.length
                             ? Semantics(
-                                label: '${favs[i]['title']}. Double tap to remove it from your favorites.',
+                                label: tr('${favs[i]['title']}. Double tap to remove it from your favorites.'),
                                 button: true,
                                 child: InkWell(
                                   onTap: () async {
@@ -230,7 +232,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                               )
                             : Semantics(
                                 button: true,
-                                label: 'Add a favorite',
+                                label: tr('Add a favorite'),
                                 child: InkWell(
                                   onTap: () => _editFavorites(favs),
                                   child: AspectRatio(
@@ -394,7 +396,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                         if (w['tmdb_id'] != null) ...[
                           TextButton(onPressed: () => _suggestFromWatchlist(Map<String, dynamic>.from(w)), child: const Text('Suggest')),
                           IconButton(
-                            tooltip: 'Remove ${w['title']}',
+                            tooltip: tr('Remove ${w['title']}'),
                             icon: const Icon(Icons.close),
                             onPressed: () => _run(() async => context.read<ApiService>().delete('/me/watchlist/${w['tmdb_id']}')),
                           ),

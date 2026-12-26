@@ -1,3 +1,4 @@
+import { dateLocale } from '../lib/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
@@ -161,7 +162,7 @@ export default function ClubPage() {
         {a ? (
           <section className="now-showing">
             <div className="grow">
-              <span className="eyebrow">{a.selected_movie_title ? 'Now Showing' : 'Up Next'}{target ? ` · ${a.scheduled_watch_time ? slotLabel(target) : `Watch by ${target.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}` : ''}</span>
+              <span className="eyebrow">{a.selected_movie_title ? 'Now Showing' : 'Up Next'}{target ? ` · ${a.scheduled_watch_time ? slotLabel(target) : `Watch by ${target.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' })}`}` : ''}</span>
               <h2>{a.selected_movie_title || 'The Wheel Is Open'}</h2>
               <p>{nightLine}</p>
               <button type="button" className="btn ticket-btn" onClick={action.go} disabled={!action.go}>{action.label}</button>

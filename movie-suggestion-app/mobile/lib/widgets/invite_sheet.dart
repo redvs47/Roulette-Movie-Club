@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -68,7 +70,7 @@ class _InviteSheetState extends State<InviteSheet> {
 
   Future<void> _more() async {
     try {
-      await SharePlus.instance.share(ShareParams(text: _message, subject: 'Join ${_club.name} on Reel Society'));
+      await SharePlus.instance.share(ShareParams(text: _message, subject: tr('Join ${_club.name} on Reel Society')));
     } catch (_) {
       await _copy(_message, 'Invite message copied. Paste it anywhere.');
     }
@@ -116,7 +118,7 @@ class _InviteSheetState extends State<InviteSheet> {
                 ]),
               ),
               IconButton(
-                tooltip: 'Close',
+                tooltip: tr('Close'),
                 onPressed: () => Navigator.of(context).pop(_changed ? _club : null),
                 icon: Icon(Icons.close, color: AppColors.text2),
               ),
@@ -164,10 +166,10 @@ class _InviteSheetState extends State<InviteSheet> {
             ),
             const SizedBox(height: AppSpace.lg),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              _ShareButton(color: const Color(0xFF34C759), icon: Icons.sms_outlined, label: 'Text', onTap: () => _open(links['text']!, 'Messages')),
-              _ShareButton(color: const Color(0xFF25D366), icon: Icons.chat_outlined, label: 'WhatsApp', onTap: () => _open(links['whatsapp']!, 'WhatsApp')),
-              _ShareButton(color: const Color(0xFF0A7CFF), icon: Icons.forum_outlined, label: 'Messenger', onTap: () => _open(links['messenger']!, 'Messenger')),
-              _ShareButton(icon: Icons.ios_share, label: 'More', onTap: _more),
+              _ShareButton(color: const Color(0xFF34C759), icon: Icons.sms_outlined, label: tr('Text'), onTap: () => _open(links['text']!, 'Messages')),
+              _ShareButton(color: const Color(0xFF25D366), icon: Icons.chat_outlined, label: tr('WhatsApp'), onTap: () => _open(links['whatsapp']!, 'WhatsApp')),
+              _ShareButton(color: const Color(0xFF0A7CFF), icon: Icons.forum_outlined, label: tr('Messenger'), onTap: () => _open(links['messenger']!, 'Messenger')),
+              _ShareButton(icon: Icons.ios_share, label: tr('More'), onTap: _more),
             ]),
             const SizedBox(height: AppSpace.md),
             Text(_club.isLeader ? 'You approve each person who asks to join.' : 'The leader approves each person who asks to join.',

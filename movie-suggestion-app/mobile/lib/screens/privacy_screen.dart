@@ -1,6 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -131,9 +133,9 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
         SectionCard(
           title: 'Change Password',
           child: Column(children: [
-            TextField(controller: _current, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Current Password')),
+            TextField(controller: _current, obscureText: true, autofillHints: const [AutofillHints.password], decoration: InputDecoration(labelText: tr('Current Password'))),
             const SizedBox(height: AppSpace.sm),
-            TextField(controller: _next, obscureText: true, autofillHints: const [AutofillHints.newPassword], decoration: const InputDecoration(labelText: 'New Password', helperText: 'At least 8 characters')),
+            TextField(controller: _next, obscureText: true, autofillHints: const [AutofillHints.newPassword], decoration: InputDecoration(labelText: tr('New Password'), helperText: tr('At least 8 characters'))),
             const SizedBox(height: AppSpace.md),
             Row(children: [
               Expanded(
@@ -210,7 +212,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
                       'Movie nights you were part of stay in your clubs\' history, shown as "Former member". Clubs you lead pass to the member who joined earliest, and clubs where you\'re the only member are deleted.',
                       style: sub),
                   const SizedBox(height: AppSpace.sm),
-                  TextField(controller: _deletePw, obscureText: true, decoration: const InputDecoration(labelText: 'Enter your password to confirm')),
+                  TextField(controller: _deletePw, obscureText: true, decoration: InputDecoration(labelText: tr('Enter your password to confirm'))),
                   const SizedBox(height: AppSpace.sm),
                   Row(children: [
                     Expanded(child: OutlinedButton(onPressed: () => setState(() => _deleting = false), child: const Text('Cancel'))),

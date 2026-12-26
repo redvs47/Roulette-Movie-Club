@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 
 import '../theme/app_theme.dart';
 
@@ -58,7 +60,7 @@ class _TourScreenState extends State<TourScreen> {
             ),
           ),
           Semantics(
-            label: 'Step ${_i + 1} of ${_steps.length}',
+            label: tr('Step ${_i + 1} of ${_steps.length}'),
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               for (var j = 0; j < _steps.length; j++)
                 AnimatedContainer(

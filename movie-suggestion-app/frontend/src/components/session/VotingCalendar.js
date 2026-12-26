@@ -1,3 +1,4 @@
+import { dateLocale } from '../../lib/i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import api, { errorMessage } from '../../api';
 import { groupSlotsByDay, leadingSlotIds, toLocalInputValue, fromLocalInputValue, formatDateTime } from '../../lib/session';
@@ -94,7 +95,7 @@ function VotingCalendar({ session, view, onChanged, onError }) {
                   onClick={() => toggle(slot.id)}
                   title={slot.voters.length ? `Votes: ${slot.voters.join(', ')}` : 'No votes yet'}
                 >
-                  <span>{new Date(slot.proposed_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                  <span>{new Date(slot.proposed_time).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}</span>
                   <span className="count">{slot.vote_count} vote{Number(slot.vote_count) === 1 ? '' : 's'}</span>
                 </button>
               ))}

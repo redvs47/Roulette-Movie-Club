@@ -416,6 +416,9 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   // ---------- health ----------
   app.get('/', (req, res) => res.json({ message: 'Reel Society API', version: '2.0.0' }));
+  // The apps send their language; TMDB answers in Latin American Spanish where it has it
+  const tmdbLanguage = req => (/^es\b/i.test(String(req.get('Accept-Language') || '')) ? 'es-MX' : 'en-US');
+
   app.get('/api/health', (req, res) => res.json({ ok: true, tmdbConfigured: tmdbService.isConfigured() }));
 
   // ---------- signed media and calendar links (no login header) ----------
@@ -533,11 +536,11 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   app.get('/api/tmdb/search', authenticateToken, ah(async (req, res) => {
     const query = String(req.query.query || '').trim().slice(0, 100);
     if (query.length < 2) return res.json([]);
-    res.json(await tmdbService.searchMovies(query));
+    res.json(await tmdbService.searchMovies(query, tmdbLanguage(req)));
   }));
 
   app.get('/api/tmdb/movie/:tmdbId', authenticateToken, ah(async (req, res) => {
-    res.json(await tmdbService.getMovieDetails(toId(req.params.tmdbId, 'TMDB id')));
+    res.json(await tmdbService.getMovieDetails(toId(req.params.tmdbId, 'TMDB id'), tmdbLanguage(req)));
   }));
 
   // Where to watch: Watchmode when its key is set, otherwise TMDB's list (from JustWatch)
@@ -1233,7 +1236,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       genreId: theme.kind === 'genre' ? Number(theme.value) : null,
       decade: theme.kind === 'decade' ? Number(theme.value) : null,
       directorId: theme.kind === 'director' ? Number(theme.value) : null,
-    }, watched);
+    }, watched, tmdbLanguage(req));
     res.json({ theme, movies });
   }));
 

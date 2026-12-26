@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+
+import '../i18n/i18n.dart';
 import 'package:http_parser/http_parser.dart';
 
 import '../config/app_config.dart';
@@ -47,6 +49,8 @@ class ApiService {
     return {
       if (json) 'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
+      // Movie details come back in Spanish where TMDB has them
+      'Accept-Language': I18n.lang,
     };
   }
 

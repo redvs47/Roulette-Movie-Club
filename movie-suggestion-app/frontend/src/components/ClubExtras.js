@@ -1,3 +1,4 @@
+import { dateLocale } from '../lib/i18n';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
@@ -61,7 +62,7 @@ export function ThemePanel({ group, active, clubGenres, isLeader, onChanged, onE
         <div>
           <span className="eyebrow">Themed Month</span>
           <h2 id="theme-title" style={{ margin: 0 }}>{theme ? theme.label : 'No Theme Yet'}</h2>
-          {theme && <span className="subtle">Until {ends.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. Only movies that fit can be suggested.</span>}
+          {theme && <span className="subtle">Until {ends.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' })}. Only movies that fit can be suggested.</span>}
         </div>
         {isLeader && !editing && (
           <div className="row" style={{ gap: 6 }}>

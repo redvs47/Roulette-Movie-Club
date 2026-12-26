@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -49,7 +51,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text((r['captions'] ?? '').toString().isEmpty ? 'Add Captions' : 'Edit Captions'),
-        content: TextField(controller: c, maxLines: 6, maxLength: 4000, decoration: const InputDecoration(labelText: 'What you say in the video')),
+        content: TextField(controller: c, maxLines: 6, maxLength: 4000, decoration: InputDecoration(labelText: tr('What you say in the video'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save Captions')),
@@ -70,7 +72,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
     final me = context.read<AuthService>().user?.id;
     final list = _reviews;
     return Scaffold(
-      appBar: AppBar(title: const Text('Video Reviews'), automaticallyImplyLeading: false, actions: [IconButton(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context))]),
+      appBar: AppBar(title: const Text('Video Reviews'), automaticallyImplyLeading: false, actions: [IconButton(tooltip: tr('Close'), icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context))]),
       body: list == null
           ? const Center(child: CircularProgressIndicator())
           : list.isEmpty
@@ -90,7 +92,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
                           child: VideoPlayerWidget(
                             videoUrl: ApiService.mediaUrl('${r['video_url']}'),
                             captions: r['captions'] as String?,
-                            label: "$name's video review",
+                            label: tr("$name's video review"),
                           ),
                         ),
                       ),
@@ -111,7 +113,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
                         ),
                         if (mine) TextButton(onPressed: () => _editCaptions(r), child: Text((r['captions'] ?? '').toString().isEmpty ? 'Add Captions' : 'Edit Captions')),
                         IconButton(
-                          tooltip: 'More options',
+                          tooltip: tr('More options'),
                           icon: const Icon(Icons.more_horiz),
                           onPressed: () => showPostActions(
                             context,

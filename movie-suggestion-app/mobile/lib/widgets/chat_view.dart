@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -145,8 +147,8 @@ class _ChatViewState extends State<ChatView> {
       return EmptyState(
         icon: Icons.lock_outline,
         title: 'Reviews and Chat Are Locked',
-        message: '${_reviewCount > 0 ? '$_reviewCount review${_reviewCount == 1 ? ' is' : 's are'} waiting. ' : ''}'
-            '${widget.needsWatchFirst ? "Once you watch it, mark it as watched and send in your video review. Then you can see everyone else's and join the discussion." : "Send in your video review to see everyone else's and join the discussion."}',
+        message: '${_reviewCount > 0 ? '${tr('$_reviewCount review${_reviewCount == 1 ? ' is' : 's are'} waiting.')} ' : ''}'
+            '${tr(widget.needsWatchFirst ? "Once you watch it, mark it as watched and send in your video review. Then you can see everyone else's and join the discussion." : "Send in your video review to see everyone else's and join the discussion.")}',
         action: widget.canReview
             ? ElevatedButton(onPressed: widget.onGoReview, child: const Text('Record My Review'))
             : widget.needsWatchFirst
@@ -258,7 +260,7 @@ class _ChatViewState extends State<ChatView> {
             child: closed
                 ? Padding(padding: const EdgeInsets.all(AppSpace.sm), child: Text('This movie night is closed.', style: TextStyle(color: AppColors.text2)))
                 : Row(children: [
-                    IconButton(tooltip: 'Send a Video', onPressed: _sending ? null : _sendVideo, icon: const Icon(Icons.movie_creation_outlined)),
+                    IconButton(tooltip: tr('Send a Video'), onPressed: _sending ? null : _sendVideo, icon: const Icon(Icons.movie_creation_outlined)),
                     Expanded(
                       child: TextField(
                         controller: _text,
@@ -267,7 +269,7 @@ class _ChatViewState extends State<ChatView> {
                         maxLength: 2000,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
-                          hintText: 'Message',
+                          hintText: tr('Message'),
                           counterText: '',
                           isDense: true,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.pill), borderSide: BorderSide.none),
@@ -282,7 +284,7 @@ class _ChatViewState extends State<ChatView> {
                     ),
                     const SizedBox(width: AppSpace.xs),
                     IconButton.filled(
-                      tooltip: 'Send',
+                      tooltip: tr('Send'),
                       style: IconButton.styleFrom(backgroundColor: AppColors.accent),
                       onPressed: _sending ? null : _sendText,
                       icon: const Icon(Icons.arrow_upward, color: Colors.white),

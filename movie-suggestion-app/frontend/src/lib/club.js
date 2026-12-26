@@ -1,4 +1,5 @@
 // Small helpers for the club page
+import { dateLocale } from './i18n';
 
 // SQLite times come back without a zone and are UTC
 export function serverDate(v) {
@@ -9,7 +10,7 @@ export function serverDate(v) {
 }
 
 export function slotLabel(d) {
-  return d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 export function countdownParts(target, now = new Date()) {

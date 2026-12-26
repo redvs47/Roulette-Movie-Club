@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,6 +44,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final auth = await AuthService.load(prefs, kDemo ? MemoryTokenStore() : SecureTokenStore());
   final themes = ThemeController(prefs);
+  await I18n.load(themes.language);
   final api = ApiService(
     client: demo?.client(),
     baseUrl: kDemo ? 'https://demo.invalid/api' : null,
@@ -106,6 +110,9 @@ class _MovieClubAppState extends State<MovieClubApp> {
       title: 'Reel Society',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(_themes!.palette),
+      locale: Locale(I18n.lang),
+      supportedLocales: const [Locale('en'), Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: kDemo
           ? (context, child) => Column(children: [
                 Material(

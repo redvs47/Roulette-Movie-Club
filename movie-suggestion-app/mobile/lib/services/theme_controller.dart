@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../i18n/i18n.dart';
 import '../theme/app_theme.dart';
 
 /// Keeps the theme picked in Settings, on this device. The website keeps its
@@ -28,6 +29,7 @@ class ThemeController extends ChangeNotifier {
 
   Future<void> setLanguage(String id) async {
     await _prefs.setString(languageKey, id);
+    await I18n.load(id);
     notifyListeners();
   }
 

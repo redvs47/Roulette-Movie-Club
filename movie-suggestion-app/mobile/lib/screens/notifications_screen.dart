@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
@@ -74,7 +76,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         actions: [
           if (unread > 0) TextButton(onPressed: _readAll, child: const Text('Mark All Read')),
           IconButton(
-            tooltip: 'Choose What You Hear About',
+            tooltip: tr('Choose What You Hear About'),
             icon: const Icon(Icons.tune),
             onPressed: () => Navigator.pushNamed(context, '/settings'),
           ),

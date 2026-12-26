@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/i18n.dart';
+import 'package:movie_suggestion_app/i18n/text.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -91,7 +93,7 @@ class _PredictScoreCardState extends State<PredictScoreCard> {
                         label: Text('★ ${_num(g)}'),
                         selected: mine == g,
                         onSelected: (_) => _guess(g),
-                        tooltip: '${_num(g)} stars',
+                        tooltip: tr('${_num(g)} stars'),
                       ),
                   ]),
                 ],
@@ -274,7 +276,7 @@ class _GuestPassCardState extends State<GuestPassCard> {
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () => SharePlus.instance.share(ShareParams(text: 'Join our movie night on Reel Society: $_url', subject: 'Movie night guest pass')),
+                      onPressed: () => SharePlus.instance.share(ShareParams(text: tr('Join our movie night on Reel Society: $_url'), subject: tr('Movie night guest pass'))),
                       child: const Text('Share the Pass'),
                     ),
                   ),
@@ -391,11 +393,11 @@ class _HotTakeCardState extends State<HotTakeCard> {
       builder: (ctx) => AlertDialog(
         title: const Text('Ask Your Own'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: q, maxLength: 120, decoration: const InputDecoration(labelText: 'Question', hintText: 'Was the twist worth it?')),
+          TextField(controller: q, maxLength: 120, decoration: InputDecoration(labelText: tr('Question'), hintText: tr('Was the twist worth it?'))),
           Row(children: [
-            Expanded(child: TextField(controller: a, maxLength: 30, decoration: const InputDecoration(labelText: 'First answer'))),
+            Expanded(child: TextField(controller: a, maxLength: 30, decoration: InputDecoration(labelText: tr('First answer')))),
             const SizedBox(width: 8),
-            Expanded(child: TextField(controller: b, maxLength: 30, decoration: const InputDecoration(labelText: 'Second answer'))),
+            Expanded(child: TextField(controller: b, maxLength: 30, decoration: InputDecoration(labelText: tr('Second answer')))),
           ]),
         ]),
         actions: [
@@ -516,7 +518,7 @@ Future<void> showPostActions(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Report'),
-          content: TextField(controller: reason, maxLength: 500, decoration: const InputDecoration(labelText: 'What is wrong with it? (optional)')),
+          content: TextField(controller: reason, maxLength: 500, decoration: InputDecoration(labelText: tr('What is wrong with it? (optional)'))),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send Report')),

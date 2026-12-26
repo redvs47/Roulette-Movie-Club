@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:movie_suggestion_app/i18n/text.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/tastes_editor.dart';
