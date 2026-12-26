@@ -18,7 +18,9 @@ class ProfileMenuButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<AuthService>().user;
     return MenuAnchor(
-      alignmentOffset: const Offset(-150, 4),
+      // Opens right under the circle, lined up with its right edge
+      alignmentOffset: const Offset(0, 4),
+      style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
       menuChildren: [
         MenuItemButton(leadingIcon: const Icon(Icons.person_outline), onPressed: onAccount, child: const Text('Account')),
         MenuItemButton(
