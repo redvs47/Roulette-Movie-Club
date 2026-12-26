@@ -258,6 +258,87 @@ const TABLES = [
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE(user_id, title_key, year)
   )`,
+  // People a member has blocked: their posts are hidden from the member
+  `CREATE TABLE IF NOT EXISTS user_blocks (
+    blocker_id INTEGER NOT NULL,
+    blocked_id INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (blocker_id, blocked_id),
+    FOREIGN KEY (blocker_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (blocked_id) REFERENCES users(id) ON DELETE CASCADE
+  )`,
+  // Reports of posts or people, for the club leader and the server owner to act on
+  `CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporter_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    target_id INTEGER NOT NULL,
+    target_user_id INTEGER,
+    group_id INTEGER,
+    reason TEXT,
+    status TEXT DEFAULT 'open',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  // Bug reports and ideas sent from the app, for the server owner
+  `CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    kind TEXT NOT NULL,
+    message TEXT NOT NULL,
+    screenshot TEXT,
+    app_version TEXT,
+    device TEXT,
+    status TEXT DEFAULT 'new',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  // A friend invited to one movie night without joining the club
+  `CREATE TABLE IF NOT EXISTS guest_passes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    code TEXT UNIQUE NOT NULL,
+    created_by INTEGER NOT NULL,
+    used_by INTEGER,
+    expires_at TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (session_id) REFERENCES movie_sessions(id) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS session_guests (
+    session_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    invited_by INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (session_id, user_id),
+    FOREIGN KEY (session_id) REFERENCES movie_sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`,
+  // Guesses at the club's average rating, made before watching
+  `CREATE TABLE IF NOT EXISTS score_predictions (
+    session_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    guess REAL NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (session_id, user_id),
+    FOREIGN KEY (session_id) REFERENCES movie_sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`,
+  // One quick poll per movie night, next to the discussion
+  `CREATE TABLE IF NOT EXISTS hot_takes (
+    session_id INTEGER PRIMARY KEY,
+    question TEXT NOT NULL,
+    option_a TEXT NOT NULL,
+    option_b TEXT NOT NULL,
+    created_by INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (session_id) REFERENCES movie_sessions(id) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS hot_take_votes (
+    session_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    choice TEXT NOT NULL CHECK (choice IN ('a', 'b')),
+    PRIMARY KEY (session_id, user_id),
+    FOREIGN KEY (session_id) REFERENCES movie_sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`,
   // One veto per member per movie night: the vetoed movie leaves the wheel and it spins again
   `CREATE TABLE IF NOT EXISTS session_vetoes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -307,6 +388,14 @@ const COLUMN_MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN avoid_genres TEXT`,
   `ALTER TABLE users ADD COLUMN avatar_kind TEXT`,
   `ALTER TABLE users ADD COLUMN avatar_value TEXT`,
+  `ALTER TABLE movie_sessions ADD COLUMN is_rewatch INTEGER DEFAULT 0`,
+  `ALTER TABLE movie_sessions ADD COLUMN play_at TEXT`,
+  `ALTER TABLE movie_sessions ADD COLUMN play_by INTEGER`,
+  `ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN profile_visibility TEXT DEFAULT 'club'`,
+  `ALTER TABLE users ADD COLUMN deleted_at TEXT`,
+  `ALTER TABLE video_reviews ADD COLUMN captions TEXT`,
+  `ALTER TABLE video_reviews ADD COLUMN captions_status TEXT DEFAULT 'none'`,
 ];
 
 // Data fixes for databases written by the old status logic

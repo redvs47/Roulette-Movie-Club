@@ -14,6 +14,7 @@ const { authenticateToken } = require('./middleware/auth');
 const { displayName, nameSql, cleanRealName } = require('./services/names');
 const watchmodeService = require('./services/watchmodeService');
 const tmdbService = require('./services/tmdbService');
+const captionService = require('./services/captionService');
 const notificationService = require('./services/notificationService');
 const calendarService = require('./services/calendarService');
 const links = require('./services/linkTokens');
@@ -73,6 +74,64 @@ function withAvatar(row) {
   if (!row) return row;
   const { avatar_kind, avatar_value, ...rest } = row;
   return { ...rest, avatar: avatarOf({ avatar_kind, avatar_value }) };
+}
+
+// Removes hidden details from a photo, like where it was taken (EXIF GPS), the
+// camera and comments. Keeps the picture itself. Works on the raw file bytes.
+function stripImageMetadata(buf, kind) {
+  try {
+    if (kind === 'jpg') {
+      const parts = [buf.slice(0, 2)];
+      let i = 2;
+      while (i + 4 <= buf.length && buf[i] === 0xff) {
+        const marker = buf[i + 1];
+        if (marker === 0xda) { parts.push(buf.slice(i)); return Buffer.concat(parts); } // image data follows
+        const len = buf.readUInt16BE(i + 2);
+        const seg = buf.slice(i, i + 2 + len);
+        // APP1 (EXIF, XMP), APP2-APP15 except ICC color (APP2 "ICC_PROFILE"), and comments go
+        const isIcc = marker === 0xe2 && seg.slice(4, 15).toString('latin1') === 'ICC_PROFILE';
+        const drop = (marker >= 0xe1 && marker <= 0xef && !isIcc) || marker === 0xfe;
+        if (!drop) parts.push(seg);
+        i += 2 + len;
+      }
+      return buf;
+    }
+    if (kind === 'png') {
+      const out = [buf.slice(0, 8)];
+      let i = 8;
+      while (i + 12 <= buf.length) {
+        const len = buf.readUInt32BE(i);
+        const type = buf.slice(i + 4, i + 8).toString('latin1');
+        const chunk = buf.slice(i, i + 12 + len);
+        if (!['eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME'].includes(type)) out.push(chunk);
+        i += 12 + len;
+        if (type === 'IEND') break;
+      }
+      return Buffer.concat(out);
+    }
+    if (kind === 'webp') {
+      const chunks = [];
+      let i = 12;
+      while (i + 8 <= buf.length) {
+        const type = buf.slice(i, i + 4).toString('latin1');
+        const len = buf.readUInt32LE(i + 4);
+        const total = 8 + len + (len % 2);
+        if (!['EXIF', 'XMP '].includes(type)) {
+          let chunk = buf.slice(i, i + total);
+          if (type === 'VP8X') { chunk = Buffer.from(chunk); chunk[8] &= ~0x0c; } // clear the EXIF and XMP flags
+          chunks.push(chunk);
+        }
+        i += total;
+      }
+      const body = Buffer.concat(chunks);
+      const head = Buffer.alloc(12);
+      head.write('RIFF', 0, 'latin1'); head.writeUInt32LE(body.length + 4, 4); head.write('WEBP', 8, 'latin1');
+      return Buffer.concat([head, body]);
+    }
+  } catch {
+    return null;
+  }
+  return buf;
 }
 
 // The name other members see for this person: their username, or their own name if they chose it
@@ -165,7 +224,7 @@ function validateUsername(username) {
 }
 
 function signLogin(user) {
-  return jwt.sign({ id: user.id, username: user.username, email: user.email }, config.jwtSecret, {
+  return jwt.sign({ id: user.id, username: user.username, email: user.email, tv: user.token_version || 0 }, config.jwtSecret, {
     algorithm: 'HS256',
     expiresIn: '7d',
   });
@@ -223,12 +282,27 @@ const requireSessionMember = ah(async (req, res, next) => {
   const sessionId = toId(req.params.sessionId, 'session id');
   const session = await db.getAsync('SELECT * FROM movie_sessions WHERE id = ?', [sessionId]);
   if (!session) throw new HttpError(404, 'Session not found');
+  // A guest with a pass to this one movie night gets in, but not as a club member
+  const guest = await db.getAsync('SELECT 1 FROM session_guests WHERE session_id = ? AND user_id = ?', [sessionId, req.user.id]);
+  if (guest && !(await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [session.group_id, req.user.id]))) {
+    req.movieSession = session;
+    req.group = await db.getAsync('SELECT * FROM groups WHERE id = ?', [session.group_id]);
+    req.isLeader = false;
+    req.isGuest = true;
+    return next();
+  }
   const { group, isLeader } = await loadMembership(session.group_id, req.user.id);
   req.movieSession = session;
   req.group = group;
   req.isLeader = isLeader;
   next();
 });
+
+// Club members only: guests can watch, rate, review and chat, but not shape the wheel
+function requireClubMember(req, res, next) {
+  if (req.isGuest) return next(new HttpError(403, 'Guests can watch and join the discussion, but only club members can do that'));
+  next();
+}
 
 function requireLeader(req, res, next) {
   if (!req.isLeader) return next(new HttpError(403, 'Only the group leader can do that'));
@@ -410,11 +484,11 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const { password } = req.body;
     if (!username || !password) throw new HttpError(400, 'Username and password are required');
 
-    const user = await db.getAsync('SELECT * FROM users WHERE username = ? OR email = ?', [username, username.toLowerCase()]);
+    const user = await db.getAsync('SELECT * FROM users WHERE (username = ? OR email = ?) AND deleted_at IS NULL', [username, username.toLowerCase()]);
     const ok = user && (await bcrypt.compare(String(password), user.password_hash));
     if (!ok) throw new HttpError(401, 'Invalid username or password');
 
-    const safeUser = { id: user.id, username: user.username, email: user.email };
+    const safeUser = { id: user.id, username: user.username, email: user.email, token_version: user.token_version };
     res.json({ message: 'Login successful', token: signLogin(safeUser), user: await accountView(user.id) });
   }));
 
@@ -436,6 +510,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       real_name: user.real_name || '', show_real_name: !!user.show_real_name,
       all_time: allTimeOf(user),
       avatar: avatarOf(user),
+      profile_visibility: user.profile_visibility === 'link' ? 'link' : 'club',
     };
   };
 
@@ -759,7 +834,9 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         used_veto: usedVeto,
         // Genres this member said they'd rather skip; the club's pick still stands
         avoid_genres_hit: avoidHits,
+        is_guest: !(await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [session.group_id, userId])),
       },
+      is_rewatch: Boolean(session.is_rewatch),
     };
   }
 
@@ -787,11 +864,21 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       }
     }
 
+    // Once a year the leader can make it a Rewatch Night: a past favorite comes back
+    let rewatch = false;
+    if (req.body.rewatch === true) {
+      if (!isLeader) throw new HttpError(403, 'Only the leader can start a Rewatch Night');
+      const used = await rewatchUsedThisYear(groupId);
+      if (used) throw new HttpError(409, 'Your club already had its Rewatch Night this year');
+      if ((await clubWatchedTmdbIds(groupId)).size === 0) throw new HttpError(409, 'Watch a movie together first, then you can bring one back');
+      rewatch = true;
+    }
+
     const { lastID } = await db.runAsync(
-      'INSERT INTO movie_sessions (group_id, watch_model, deadline_duration) VALUES (?, ?, ?)',
-      [groupId, watchModel, deadline]
+      'INSERT INTO movie_sessions (group_id, watch_model, deadline_duration, is_rewatch) VALUES (?, ?, ?, ?)',
+      [groupId, watchModel, deadline, rewatch ? 1 : 0]
     );
-    res.status(201).json({ id: lastID, watch_model: watchModel, deadline_duration: deadline, message: 'Session created successfully' });
+    res.status(201).json({ id: lastID, watch_model: watchModel, deadline_duration: deadline, is_rewatch: rewatch, message: 'Session created successfully' });
   }));
 
   app.get('/api/groups/:groupId/active-session', authenticateToken, requireGroupMember, ah(async (req, res) => {
@@ -826,7 +913,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   // ==================== SUGGESTIONS ====================
 
-  app.post('/api/sessions/:sessionId/suggestions', authenticateToken, requireSessionMember,
+  app.post('/api/sessions/:sessionId/suggestions', authenticateToken, requireSessionMember, requireClubMember,
     requireStatus('collecting_suggestions'), ah(async (req, res) => {
       const b = req.body;
       const movieTitle = String(b.movieTitle || '').trim().slice(0, 200);
@@ -850,14 +937,19 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         [sessionId, tmdbId]
       );
       if (dupe) throw new HttpError(409, `${displayName(dupe.username)} already suggested that movie`);
-      if ((await clubWatchedTmdbIds(req.movieSession.group_id, sessionId)).has(tmdbId)) {
+      const rewatch = Boolean(req.movieSession.is_rewatch);
+      if (rewatch) {
+        if (!(await clubWatchedTmdbIds(req.movieSession.group_id, sessionId, { forRewatch: true })).has(tmdbId)) {
+          throw new HttpError(409, "It's a Rewatch Night, so pick a movie your club has already watched");
+        }
+      } else if ((await clubWatchedTmdbIds(req.movieSession.group_id, sessionId)).has(tmdbId)) {
         throw new HttpError(409, 'Your club has already watched that one. Pick something new.');
       }
       // Genres and director feed the theme check and the profile stats
       let details = null;
       if (tmdbService.isConfigured()) details = await tmdbService.getMovieDetails(tmdbId).catch(() => null);
       const theme = themeOf(req.group);
-      if (theme && fitsTheme(theme, details) === false) {
+      if (theme && !rewatch && fitsTheme(theme, details) === false) {
         throw new HttpError(409, `This month's theme is ${theme.label}. Pick a movie that fits it.`);
       }
       const genreIds = details && details.genres ? details.genres.map(g => g.id).join(',') : (Array.isArray(b.genreIds) ? b.genreIds.filter(Number.isInteger).join(',') : null);
@@ -891,7 +983,12 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   // Picks one suggestion at random, once per session
   // Movies this club has already watched, by TMDB id, so the wheel never repeats one
-  async function clubWatchedTmdbIds(groupId, exceptSessionId = 0) {
+  async function clubWatchedTmdbIds(groupId, exceptSessionId = 0, { forRewatch = false } = {}) {
+    // A Rewatch Night is the one exception to no repeats
+    if (exceptSessionId && !forRewatch) {
+      const s2 = await db.getAsync('SELECT is_rewatch FROM movie_sessions WHERE id = ?', [exceptSessionId]);
+      if (s2 && s2.is_rewatch) return new Set();
+    }
     const rows = await db.allAsync(
       `SELECT DISTINCT s.tmdb_id FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
         WHERE ms.group_id = ? AND ms.id != ? AND ms.status IN ('watching', 'closed') AND s.tmdb_id IS NOT NULL`,
@@ -954,7 +1051,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     });
   }
 
-  app.post('/api/sessions/:sessionId/select-movie', authenticateToken, requireSessionMember,
+  app.post('/api/sessions/:sessionId/select-movie', authenticateToken, requireSessionMember, requireClubMember,
     requireStatus('collecting_suggestions'), ah(async (req, res) => {
       const session = req.movieSession;
       const picked = await db.transaction(async () => {
@@ -1006,7 +1103,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     }));
 
   // Any member, once per movie night: veto the pick and the wheel spins again without it
-  app.post('/api/sessions/:sessionId/veto', authenticateToken, requireSessionMember,
+  app.post('/api/sessions/:sessionId/veto', authenticateToken, requireSessionMember, requireClubMember,
     requireStatus('voting', 'watching'), ah(async (req, res) => {
       const session = req.movieSession;
       const picked = await db.transaction(async () => {
@@ -1136,6 +1233,587 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     res.json({ theme, movies });
   }));
 
+  async function rewatchUsedThisYear(groupId) {
+    const y = String(new Date().getUTCFullYear());
+    return Boolean(await db.getAsync(
+      "SELECT 1 FROM movie_sessions WHERE group_id = ? AND is_rewatch = 1 AND strftime('%Y', created_at) = ?", [groupId, y]));
+  }
+
+  // ---------- Guest Pass: one movie night, no club membership ----------
+  const GUEST_LIMIT = 3;
+  app.post('/api/sessions/:sessionId/guest-pass', authenticateToken, requireSessionMember, requireLeader, ah(async (req, res) => {
+    const session = req.movieSession;
+    if (session.status === 'closed') throw new HttpError(409, 'This movie night is closed');
+    const { count } = await db.getAsync(
+      `SELECT (SELECT COUNT(*) FROM session_guests WHERE session_id = @s)
+            + (SELECT COUNT(*) FROM guest_passes WHERE session_id = @s AND used_by IS NULL AND expires_at > @now) AS count`,
+      { '@s': session.id, '@now': new Date().toISOString() });
+    if (count >= GUEST_LIMIT) throw new HttpError(409, `A movie night can have up to ${GUEST_LIMIT} guests`);
+    const code = crypto.randomBytes(16).toString('base64url');
+    const expires = new Date(Date.now() + 14 * 86400000).toISOString();
+    await db.runAsync('INSERT INTO guest_passes (session_id, code, created_by, expires_at) VALUES (?, ?, ?, ?)', [session.id, code, req.user.id, expires]);
+    res.status(201).json({ code, url: `${config.appUrl.replace(/\/$/, '')}/guest/${code}`, expires_at: expires });
+  }));
+
+  async function usablePass(code) {
+    if (!/^[A-Za-z0-9_-]{20,30}$/.test(code)) throw new HttpError(404, 'This guest pass is not valid');
+    const pass = await db.getAsync(
+      `SELECT gp.*, ms.status, ms.group_id, g.name AS group_name, s.movie_title, s.poster_path,
+              ${nameSql('u')} AS invited_by_name
+         FROM guest_passes gp JOIN movie_sessions ms ON ms.id = gp.session_id JOIN groups g ON g.id = ms.group_id
+         LEFT JOIN movie_suggestions s ON s.id = ms.selected_movie_id LEFT JOIN users u ON u.id = gp.created_by
+        WHERE gp.code = ?`, [code]);
+    if (!pass) throw new HttpError(404, 'This guest pass is not valid');
+    return pass;
+  }
+
+  app.get('/api/guest/:code', authenticateToken, ah(async (req, res) => {
+    const pass = await usablePass(String(req.params.code));
+    const member = await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [pass.group_id, req.user.id]);
+    const already = await db.getAsync('SELECT 1 FROM session_guests WHERE session_id = ? AND user_id = ?', [pass.session_id, req.user.id]);
+    const ok = !pass.used_by && pass.expires_at > new Date().toISOString() && pass.status !== 'closed';
+    res.json({
+      session_id: pass.session_id,
+      club: pass.group_name,
+      movie_title: pass.movie_title || null,
+      poster_path: pass.poster_path || null,
+      invited_by: pass.invited_by_name,
+      status: member || already ? 'joined' : ok ? 'open' : 'expired',
+    });
+  }));
+
+  app.post('/api/guest/:code', authenticateToken, ah(async (req, res) => {
+    const pass = await usablePass(String(req.params.code));
+    if (await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [pass.group_id, req.user.id])) {
+      return res.json({ session_id: pass.session_id, member: true });
+    }
+    if (await db.getAsync('SELECT 1 FROM session_guests WHERE session_id = ? AND user_id = ?', [pass.session_id, req.user.id])) {
+      return res.json({ session_id: pass.session_id });
+    }
+    if (pass.used_by || pass.expires_at <= new Date().toISOString() || pass.status === 'closed') {
+      throw new HttpError(410, 'This guest pass has been used or has expired. Ask for a new one.');
+    }
+    await db.transaction(async () => {
+      const { changes } = await db.runAsync('UPDATE guest_passes SET used_by = ? WHERE id = ? AND used_by IS NULL', [req.user.id, pass.id]);
+      if (!changes) throw new HttpError(410, 'This guest pass has just been used. Ask for a new one.');
+      await db.runAsync('INSERT INTO session_guests (session_id, user_id, invited_by) VALUES (?, ?, ?)', [pass.session_id, req.user.id, pass.created_by]);
+    });
+    res.status(201).json({ session_id: pass.session_id });
+  }));
+
+  app.get('/api/sessions/:sessionId/guests', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const rows = await db.allAsync(
+      `SELECT u.id AS user_id, ${nameSql('u')} AS username, u.avatar_kind, u.avatar_value
+         FROM session_guests sg JOIN users u ON u.id = sg.user_id WHERE sg.session_id = ? ORDER BY sg.created_at`, [req.movieSession.id]);
+    res.json(rows.map(withAvatar));
+  }));
+
+  app.delete('/api/sessions/:sessionId/guests/:userId', authenticateToken, requireSessionMember, requireLeader, ah(async (req, res) => {
+    await db.runAsync('DELETE FROM session_guests WHERE session_id = ? AND user_id = ?', [req.movieSession.id, toId(req.params.userId, 'user id')]);
+    res.json({ ok: true });
+  }));
+
+  // My movie nights as a guest, for the home screen
+  app.get('/api/me/guest-nights', authenticateToken, ah(async (req, res) => {
+    res.json(await db.allAsync(`${SESSION_SELECT} JOIN session_guests sg ON sg.session_id = ms.id AND sg.user_id = ?
+      WHERE ms.status != 'closed' ORDER BY ms.created_at DESC LIMIT 10`, [req.user.id]));
+  }));
+
+  // ---------- Predict the Score ----------
+  async function clubAverage(sessionId) {
+    const row = await db.getAsync('SELECT AVG(stars) AS avg, COUNT(*) AS n FROM movie_ratings WHERE session_id = ?', [sessionId]);
+    return { average: row.n ? Math.round(row.avg * 10) / 10 : null, count: row.n };
+  }
+
+  app.put('/api/sessions/:sessionId/prediction', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const session = req.movieSession;
+    if (!session.selected_movie_id || !['voting', 'watching'].includes(session.status)) {
+      throw new HttpError(409, 'Predictions open once the wheel picks a movie');
+    }
+    const guess = Number(req.body && req.body.guess);
+    if (!Number.isFinite(guess) || guess < 1 || guess > 5 || Math.round(guess * 2) !== guess * 2) {
+      throw new HttpError(400, 'Guess between 1 and 5 stars, in half stars');
+    }
+    const [watched, rated] = await Promise.all([
+      db.getAsync('SELECT has_watched FROM user_watch_status WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]),
+      db.getAsync('SELECT 1 FROM movie_ratings WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]),
+    ]);
+    if ((watched && watched.has_watched) || rated) throw new HttpError(409, 'Predictions close once you watch it');
+    await db.runAsync(
+      `INSERT INTO score_predictions (session_id, user_id, guess) VALUES (?, ?, ?)
+       ON CONFLICT(session_id, user_id) DO UPDATE SET guess = excluded.guess, created_at = CURRENT_TIMESTAMP`,
+      [session.id, req.user.id, guess]);
+    res.json({ guess });
+  }));
+
+  app.get('/api/sessions/:sessionId/predictions', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const session = req.movieSession;
+    const rows = await db.allAsync(
+      `SELECT p.user_id, p.guess, ${nameSql('u')} AS username FROM score_predictions p JOIN users u ON u.id = p.user_id
+        WHERE p.session_id = ?`, [session.id]);
+    const { average, count } = await clubAverage(session.id);
+    const { members } = await db.getAsync('SELECT COUNT(*) AS members FROM group_members WHERE group_id = ?', [session.group_id]);
+    // Results show once the night is closed or every member has rated
+    const revealed = average != null && (session.status === 'closed' || count >= members);
+    const mine = rows.find(r => r.user_id === req.user.id);
+    let results = [];
+    if (revealed) {
+      results = rows.map(r => ({ user_id: r.user_id, username: r.username, guess: r.guess, off_by: Math.round(Math.abs(r.guess - average) * 10) / 10 }))
+        .sort((a, b) => a.off_by - b.off_by);
+      const best = results.length ? results[0].off_by : null;
+      results = results.map(r => ({ ...r, winner: r.off_by === best }));
+    }
+    const [watched, rated] = await Promise.all([
+      db.getAsync('SELECT has_watched FROM user_watch_status WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]),
+      db.getAsync('SELECT 1 FROM movie_ratings WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]),
+    ]);
+    res.json({
+      mine: mine ? mine.guess : null,
+      can_guess: Boolean(session.selected_movie_id) && ['voting', 'watching'].includes(session.status) && !(watched && watched.has_watched) && !rated,
+      guesses: rows.length,
+      revealed,
+      average: revealed ? average : null,
+      results,
+    });
+  }));
+
+  // ---------- Hot Take: one quick poll per movie night, next to the discussion ----------
+  const HOT_TAKE_PRESETS = [
+    ['Better than the book?', 'Yes', 'No'],
+    ['Would you watch it again?', 'Yes', 'No'],
+    ['Did the ending work?', 'Yes', 'No'],
+    ['Overrated or underrated?', 'Overrated', 'Underrated'],
+    ['Better than the trailer made it look?', 'Better', 'Worse'],
+  ];
+
+  async function discussionOpen(sessionId, userId) {
+    return Boolean(await db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, userId]));
+  }
+
+  app.get('/api/sessions/:sessionId/hot-take', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const sessionId = req.movieSession.id;
+    if (!(await discussionOpen(sessionId, req.user.id))) return res.json({ locked: true, presets: [] });
+    const take = await db.getAsync('SELECT question, option_a, option_b FROM hot_takes WHERE session_id = ?', [sessionId]);
+    if (!take) return res.json({ locked: false, take: null, presets: HOT_TAKE_PRESETS.map(([question, a, b]) => ({ question, option_a: a, option_b: b })) });
+    const votes = await db.allAsync('SELECT user_id, choice FROM hot_take_votes WHERE session_id = ?', [sessionId]);
+    const mine = votes.find(v => v.user_id === req.user.id);
+    res.json({
+      locked: false,
+      take,
+      mine: mine ? mine.choice : null,
+      // Counts show once you've voted, so nobody just follows the crowd
+      results: mine ? { a: votes.filter(v => v.choice === 'a').length, b: votes.filter(v => v.choice === 'b').length } : null,
+      votes: votes.length,
+    });
+  }));
+
+  app.put('/api/sessions/:sessionId/hot-take', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const sessionId = req.movieSession.id;
+    if (!(await discussionOpen(sessionId, req.user.id))) throw new HttpError(403, 'Send in your video review to join the discussion');
+    if (await db.getAsync('SELECT 1 FROM hot_takes WHERE session_id = ?', [sessionId])) throw new HttpError(409, 'This movie night already has its hot take');
+    const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
+    const question = clean(req.body.question, 120);
+    const a = clean(req.body.optionA, 30) || 'Yes';
+    const b = clean(req.body.optionB, 30) || 'No';
+    if (question.length < 3) throw new HttpError(400, 'Ask a question');
+    if (a.toLowerCase() === b.toLowerCase()) throw new HttpError(400, 'Give two different answers');
+    await db.runAsync('INSERT INTO hot_takes (session_id, question, option_a, option_b, created_by) VALUES (?, ?, ?, ?, ?)', [sessionId, question, a, b, req.user.id]);
+    res.status(201).json({ question, option_a: a, option_b: b });
+  }));
+
+  app.post('/api/sessions/:sessionId/hot-take/vote', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const sessionId = req.movieSession.id;
+    if (!(await discussionOpen(sessionId, req.user.id))) throw new HttpError(403, 'Send in your video review to join the discussion');
+    if (!(await db.getAsync('SELECT 1 FROM hot_takes WHERE session_id = ?', [sessionId]))) throw new HttpError(404, 'No hot take yet');
+    const choice = req.body && req.body.choice;
+    if (!['a', 'b'].includes(choice)) throw new HttpError(400, 'Pick one of the two answers');
+    await db.runAsync(
+      `INSERT INTO hot_take_votes (session_id, user_id, choice) VALUES (?, ?, ?)
+       ON CONFLICT(session_id, user_id) DO UPDATE SET choice = excluded.choice`, [sessionId, req.user.id, choice]);
+    res.json({ choice });
+  }));
+
+  // ---------- Press Play Together: a synced 3-2-1 for Party Mode ----------
+  const PLAY_LEAD_MS = 10000;
+  app.post('/api/sessions/:sessionId/play-together', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const session = req.movieSession;
+    if (session.watch_model !== 'party' || session.status !== 'watching') {
+      throw new HttpError(409, 'Press Play Together is for Party Mode nights once the time is set');
+    }
+    const current = session.play_at ? new Date(session.play_at) : null;
+    if (current && current.getTime() > Date.now() - 60000) {
+      return res.json({ play_at: current.toISOString(), server_now: new Date().toISOString() });
+    }
+    const at = new Date(Date.now() + PLAY_LEAD_MS).toISOString();
+    await db.runAsync('UPDATE movie_sessions SET play_at = ?, play_by = ? WHERE id = ?', [at, req.user.id, session.id]);
+    const others = (await db.allAsync(
+      `SELECT user_id FROM group_members WHERE group_id = ? UNION SELECT user_id FROM session_guests WHERE session_id = ?`,
+      [session.group_id, session.id])).map(r => r.user_id).filter(id => id !== req.user.id);
+    const who = await publicName(req.user.id);
+    await notify(() => notificationService.createNotification(others, 'play_together', 'Press play together',
+      `${who} started the countdown. Open the movie night to press play at the same time.`, session.id, session.group_id));
+    res.status(201).json({ play_at: at, server_now: new Date().toISOString() });
+  }));
+
+  app.get('/api/sessions/:sessionId/play-together', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const s2 = req.movieSession;
+    const at = s2.play_at && new Date(s2.play_at).getTime() > Date.now() - 60000 ? s2.play_at : null;
+    res.json({ play_at: at, started_by: at ? await publicName(s2.play_by) : null, server_now: new Date().toISOString() });
+  }));
+
+  // ---------- Leaving a club, leadership, removing members ----------
+  app.post('/api/groups/:groupId/leave', authenticateToken, requireGroupMember, ah(async (req, res) => {
+    const g = req.group;
+    const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [g.id]);
+    if (req.isLeader && count > 1) {
+      throw new HttpError(409, 'Hand leadership to another member first, then you can leave');
+    }
+    if (count <= 1) {
+      // The last member leaving ends the club
+      await deleteClub(g.id);
+      return res.json({ left: true, club_deleted: true });
+    }
+    await db.transaction(async () => {
+      await db.runAsync('DELETE FROM group_members WHERE group_id = ? AND user_id = ?', [g.id, req.user.id]);
+      await db.runAsync('DELETE FROM pending_members WHERE group_id = ? AND user_id = ?', [g.id, req.user.id]);
+    });
+    res.json({ left: true, club_deleted: false });
+  }));
+
+  app.put('/api/groups/:groupId/leader', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
+    const userId = toId(req.body && req.body.userId, 'member');
+    if (userId === req.user.id) throw new HttpError(400, "You're already the leader");
+    if (!(await db.getAsync('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?', [req.group.id, userId]))) {
+      throw new HttpError(400, 'Pick someone who is in the club');
+    }
+    await db.runAsync('UPDATE groups SET created_by = ? WHERE id = ?', [userId, req.group.id]);
+    const who = await publicName(userId);
+    await notify(() => notificationService.createNotification([userId], 'leader', 'You lead the club now',
+      `You're now the leader of ${req.group.name}.`, null, req.group.id));
+    res.json({ leader: who });
+  }));
+
+  app.delete('/api/groups/:groupId/members/:userId', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
+    const userId = toId(req.params.userId, 'member');
+    if (userId === req.user.id) throw new HttpError(400, 'To leave, hand leadership to someone else first');
+    await db.runAsync('DELETE FROM group_members WHERE group_id = ? AND user_id = ?', [req.group.id, userId]);
+    res.json({ removed: true });
+  }));
+
+  app.delete('/api/groups/:groupId', authenticateToken, requireGroupMember, requireLeader, ah(async (req, res) => {
+    await deleteClub(req.group.id);
+    res.json({ deleted: true });
+  }));
+
+  async function deleteClub(groupId) {
+    const videos = await db.allAsync(
+      `SELECT vr.video_path AS p FROM video_reviews vr JOIN movie_sessions ms ON ms.id = vr.session_id WHERE ms.group_id = ?
+       UNION SELECT cm.video_path FROM chat_messages cm JOIN movie_sessions ms ON ms.id = cm.session_id WHERE ms.group_id = ? AND cm.video_path IS NOT NULL`,
+      [groupId, groupId]);
+    await db.runAsync('DELETE FROM groups WHERE id = ?', [groupId]);
+    for (const v of videos) if (v.p) fs.unlink(path.join(uploadDir, path.basename(v.p)), () => {});
+  }
+
+  // ---------- Removing posts: the author, or the club leader ----------
+  app.delete('/api/sessions/:sessionId/chat/:messageId', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const msg = await db.getAsync('SELECT * FROM chat_messages WHERE id = ? AND session_id = ?', [toId(req.params.messageId, 'message'), req.movieSession.id]);
+    if (!msg) throw new HttpError(404, 'Message not found');
+    if (msg.user_id !== req.user.id && !req.isLeader) throw new HttpError(403, 'Only the author or the club leader can remove this');
+    await db.runAsync('DELETE FROM chat_messages WHERE id = ?', [msg.id]);
+    if (msg.video_path && !msg.is_review) fs.unlink(path.join(uploadDir, path.basename(msg.video_path)), () => {});
+    res.json({ removed: true });
+  }));
+
+  app.delete('/api/sessions/:sessionId/reviews/:reviewId', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const review = await db.getAsync('SELECT * FROM video_reviews WHERE id = ? AND session_id = ?', [toId(req.params.reviewId, 'review'), req.movieSession.id]);
+    if (!review) throw new HttpError(404, 'Review not found');
+    if (review.user_id !== req.user.id && !req.isLeader) throw new HttpError(403, 'Only the author or the club leader can remove this');
+    await db.transaction(async () => {
+      await db.runAsync('DELETE FROM video_reviews WHERE id = ?', [review.id]);
+      await db.runAsync('DELETE FROM chat_messages WHERE session_id = ? AND user_id = ? AND is_review = 1', [review.session_id, review.user_id]);
+    });
+    fs.unlink(path.join(uploadDir, path.basename(review.video_path)), () => {});
+    res.json({ removed: true });
+  }));
+
+  // Captions on your own video review: fix what the automatic captions got wrong, or write them
+  app.put('/api/sessions/:sessionId/reviews/:reviewId/captions', authenticateToken, requireSessionMember, ah(async (req, res) => {
+    const review = await db.getAsync('SELECT * FROM video_reviews WHERE id = ? AND session_id = ?', [toId(req.params.reviewId, 'review'), req.movieSession.id]);
+    if (!review) throw new HttpError(404, 'Review not found');
+    if (review.user_id !== req.user.id) throw new HttpError(403, 'Only the person in the video can change its captions');
+    const vtt = captionService.cleanVtt(req.body && req.body.captions);
+    await db.runAsync('UPDATE video_reviews SET captions = ?, captions_status = ? WHERE id = ?', [vtt, vtt ? 'ready' : 'none', review.id]);
+    res.json({ captions: vtt, captions_status: vtt ? 'ready' : 'none' });
+  }));
+
+  // ---------- Reports and blocks ----------
+  const REPORT_KINDS = { chat: 'chat_messages', review: 'video_reviews', rating: 'movie_ratings', user: 'users' };
+  app.post('/api/reports', authenticateToken, ah(async (req, res) => {
+    const b = req.body || {};
+    const table = REPORT_KINDS[b.kind];
+    if (!table) throw new HttpError(400, 'Pick what you are reporting');
+    const targetId = toId(b.id, 'item');
+    const reason = String(b.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500) || null;
+    let targetUser; let groupId = null;
+    if (b.kind === 'user') {
+      targetUser = targetId;
+      const shared = await db.getAsync(
+        `SELECT a.group_id FROM group_members a JOIN group_members b ON b.group_id = a.group_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1`,
+        [req.user.id, targetId]);
+      if (!shared) throw new HttpError(404, 'Person not found');
+      groupId = shared.group_id;
+    } else {
+      const row = await db.getAsync(`SELECT t.user_id, ms.group_id, ms.id AS session_id FROM ${table} t JOIN movie_sessions ms ON ms.id = t.session_id WHERE t.id = ?`, [targetId]);
+      if (!row) throw new HttpError(404, 'Post not found');
+      await loadSessionAccess(row.session_id, req.user.id);
+      targetUser = row.user_id;
+      groupId = row.group_id;
+    }
+    if (targetUser === req.user.id) throw new HttpError(400, "You can't report yourself");
+    const { lastID } = await db.runAsync(
+      'INSERT INTO reports (reporter_id, kind, target_id, target_user_id, group_id, reason) VALUES (?, ?, ?, ?, ?, ?)',
+      [req.user.id, b.kind, targetId, targetUser, groupId, reason]);
+    // The club leader and the server owner hear about it; the reporter stays private
+    const group = groupId ? await db.getAsync('SELECT created_by, name FROM groups WHERE id = ?', [groupId]) : null;
+    const admins = String(process.env.ADMIN_USER_IDS || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
+    const notifyIds = [...new Set([...(group && group.created_by !== targetUser ? [group.created_by] : []), ...admins])].filter(id => id !== req.user.id);
+    await notify(() => notificationService.createNotification(notifyIds, 'report', 'A post was reported',
+      `Someone reported a ${b.kind === 'user' ? 'member' : b.kind === 'chat' ? 'chat message' : b.kind === 'review' ? 'video review' : 'written review'}${group ? ` in ${group.name}` : ''}. Please take a look.`,
+      null, groupId));
+    res.status(201).json({ id: lastID, message: 'Thanks. The club leader will take a look.' });
+  }));
+
+  async function loadSessionAccess(sessionId, userId) {
+    const s2 = await db.getAsync('SELECT group_id FROM movie_sessions WHERE id = ?', [sessionId]);
+    if (!s2) throw new HttpError(404, 'Post not found');
+    const ok = await db.getAsync(
+      'SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ? UNION SELECT 1 FROM session_guests WHERE session_id = ? AND user_id = ?',
+      [s2.group_id, userId, sessionId, userId]);
+    if (!ok) throw new HttpError(404, 'Post not found');
+  }
+
+  async function blockedIds(userId) {
+    return new Set((await db.allAsync('SELECT blocked_id FROM user_blocks WHERE blocker_id = ?', [userId])).map(r => r.blocked_id));
+  }
+
+  app.get('/api/me/blocks', authenticateToken, ah(async (req, res) => {
+    const rows = await db.allAsync(
+      `SELECT u.id AS user_id, ${nameSql('u')} AS username, u.avatar_kind, u.avatar_value, b.created_at
+         FROM user_blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY b.created_at DESC`, [req.user.id]);
+    res.json(rows.map(withAvatar));
+  }));
+
+  app.post('/api/me/blocks', authenticateToken, ah(async (req, res) => {
+    const userId = toId(req.body && req.body.userId, 'person');
+    if (userId === req.user.id) throw new HttpError(400, "You can't block yourself");
+    if (!(await db.getAsync('SELECT 1 FROM users WHERE id = ?', [userId]))) throw new HttpError(404, 'Person not found');
+    await db.runAsync('INSERT OR IGNORE INTO user_blocks (blocker_id, blocked_id) VALUES (?, ?)', [req.user.id, userId]);
+    res.status(201).json({ blocked: true });
+  }));
+
+  app.delete('/api/me/blocks/:userId', authenticateToken, ah(async (req, res) => {
+    await db.runAsync('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?', [req.user.id, toId(req.params.userId, 'person')]);
+    res.json({ blocked: false });
+  }));
+
+  // ---------- Privacy: profile visibility and profiles ----------
+  app.put('/api/me/visibility', authenticateToken, ah(async (req, res) => {
+    const v = req.body && req.body.visibility;
+    if (!['club', 'link'].includes(v)) throw new HttpError(400, 'Pick clubmates only or anyone with the link');
+    await db.runAsync('UPDATE users SET profile_visibility = ? WHERE id = ?', [v, req.user.id]);
+    res.json({ visibility: v });
+  }));
+
+  // Someone's profile: clubmates always; anyone signed in with the link if they allow it
+  app.get('/api/people/:username', authenticateToken, ah(async (req, res) => {
+    const person = await db.getAsync('SELECT * FROM users WHERE username = ? AND deleted_at IS NULL', [String(req.params.username).slice(0, 40)]);
+    if (!person) throw new HttpError(404, 'Profile not found');
+    const self = person.id === req.user.id;
+    const clubmate = self || Boolean(await db.getAsync(
+      'SELECT 1 FROM group_members a JOIN group_members b ON b.group_id = a.group_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1',
+      [req.user.id, person.id]));
+    if (!clubmate && person.profile_visibility !== 'link') throw new HttpError(404, 'Profile not found');
+    if (!self && (await blockedIds(person.id)).has(req.user.id)) throw new HttpError(404, 'Profile not found');
+    const favorites = await db.allAsync('SELECT tmdb_id, title, poster_path, release_year FROM favorites WHERE user_id = ? ORDER BY slot', [person.id]);
+    const reviews = await db.allAsync(
+      `SELECT s.movie_title, s.poster_path, s.release_year, r.stars, r.review, r.updated_at
+         FROM movie_ratings r JOIN movie_sessions ms ON ms.id = r.session_id JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+        WHERE r.user_id = ? ORDER BY r.updated_at DESC LIMIT 30`, [person.id]);
+    const name = (await db.getAsync(`SELECT ${nameSql('u')} AS n FROM users u WHERE u.id = ?`, [person.id])).n;
+    res.json({
+      user_id: person.id,
+      username: name,
+      avatar: avatarOf(person),
+      all_time: allTimeOf(person),
+      favorites,
+      watched: reviews.length,
+      reviews,
+      is_clubmate: clubmate && !self,
+    });
+  }));
+
+  // ---------- Account security ----------
+  app.put('/api/me/password', authenticateToken, authLimiter, ah(async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    const me = await db.getAsync('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (!currentPassword || !(await bcrypt.compare(String(currentPassword), me.password_hash))) {
+      throw new HttpError(400, 'Your current password is not right');
+    }
+    const problem = validatePassword(String(newPassword || ''));
+    if (problem) throw new HttpError(400, problem);
+    const hash = await bcrypt.hash(String(newPassword), 10);
+    // A new password signs out every other device
+    await db.runAsync('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 0) + 1 WHERE id = ?', [hash, me.id]);
+    const fresh = await db.getAsync('SELECT id, username, email, token_version FROM users WHERE id = ?', [me.id]);
+    res.json({ token: signLogin(fresh), message: 'Password changed. Other devices are signed out.' });
+  }));
+
+  app.post('/api/me/logout-all', authenticateToken, ah(async (req, res) => {
+    await db.runAsync('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?', [req.user.id]);
+    res.json({ message: 'Signed out on every device' });
+  }));
+
+  // ---------- Download My Data ----------
+  app.get('/api/me/export', authenticateToken, ah(async (req, res) => {
+    const me = req.user.id;
+    const q = (sql, params = [me]) => db.allAsync(sql, params);
+    const reviews = await q(
+      `SELECT vr.id, vr.created_at, vr.duration_seconds, vr.video_path, vr.captions, s.movie_title, g.name AS club
+         FROM video_reviews vr JOIN movie_sessions ms ON ms.id = vr.session_id JOIN groups g ON g.id = ms.group_id
+         LEFT JOIN movie_suggestions s ON s.id = ms.selected_movie_id WHERE vr.user_id = ?`);
+    const data = {
+      exported_at: new Date().toISOString(),
+      account: await accountView(me),
+      clubs: await q('SELECT g.name, gm.joined_at FROM group_members gm JOIN groups g ON g.id = gm.group_id WHERE gm.user_id = ?'),
+      ratings: await q(
+        `SELECT s.movie_title, s.release_year, r.stars, r.review, r.updated_at, g.name AS club FROM movie_ratings r
+           JOIN movie_sessions ms ON ms.id = r.session_id JOIN groups g ON g.id = ms.group_id
+           LEFT JOIN movie_suggestions s ON s.id = ms.selected_movie_id WHERE r.user_id = ?`),
+      suggestions: await q('SELECT movie_title, release_year, tmdb_id, created_at FROM movie_suggestions WHERE user_id = ?'),
+      video_reviews: reviews.map(r => ({
+        movie: r.movie_title, club: r.club, created_at: r.created_at, duration_seconds: r.duration_seconds, captions: r.captions,
+        // Download links work for a limited time
+        video_url: `${config.publicApiUrl ? config.publicApiUrl.replace(/\/$/, '') : ''}${links.signMedia(r.video_path, me)}`,
+      })),
+      chat_messages: await q('SELECT content, message_type, created_at FROM chat_messages WHERE user_id = ? AND is_review = 0'),
+      favorites: await q('SELECT title, release_year, slot FROM favorites WHERE user_id = ?'),
+      watchlist: await q('SELECT title, release_year, added_at FROM watchlist WHERE user_id = ?').catch(() => []),
+      letterboxd: await q('SELECT title, year, rating, watched_on, seen, on_watchlist FROM personal_films WHERE user_id = ?'),
+      predictions: await q('SELECT session_id, guess, created_at FROM score_predictions WHERE user_id = ?'),
+      blocked: (await q('SELECT blocked_id FROM user_blocks WHERE blocker_id = ?')).length,
+    };
+    res.set('Content-Disposition', 'attachment; filename="reel-society-my-data.json"');
+    res.json(data);
+  }));
+
+  // ---------- Delete Account ----------
+  // Your account, picture, ratings, reviews, videos, chat messages and lists are deleted.
+  // Movie nights you were part of stay in your clubs' history, shown as "Former member".
+  // Clubs you lead pass to the member who joined earliest; clubs where you're alone are deleted.
+  app.delete('/api/me', authenticateToken, authLimiter, ah(async (req, res) => {
+    const me = await db.getAsync('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (!req.body || !(await bcrypt.compare(String(req.body.password || ''), me.password_hash))) {
+      throw new HttpError(400, 'Enter your password to delete your account');
+    }
+    const files = (await db.allAsync(
+      'SELECT video_path AS p FROM video_reviews WHERE user_id = ? UNION SELECT video_path FROM chat_messages WHERE user_id = ? AND video_path IS NOT NULL',
+      [me.id, me.id])).map(r => r.p).filter(Boolean);
+    const led = await db.allAsync('SELECT id FROM groups WHERE created_by = ?', [me.id]);
+    for (const g of led) {
+      const next = await db.getAsync('SELECT user_id FROM group_members WHERE group_id = ? AND user_id != ? ORDER BY joined_at, user_id LIMIT 1', [g.id, me.id]);
+      if (next) await db.runAsync('UPDATE groups SET created_by = ? WHERE id = ?', [next.user_id, g.id]);
+      else await deleteClub(g.id);
+    }
+    await db.transaction(async () => {
+      for (const sql of [
+        'DELETE FROM video_reviews WHERE user_id = ?', 'DELETE FROM chat_messages WHERE user_id = ?', 'DELETE FROM movie_ratings WHERE user_id = ?',
+        'DELETE FROM group_members WHERE user_id = ?', 'DELETE FROM pending_members WHERE user_id = ?', 'DELETE FROM session_guests WHERE user_id = ?',
+        'DELETE FROM favorites WHERE user_id = ?', 'DELETE FROM watchlist WHERE user_id = ?', 'DELETE FROM personal_films WHERE user_id = ?',
+        'DELETE FROM score_predictions WHERE user_id = ?', 'DELETE FROM hot_take_votes WHERE user_id = ?', 'DELETE FROM notifications WHERE user_id = ?',
+        'DELETE FROM user_blocks WHERE blocker_id = ? OR blocked_id = ?',
+      ]) await db.runAsync(sql, sql.includes(' OR ') ? [me.id, me.id] : [me.id]);
+      const tag = crypto.randomBytes(8).toString('hex');
+      await db.runAsync(
+        `UPDATE users SET username = ?, email = ?, password_hash = ?, real_name = 'Former member', show_real_name = 1,
+                avatar_kind = NULL, avatar_value = NULL, fav_movie_tmdb_id = NULL, fav_movie_title = NULL, fav_movie_poster = NULL,
+                fav_movie_year = NULL, fav_director_id = NULL, fav_director_name = NULL, fav_genres = NULL, avoid_genres = NULL,
+                token_version = COALESCE(token_version, 0) + 1, profile_visibility = 'club', deleted_at = ? WHERE id = ?`,
+        [`former-${tag}`, `former-${tag}@deleted.invalid`, `!${crypto.randomBytes(24).toString('hex')}`, new Date().toISOString(), me.id]);
+    });
+    if (me.avatar_kind === 'photo' && /^avatar-[a-f0-9]{24}\.(jpg|png|webp)$/.test(me.avatar_value || '')) {
+      fs.unlink(path.join(avatarDir, me.avatar_value), () => {});
+    }
+    for (const f of files) fs.unlink(path.join(uploadDir, path.basename(f)), () => {});
+    res.json({ deleted: true });
+  }));
+
+  // ---------- Send Feedback, and the owner's view of feedback and reports ----------
+  const adminIds = () => String(process.env.ADMIN_USER_IDS || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
+  const feedbackDir = path.join(uploadDir, 'feedback');
+  fs.mkdirSync(feedbackDir, { recursive: true });
+  const feedbackLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
+    message: { error: 'Thanks for all the feedback. Please try again in a little while.' } });
+
+  app.post('/api/feedback', authenticateToken, feedbackLimiter, avatarUpload.single('screenshot'), ah(async (req, res) => {
+    const kind = req.body.kind === 'idea' ? 'idea' : 'bug';
+    const message = String(req.body.message || '').replace(/\r\n?/g, '\n').trim().slice(0, 4000);
+    if (message.length < 3) throw new HttpError(400, 'Tell us a little about it');
+    let shot = null;
+    if (req.file) {
+      const k = imageKind(req.file.buffer);
+      if (!k) throw new HttpError(400, 'The screenshot needs to be a JPEG, PNG or WebP picture');
+      const cleanShot = stripImageMetadata(req.file.buffer, k);
+      if (!cleanShot) throw new HttpError(400, "That screenshot couldn't be read. Try another one.");
+      shot = `feedback-${crypto.randomBytes(12).toString('hex')}.${k}`;
+      await fs.promises.writeFile(path.join(feedbackDir, shot), cleanShot);
+    }
+    const clean = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n) || null;
+    const { lastID } = await db.runAsync(
+      'INSERT INTO feedback (user_id, kind, message, screenshot, app_version, device) VALUES (?, ?, ?, ?, ?, ?)',
+      [req.user.id, kind, message, shot, clean(req.body.appVersion, 40), clean(req.body.device, 120)]);
+    await notify(() => notificationService.createNotification(adminIds(), 'feedback', kind === 'idea' ? 'New idea' : 'New bug report',
+      message.slice(0, 120)));
+    res.status(201).json({ id: lastID, message: 'Thanks! Your feedback was sent.' });
+  }));
+
+  function requireAdmin(req, res, next) {
+    if (!adminIds().includes(req.user.id)) return next(new HttpError(404, 'Not found'));
+    next();
+  }
+
+  app.get('/api/admin/inbox', authenticateToken, requireAdmin, ah(async (req, res) => {
+    const feedback = await db.allAsync(
+      `SELECT f.id, f.kind, f.message, f.screenshot, f.app_version, f.device, f.status, f.created_at, ${nameSql('u')} AS username
+         FROM feedback f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC LIMIT 200`);
+    const reports = await db.allAsync(
+      `SELECT r.id, r.kind, r.target_id, r.reason, r.status, r.created_at, g.name AS club,
+              ${nameSql('t')} AS reported_user, r.target_user_id
+         FROM reports r LEFT JOIN groups g ON g.id = r.group_id LEFT JOIN users t ON t.id = r.target_user_id
+        ORDER BY r.created_at DESC LIMIT 200`);
+    res.json({
+      feedback: feedback.map(f => ({ ...f, screenshot_url: f.screenshot ? `/api/admin/feedback/${f.id}/screenshot` : null })),
+      reports,
+    });
+  }));
+
+  app.get('/api/admin/feedback/:id/screenshot', authenticateToken, requireAdmin, ah(async (req, res) => {
+    const row = await db.getAsync('SELECT screenshot FROM feedback WHERE id = ?', [toId(req.params.id, 'feedback')]);
+    const m = row && /^feedback-[a-f0-9]{24}\.(jpg|png|webp)$/.exec(row.screenshot || '');
+    if (!m) throw new HttpError(404, 'Not found');
+    res.set('Content-Type', { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[m[1]]);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.sendFile(path.join(feedbackDir, row.screenshot));
+  }));
+
+  app.put('/api/admin/:kind/:id', authenticateToken, requireAdmin, ah(async (req, res) => {
+    const table = { feedback: 'feedback', reports: 'reports' }[req.params.kind];
+    if (!table) throw new HttpError(404, 'Not found');
+    const status = ['new', 'open', 'done'].includes(req.body && req.body.status) ? req.body.status : null;
+    if (!status) throw new HttpError(400, 'Status is new, open or done');
+    await db.runAsync(`UPDATE ${table} SET status = ? WHERE id = ?`, [status, toId(req.params.id, 'item')]);
+    res.json({ status });
+  }));
+
   // ---------- Ratings and written reviews ----------
   const REVIEW_MAX = 2000;
 
@@ -1186,12 +1864,13 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     const count = rows.length;
     const average = count ? Math.round((rows.reduce((t, r) => t + r.stars, 0) / count) * 10) / 10 : null;
     const mine = rows.find(r => r.user_id === req.user.id) || null;
+    const hiddenRaters = await blockedIds(req.user.id);
     res.json({
       average,
       count,
       locked: !canRead,
       mine: mine && { stars: mine.stars, review: mine.review, updated_at: mine.updated_at },
-      ratings: rows.map(r => ({
+      ratings: rows.filter(r => !hiddenRaters.has(r.user_id)).map(r => ({
         user_id: r.user_id,
         username: displayName(r.username),
         avatar: avatarOf(r),
@@ -1473,8 +2152,10 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   app.post('/api/me/avatar', authenticateToken, avatarUpload.single('photo'), ah(async (req, res) => {
     const kind = req.file && imageKind(req.file.buffer);
     if (!kind) throw new HttpError(400, 'Pick a JPEG, PNG or WebP picture');
+    const clean = stripImageMetadata(req.file.buffer, kind);
+    if (!clean) throw new HttpError(400, "That picture couldn't be read. Try another one.");
     const name = `avatar-${crypto.randomBytes(12).toString('hex')}.${kind}`;
-    await fs.promises.writeFile(path.join(avatarDir, name), req.file.buffer);
+    await fs.promises.writeFile(path.join(avatarDir, name), clean);
     await setAvatar(req.user.id, 'photo', name);
     res.json({ avatar: avatarOf({ avatar_kind: 'photo', avatar_value: name }) });
   }));
@@ -1885,6 +2566,18 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         session.id, session.group_id, req.user.id, await publicName(req.user.id), movie ? movie.movie_title : 'the movie'
       ));
 
+      // Automatic captions, made on this server, if whisper.cpp is set up
+      if (captionService.isConfigured()) {
+        await db.runAsync("UPDATE video_reviews SET captions_status = 'pending' WHERE id = ?", [reviewId]);
+        captionService.transcribe(path.join(uploadDir, req.file.filename))
+          .then(vtt => db.runAsync('UPDATE video_reviews SET captions = ?, captions_status = ? WHERE id = ? AND captions_status = ?',
+            [vtt, vtt ? 'ready' : 'failed', reviewId, 'pending']))
+          .catch(err => {
+            console.error('Captions failed:', err.message);
+            return db.runAsync("UPDATE video_reviews SET captions_status = 'failed' WHERE id = ? AND captions_status = 'pending'", [reviewId]);
+          });
+      }
+
       res.status(201).json({
         id: reviewId,
         videoPath,
@@ -1911,7 +2604,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         WHERE vr.session_id = ? ORDER BY vr.created_at ASC, vr.id ASC`,
       [sessionId]
     );
-    res.json({ locked: false, reviews: reviews.map(r => withVideoUrl(r, req.user.id)), review_count: count });
+    const hidden = await blockedIds(req.user.id);
+    res.json({ locked: false, reviews: reviews.filter(r => !hidden.has(r.user_id)).map(r => withVideoUrl(r, req.user.id)), review_count: count });
   }));
 
   // ==================== CHAT ====================
@@ -1928,7 +2622,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         ORDER BY cm.created_at ASC, cm.id ASC LIMIT 500`,
       [sessionId, after]
     );
-    res.json({ locked: false, messages: messages.map(m => withAvatar(withVideoUrl(m, req.user.id))) });
+    const hidden = await blockedIds(req.user.id);
+    res.json({ locked: false, messages: messages.filter(m => !hidden.has(m.user_id)).map(m => withAvatar(withVideoUrl(m, req.user.id))) });
   }));
 
   app.post('/api/sessions/:sessionId/chat', authenticateToken, requireSessionMember, upload.single('video'), ah(async (req, res) => {

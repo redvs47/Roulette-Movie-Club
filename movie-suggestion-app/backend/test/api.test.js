@@ -754,6 +754,258 @@ test('the club page has a hall of fame and shows whose suggestions the wheel pic
   assert.ok(history[0].picked === 1);
 });
 
+test('Guest Pass: one friend, one movie night, no club membership and no say in the wheel', async () => {
+  const c = await pickedSession();
+  const friend = await user('guest');
+  const memberPass = await call('POST', `/api/sessions/${c.sessionId}/guest-pass`, c.members[0].token);
+  assert.equal(memberPass.status, 403, 'only the leader hands out guest passes');
+  const pass = await call('POST', `/api/sessions/${c.sessionId}/guest-pass`, c.leader.token);
+  assert.equal(pass.status, 201);
+  assert.match(pass.data.url, /\/guest\/[A-Za-z0-9_-]{20,}$/);
+
+  assert.equal((await call('GET', `/api/sessions/${c.sessionId}`, friend.token)).status, 403);
+  const preview = await call('GET', `/api/guest/${pass.data.code}`, friend.token);
+  assert.equal(preview.data.status, 'open');
+  assert.equal(preview.data.club, 'Friday Club');
+  const join = await call('POST', `/api/guest/${pass.data.code}`, friend.token);
+  assert.equal(join.status, 201);
+
+  const view = await call('GET', `/api/sessions/${c.sessionId}`, friend.token);
+  assert.equal(view.status, 200);
+  assert.equal(view.data.me.is_guest, true);
+  assert.equal((await call('POST', `/api/sessions/${c.sessionId}/veto`, friend.token)).status, 403);
+  assert.equal((await call('GET', `/api/groups/${c.group.id}/page`, friend.token)).status, 403, 'guests do not see the club');
+  assert.equal((await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, friend.token)).status, 200);
+
+  const second = await user('guest');
+  assert.equal((await call('POST', `/api/guest/${pass.data.code}`, second.token)).status, 410, 'each pass works once');
+  assert.equal((await call('GET', `/api/guest/not-a-real-code-at-all-123`, second.token)).status, 404);
+
+  const guests = await call('GET', `/api/sessions/${c.sessionId}/guests`, c.leader.token);
+  assert.equal(guests.data.length, 1);
+  await call('DELETE', `/api/sessions/${c.sessionId}/guests/${friend.id}`, c.leader.token);
+  assert.equal((await call('GET', `/api/sessions/${c.sessionId}`, friend.token)).status, 403);
+});
+
+test('Rewatch Night: once a year, only movies the club already watched', async () => {
+  const c = await pickedSession();
+  await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, c.leader.token);
+  await call('POST', `/api/sessions/${c.sessionId}/close`, c.leader.token);
+  const watchedId = c.pick.selectedMovie.tmdb_id;
+
+  assert.equal((await call('POST', '/api/sessions', c.members[0].token, { groupId: c.group.id, rewatch: true })).status, 403);
+  const night = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id, rewatch: true });
+  assert.equal(night.status, 201, JSON.stringify(night.data));
+  assert.equal(night.data.is_rewatch, true);
+  const fresh = await call('POST', `/api/sessions/${night.data.id}/suggestions`, c.leader.token, { movieTitle: 'Brand New', tmdbId: 777001 });
+  assert.equal(fresh.status, 409);
+  const again = await call('POST', `/api/sessions/${night.data.id}/suggestions`, c.leader.token, { movieTitle: 'Old Favorite', tmdbId: watchedId });
+  assert.equal(again.status, 201, JSON.stringify(again.data));
+  await call('POST', `/api/sessions/${night.data.id}/close`, c.leader.token);
+  const twice = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id, rewatch: true });
+  assert.equal(twice.status, 409);
+});
+
+test('Predict the Score: guess before watching, results once everyone rated', async () => {
+  const c = await pickedSession();
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/prediction`, c.leader.token, { guess: 3.3 })).status, 400);
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/prediction`, c.leader.token, { guess: 4.5 })).status, 200);
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/prediction`, c.members[0].token, { guess: 2 })).status, 200);
+  let p = await call('GET', `/api/sessions/${c.sessionId}/predictions`, c.leader.token);
+  assert.equal(p.data.mine, 4.5);
+  assert.equal(p.data.revealed, false);
+  assert.deepEqual(p.data.results, []);
+
+  for (const [who, stars] of [[c.leader, 4], [c.members[0], 5]]) {
+    await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, who.token);
+    await call('PUT', `/api/sessions/${c.sessionId}/rating`, who.token, { stars });
+  }
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/prediction`, c.leader.token, { guess: 4 })).status, 409, 'no changing after watching');
+  p = await call('GET', `/api/sessions/${c.sessionId}/predictions`, c.members[0].token);
+  assert.equal(p.data.revealed, true);
+  assert.equal(p.data.average, 4.5);
+  assert.equal(p.data.results[0].user_id, c.leader.id);
+  assert.equal(p.data.results[0].winner, true);
+});
+
+test('Hot Take: one poll per night, only after your video review, counts after you vote', async () => {
+  const c = await pickedSession();
+  const locked = await call('GET', `/api/sessions/${c.sessionId}/hot-take`, c.leader.token);
+  assert.equal(locked.data.locked, true);
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/hot-take`, c.leader.token, { question: 'Better than the book?' })).status, 403);
+  await postReview(c.sessionId, c.leader.token, videoForm(20));
+  const open = await call('GET', `/api/sessions/${c.sessionId}/hot-take`, c.leader.token);
+  assert.equal(open.data.take, null);
+  assert.ok(open.data.presets.length >= 3);
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/hot-take`, c.leader.token, { question: 'Better than the book?' })).status, 201);
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/hot-take`, c.leader.token, { question: 'Another?' })).status, 409);
+  let t = await call('GET', `/api/sessions/${c.sessionId}/hot-take`, c.leader.token);
+  assert.equal(t.data.results, null);
+  assert.equal((await call('POST', `/api/sessions/${c.sessionId}/hot-take/vote`, c.leader.token, { choice: 'c' })).status, 400);
+  await call('POST', `/api/sessions/${c.sessionId}/hot-take/vote`, c.leader.token, { choice: 'a' });
+  t = await call('GET', `/api/sessions/${c.sessionId}/hot-take`, c.leader.token);
+  assert.deepEqual(t.data.results, { a: 1, b: 0 });
+});
+
+test('Press Play Together: Party Mode only, everyone gets the same start time', async () => {
+  const solo = await pickedSession();
+  assert.equal((await call('POST', `/api/sessions/${solo.sessionId}/play-together`, solo.leader.token)).status, 409);
+  const c = await pickedSession({ watchModel: 'party' });
+  await db.runAsync("UPDATE movie_sessions SET status = 'watching', scheduled_watch_time = ? WHERE id = ?", [new Date().toISOString(), c.sessionId]);
+  const start = await call('POST', `/api/sessions/${c.sessionId}/play-together`, c.members[0].token);
+  assert.equal(start.status, 201);
+  const lead = new Date(start.data.play_at) - new Date(start.data.server_now);
+  assert.ok(lead > 8000 && lead <= 10000, String(lead));
+  const seen = await call('GET', `/api/sessions/${c.sessionId}/play-together`, c.leader.token);
+  assert.equal(seen.data.play_at, start.data.play_at);
+  const again = await call('POST', `/api/sessions/${c.sessionId}/play-together`, c.leader.token);
+  assert.equal(again.data.play_at, start.data.play_at, 'a second press joins the same countdown');
+  const alerts = await call('GET', '/api/notifications', c.leader.token);
+  assert.ok(alerts.data.some(n => n.type === 'play_together'));
+});
+
+test('leaving a club: the leader hands over first, the last one out ends the club', async () => {
+  const c = await club(2);
+  assert.equal((await call('POST', `/api/groups/${c.group.id}/leave`, c.leader.token)).status, 409);
+  assert.equal((await call('PUT', `/api/groups/${c.group.id}/leader`, c.members[0].token, { userId: c.members[1].id })).status, 403);
+  const hand = await call('PUT', `/api/groups/${c.group.id}/leader`, c.leader.token, { userId: c.members[0].id });
+  assert.equal(hand.status, 200);
+  assert.equal((await call('POST', `/api/groups/${c.group.id}/leave`, c.leader.token)).status, 200);
+  assert.equal((await call('GET', `/api/groups/${c.group.id}/page`, c.leader.token)).status, 403);
+  const removed = await call('DELETE', `/api/groups/${c.group.id}/members/${c.members[1].id}`, c.members[0].token);
+  assert.equal(removed.status, 200);
+  const last = await call('POST', `/api/groups/${c.group.id}/leave`, c.members[0].token);
+  assert.equal(last.data.club_deleted, true);
+  assert.equal((await call('GET', `/api/groups/${c.group.id}/page`, c.members[0].token)).status, 404);
+});
+
+test('posts can be removed by the author or leader, reported, and hidden by blocking', async () => {
+  const c = await pickedSession();
+  await postReview(c.sessionId, c.members[0].token, videoForm(20));
+  await postReview(c.sessionId, c.leader.token, videoForm(20));
+  const msg = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.members[0].token, { content: 'rude words' });
+  assert.equal(msg.status, 201, JSON.stringify(msg.data));
+  const report = await call('POST', '/api/reports', c.leader.token, { kind: 'chat', id: msg.data.id, reason: 'Not nice' });
+  assert.equal(report.status, 201);
+  const outsider = await user('out');
+  assert.equal((await call('POST', '/api/reports', outsider.token, { kind: 'chat', id: msg.data.id })).status, 404);
+  assert.equal((await call('POST', '/api/reports', c.members[0].token, { kind: 'chat', id: msg.data.id })).status, 400);
+
+  assert.equal((await call('POST', '/api/me/blocks', c.leader.token, { userId: c.members[0].id })).status, 201);
+  let chat = await call('GET', `/api/sessions/${c.sessionId}/chat`, c.leader.token);
+  assert.ok(!chat.data.messages.some(m => m.user_id === c.members[0].id), 'blocked people are hidden');
+  const blocks = await call('GET', '/api/me/blocks', c.leader.token);
+  assert.equal(blocks.data.length, 1);
+  await call('DELETE', `/api/me/blocks/${c.members[0].id}`, c.leader.token);
+  chat = await call('GET', `/api/sessions/${c.sessionId}/chat`, c.leader.token);
+  assert.ok(chat.data.messages.some(m => m.user_id === c.members[0].id));
+
+  const stranger = await call('DELETE', `/api/sessions/${c.sessionId}/chat/${msg.data.id}`, outsider.token);
+  assert.equal(stranger.status, 403);
+  assert.equal((await call('DELETE', `/api/sessions/${c.sessionId}/chat/${msg.data.id}`, c.leader.token)).status, 200);
+});
+
+test('profiles: clubmates see them, strangers only with the link setting', async () => {
+  const c = await club();
+  const stranger = await user('str');
+  assert.equal((await call('GET', `/api/people/${c.leader.name}`, c.members[0].token)).status, 200);
+  assert.equal((await call('GET', `/api/people/${c.leader.name}`, stranger.token)).status, 404);
+  await call('PUT', '/api/me/visibility', c.leader.token, { visibility: 'link' });
+  assert.equal((await call('GET', `/api/people/${c.leader.name}`, stranger.token)).status, 200);
+  assert.equal((await call('PUT', '/api/me/visibility', c.leader.token, { visibility: 'public' })).status, 400);
+});
+
+test('changing the password or signing out everywhere ends old logins', async () => {
+  const u = await user('sec');
+  assert.equal((await call('PUT', '/api/me/password', u.token, { currentPassword: 'wrong', newPassword: 'newpassword456' })).status, 400);
+  const changed = await call('PUT', '/api/me/password', u.token, { currentPassword: 'password123', newPassword: 'newpassword456' });
+  assert.equal(changed.status, 200);
+  assert.equal((await call('GET', '/api/auth/me', u.token)).status, 401, 'the old login is signed out');
+  assert.equal((await call('GET', '/api/auth/me', changed.data.token)).status, 200);
+  await call('POST', '/api/me/logout-all', changed.data.token);
+  assert.equal((await call('GET', '/api/auth/me', changed.data.token)).status, 401);
+  const login = await call('POST', '/api/auth/login', null, { username: u.name, password: 'newpassword456' });
+  assert.equal(login.status, 200);
+});
+
+test('Download My Data and Delete Account', async () => {
+  const c = await pickedSession();
+  await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, c.members[0].token);
+  await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.members[0].token, { stars: 4, review: 'Loved it' });
+  const data = await call('GET', '/api/me/export', c.members[0].token);
+  assert.equal(data.status, 200);
+  assert.equal(data.data.ratings[0].review, 'Loved it');
+  assert.equal(data.data.account.username, c.members[0].name);
+  assert.equal(data.data.account.password_hash, undefined);
+
+  assert.equal((await call('DELETE', '/api/me', c.leader.token, { password: 'nope' })).status, 400);
+  const gone = await call('DELETE', '/api/me', c.leader.token, { password: 'password123' });
+  assert.equal(gone.status, 200);
+  assert.equal((await call('GET', '/api/auth/me', c.leader.token)).status, 401);
+  assert.equal((await call('POST', '/api/auth/login', null, { username: c.leader.name, password: 'password123' })).status, 401);
+  // The club lives on with a new leader, and the movie night keeps its history
+  const page = await call('GET', `/api/groups/${c.group.id}/page`, c.members[0].token);
+  assert.equal(page.status, 200);
+  assert.equal(page.data.group.is_leader, 1);
+  assert.equal(page.data.members.length, 1);
+  const night = await call('GET', `/api/sessions/${c.sessionId}`, c.members[0].token);
+  assert.equal(night.status, 200);
+  const sugg = await call('GET', `/api/sessions/${c.sessionId}/suggestions`, c.members[0].token);
+  assert.ok(sugg.data.some(x => x.username === 'Former member'));
+});
+
+test('captions: the reviewer can write or fix them, nobody else', async () => {
+  const c = await pickedSession();
+  const up = await postReview(c.sessionId, c.members[0].token, videoForm(20));
+  const fix = await call('PUT', `/api/sessions/${c.sessionId}/reviews/${up.data.id}/captions`, c.members[0].token, { captions: 'Honestly <b>loved</b> it' });
+  assert.equal(fix.status, 200);
+  assert.match(fix.data.captions, /^WEBVTT/);
+  assert.ok(!fix.data.captions.includes('<b>'));
+  assert.equal((await call('PUT', `/api/sessions/${c.sessionId}/reviews/${up.data.id}/captions`, c.leader.token, { captions: 'x' })).status, 403);
+  await postReview(c.sessionId, c.leader.token, videoForm(20));
+  const list = await call('GET', `/api/sessions/${c.sessionId}/reviews`, c.leader.token);
+  assert.ok(list.data.reviews.find(r => r.id === up.data.id).captions.includes('loved'));
+});
+
+test('photos lose hidden details like location before they are saved', async () => {
+  const u = await user('pic');
+  // A tiny JPEG with an EXIF block that names a GPS spot
+  const exif = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), Buffer.from('GPS 40.93N 73.89W secret-camera', 'latin1')]);
+  const app1 = Buffer.alloc(4); app1[0] = 0xff; app1[1] = 0xe1; app1.writeUInt16BE(exif.length + 2, 2);
+  const sos = Buffer.from([0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0xd9]);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8]), app1, exif, sos]);
+  const form = new FormData();
+  form.append('photo', new Blob([jpg], { type: 'image/jpeg' }), 'me.jpg');
+  const up = await call('POST', '/api/me/avatar', u.token, form);
+  assert.equal(up.status, 200, JSON.stringify(up.data));
+  const saved = Buffer.from(await (await fetch(base + up.data.avatar.url)).arrayBuffer());
+  assert.ok(!saved.toString('latin1').includes('GPS'), 'location removed');
+  assert.ok(saved.toString('latin1').includes('\x11\x22'), 'picture kept');
+});
+
+test('Send Feedback reaches only the server owner', async () => {
+  const u = await user('fb');
+  const owner = await user('own');
+  assert.equal((await call('POST', '/api/feedback', u.token, { kind: 'bug', message: '' })).status, 400);
+  const form = new FormData();
+  form.append('kind', 'idea');
+  form.append('message', 'A dark poster mode would be cool');
+  form.append('appVersion', '1.0.0 (web)');
+  const sent = await call('POST', '/api/feedback', u.token, form);
+  assert.equal(sent.status, 201, JSON.stringify(sent.data));
+  assert.equal((await call('GET', '/api/admin/inbox', u.token)).status, 404);
+  process.env.ADMIN_USER_IDS = String(owner.id);
+  try {
+    const inbox = await call('GET', '/api/admin/inbox', owner.token);
+    assert.equal(inbox.status, 200);
+    assert.ok(inbox.data.feedback.some(f => f.message.includes('dark poster')));
+    const done = await call('PUT', `/api/admin/feedback/${sent.data.id}`, owner.token, { status: 'done' });
+    assert.equal(done.data.status, 'done');
+  } finally {
+    delete process.env.ADMIN_USER_IDS;
+  }
+});
+
 test('profile pictures: real pictures only, movie avatars from the list, and clearing', async () => {
   const { leader } = await club();
   const fake = new FormData();
