@@ -807,3 +807,60 @@ test('the club page shows the movie night, members, past picks with ratings, and
   const outsider = await user('out');
   assert.equal((await call('GET', `/api/groups/${c.group.id}/page`, outsider.token)).status, 403);
 });
+
+// ==================== VETO AND NO REPEATS ====================
+async function threeWaySession() {
+  const c = await club(2);
+  const s = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id, watchModel: 'solo', deadlineDuration: 7 });
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.leader.token, { movieTitle: 'Heat', tmdbId: 949 });
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.members[0].token, { movieTitle: 'Alien', tmdbId: 348 });
+  await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.members[1].token, { movieTitle: 'Up', tmdbId: 14160 });
+  const pick = await call('POST', `/api/sessions/${s.data.id}/select-movie`, c.leader.token);
+  return { ...c, sessionId: s.data.id, pick: pick.data };
+}
+
+test('each member gets one veto per movie night, and the vetoed movie leaves the wheel', async () => {
+  const c = await threeWaySession();
+  const first = c.pick.selectedMovie.id;
+  const before = await call('GET', `/api/sessions/${c.sessionId}`, c.members[0].token);
+  assert.equal(before.data.can_veto, true);
+  const v = await call('POST', `/api/sessions/${c.sessionId}/veto`, c.members[0].token);
+  assert.equal(v.status, 200, JSON.stringify(v.data));
+  assert.notEqual(v.data.selectedMovie.id, first);
+  assert.ok(v.data.vetoed);
+  const again = await call('POST', `/api/sessions/${c.sessionId}/veto`, c.members[0].token);
+  assert.equal(again.status, 409, 'only one veto each');
+  const after = await call('GET', `/api/sessions/${c.sessionId}`, c.members[0].token);
+  assert.equal(after.data.me.used_veto, true);
+  assert.equal(after.data.can_veto, false);
+  assert.equal(after.data.vetoes.length, 1);
+  // A second member vetoes: only one movie is left, so no more vetoes after that
+  const v2 = await call('POST', `/api/sessions/${c.sessionId}/veto`, c.members[1].token);
+  assert.equal(v2.status, 200);
+  assert.notEqual(v2.data.selectedMovie.id, first, 'a vetoed movie never comes back');
+  const lead = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
+  assert.equal(lead.data.can_veto, false, 'nothing left to spin to');
+  assert.equal((await call('POST', `/api/sessions/${c.sessionId}/veto`, c.leader.token)).status, 400);
+});
+
+test('no veto or re-spin once someone has rated the movie', async () => {
+  const c = await threeWaySession();
+  await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.leader.token, { stars: 4 });
+  assert.equal((await call('POST', `/api/sessions/${c.sessionId}/veto`, c.members[0].token)).status, 409);
+  assert.equal((await call('POST', `/api/sessions/${c.sessionId}/respin`, c.leader.token)).status, 409);
+});
+
+test('the club cannot suggest or spin a movie it has already watched', async () => {
+  const c = await pickedSession();
+  const watched = c.pick.selectedMovie;
+  await call('POST', `/api/sessions/${c.sessionId}/close`, c.leader.token);
+  const s = await call('POST', '/api/sessions', c.leader.token, { groupId: c.group.id, watchModel: 'solo', deadlineDuration: 7 });
+  const repeat = await call('POST', `/api/sessions/${s.data.id}/suggestions`, c.members[0].token, { movieTitle: watched.movie_title, tmdbId: watched.tmdb_id });
+  assert.equal(repeat.status, 409);
+  assert.match(repeat.data.error || repeat.data.message || '', /already watched/);
+  // Another club can still pick it
+  const other = await club(1);
+  const s2 = await call('POST', '/api/sessions', other.leader.token, { groupId: other.group.id, watchModel: 'solo', deadlineDuration: 7 });
+  const ok = await call('POST', `/api/sessions/${s2.data.id}/suggestions`, other.leader.token, { movieTitle: watched.movie_title, tmdbId: watched.tmdb_id });
+  assert.equal(ok.status, 201);
+});

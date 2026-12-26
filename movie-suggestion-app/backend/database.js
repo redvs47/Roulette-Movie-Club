@@ -219,6 +219,17 @@ const TABLES = [
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE(session_id, user_id)
   )`,
+  // One veto per member per movie night: the vetoed movie leaves the wheel and it spins again
+  `CREATE TABLE IF NOT EXISTS session_vetoes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    suggestion_id INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (session_id) REFERENCES movie_sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE(session_id, user_id)
+  )`,
 ];
 
 // Columns added after the first release, for databases created earlier

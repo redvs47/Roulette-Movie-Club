@@ -150,12 +150,14 @@ class MyStatus {
   final bool hasWatched;
   final DateTime? personalWatchDate;
   final bool hasReviewed;
+  final bool usedVeto;
 
   const MyStatus({
     this.hasSuggested = false,
     this.hasWatched = false,
     this.personalWatchDate,
     this.hasReviewed = false,
+    this.usedVeto = false,
   });
 
   factory MyStatus.fromJson(Map<String, dynamic>? j) {
@@ -165,6 +167,7 @@ class MyStatus {
       hasWatched: _bool(j['has_watched']),
       personalWatchDate: parseServerTime(j['personal_watch_date']),
       hasReviewed: _bool(j['has_reviewed']),
+      usedVeto: _bool(j['used_veto']),
     );
   }
 }
@@ -187,6 +190,8 @@ class MovieSession {
   final bool isLeader;
   final int memberCount;
   final bool canRespin;
+  final bool canVeto;
+  final List<String> vetoNotes;
   final MyStatus me;
 
   MovieSession({
@@ -207,6 +212,8 @@ class MovieSession {
     required this.isLeader,
     required this.memberCount,
     this.canRespin = false,
+    this.canVeto = false,
+    this.vetoNotes = const [],
     required this.me,
   });
 
@@ -231,6 +238,10 @@ class MovieSession {
         isLeader: _bool(j['is_leader']),
         memberCount: _int(j['member_count'], 1),
         canRespin: _bool(j['can_respin']),
+        canVeto: _bool(j['can_veto']),
+        vetoNotes: ((j['vetoes'] as List?) ?? [])
+            .map((v) => '${displayName((v as Map)['username'])} vetoed ${v['movie_title']}')
+            .toList(),
         me: MyStatus.fromJson(j['me'] is Map ? Map<String, dynamic>.from(j['me'] as Map) : null),
       );
 }

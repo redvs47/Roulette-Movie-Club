@@ -119,10 +119,32 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
     if (yes == true) await _run(() => _api.suggest(widget.sessionId, movie));
   }
 
-  Future<void> _spin({bool respin = false}) async {
+  Future<void> _veto() async {
+    final s = _session;
+    if (s == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Veto This Pick?'),
+        content: Text(
+            'You get one veto per movie night. ${s.selectedMovieTitle ?? 'This movie'} leaves the wheel, and it spins again for everyone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep It')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Use My Veto')),
+        ],
+      ),
+    );
+    if (ok == true) await _spin(veto: true);
+  }
+
+  Future<void> _spin({bool respin = false, bool veto = false}) async {
     setState(() => _spinning = true);
     try {
-      final result = respin ? await _api.respin(widget.sessionId) : await _api.spin(widget.sessionId);
+      final result = veto
+          ? await _api.veto(widget.sessionId)
+          : respin
+              ? await _api.respin(widget.sessionId)
+              : await _api.spin(widget.sessionId);
       if (!mounted) return;
       await RevealOverlay.show(context, result);
       await _load();
@@ -191,6 +213,10 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                 ],
                 const SizedBox(height: AppSpace.lg),
                 if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: AppSpace.lg)],
+                if (s.vetoNotes.isNotEmpty || s.canVeto) ...[
+                  _VetoCard(session: s, busy: _spinning, onVeto: _veto),
+                  const SizedBox(height: AppSpace.lg),
+                ],
                 if (view.stage == 'voting') VotingPanel(session: s, onChanged: _load),
                 if (view.stage == 'watching') WatchPanel(session: s, view: view, onChanged: _load),
                 if (view.stage == 'watching' && view.canReview) ...[
@@ -441,6 +467,44 @@ class _ModeNote extends StatelessWidget {
         TextSpan(text: m.description),
       ]),
       style: TextStyle(color: AppColors.text2),
+    );
+  }
+}
+
+/// One veto per member per movie night, and who has used theirs
+class _VetoCard extends StatelessWidget {
+  final MovieSession session;
+  final bool busy;
+  final VoidCallback onVeto;
+  const _VetoCard({required this.session, required this.busy, required this.onVeto});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = session;
+    return SectionCard(
+      title: 'Vetoes',
+      subtitle: s.me.usedVeto
+          ? "You've used your veto for this movie night."
+          : 'Everyone gets one veto per movie night. Using it spins the wheel again without this movie.',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final note in s.vetoNotes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.xs),
+            child: Row(children: [
+              Icon(Icons.block, size: 16, color: AppColors.text2),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(child: Text(note, style: TextStyle(color: AppColors.text2))),
+            ]),
+          ),
+        if (s.canVeto) ...[
+          if (s.vetoNotes.isNotEmpty) const SizedBox(height: AppSpace.sm),
+          OutlinedButton.icon(
+            onPressed: busy ? null : onVeto,
+            icon: const Icon(Icons.block, size: 18),
+            label: const Text('Veto This Pick'),
+          ),
+        ],
+      ]),
     );
   }
 }

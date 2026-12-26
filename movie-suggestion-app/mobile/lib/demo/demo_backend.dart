@@ -76,6 +76,22 @@ class DemoBackend {
 
   late final Map<int, Set<int>> reviewed = {101: {1, 2, 3}};
 
+  // Vetoes by movie night: member -> the suggestion they vetoed
+  final Map<int, Map<int, int>> vetoes = {};
+
+  Set<int> _clubWatchedTmdb(int gid, int exceptSid) => {
+        for (final x in sessions.values)
+          if (x['group_id'] == gid && x['id'] != exceptSid && x['selected_movie_id'] != null && (x['status'] == 'watching' || x['status'] == 'closed'))
+            suggestions[x['id']]!.firstWhere((m) => m['id'] == x['selected_movie_id'])['tmdb_id'] as int
+      };
+
+  List<Map<String, dynamic>> _wheelLeft(int sid) {
+    final s = sessions[sid]!;
+    final out = (vetoes[sid] ?? {}).values.toSet();
+    final watched = _clubWatchedTmdb(s['group_id'] as int, sid);
+    return suggestions[sid]!.where((x) => x['id'] != s['selected_movie_id'] && !out.contains(x['id']) && !watched.contains(x['tmdb_id'])).toList();
+  }
+
   // Star ratings and written reviews, by movie night and member
   late final Map<int, Map<int, Map<String, dynamic>>> ratings = {
     101: {
@@ -276,12 +292,19 @@ class DemoBackend {
       'is_leader': g['created_by'] == meId ? 1 : 0,
       'member_count': (g['members'] as List).length,
       'review_count': reviews.length,
-      'can_respin': g['created_by'] == meId && reviews.isEmpty && (s['status'] == 'watching' || s['status'] == 'voting'),
+      'can_respin': g['created_by'] == meId && reviews.isEmpty && (ratings[id] ?? {}).isEmpty && (s['status'] == 'watching' || s['status'] == 'voting'),
+      'can_veto': !(vetoes[id] ?? {}).containsKey(meId) && reviews.isEmpty && (ratings[id] ?? {}).isEmpty &&
+          (s['status'] == 'watching' || s['status'] == 'voting') && _wheelLeft(id).isNotEmpty,
+      'vetoes': [
+        for (final e in (vetoes[id] ?? <int, int>{}).entries)
+          {'user_id': e.key, 'username': users[e.key], 'movie_title': suggestions[id]!.firstWhere((x) => x['id'] == e.value)['movie_title']}
+      ],
       'me': {
         'has_suggested': suggestions[id]!.any((x) => x['user_id'] == meId),
         'has_watched': (mine?['has_watched'] ?? 0) == 1,
         'personal_watch_date': mine?['personal_watch_date'],
         'has_reviewed': reviews.contains(meId),
+        'used_veto': (vetoes[id] ?? {}).containsKey(meId),
       },
     };
   }
@@ -414,9 +437,23 @@ class DemoBackend {
         case 'suggestions':
           if (method == 'GET') return suggestions[sid];
           if (suggestions[sid]!.any((x) => x['user_id'] == meId)) throw _DemoError(409, 'You already suggested a movie.');
+          if (_clubWatchedTmdb(s['group_id'] as int, sid).contains(body['tmdbId'])) {
+            throw _DemoError(409, 'Your club has already watched that one. Pick something new.');
+          }
           final m = _sug(_nextId++, meId, body['movieTitle'] as String, int.tryParse('${body['releaseYear']}') ?? 2024, body['tmdbId'] as int);
           suggestions[sid]!.add(m);
           return m;
+        case 'veto':
+          if ((vetoes[sid] ?? {}).containsKey(meId)) throw _DemoError(409, 'You already used your veto for this movie night');
+          if (_wheelLeft(sid).isEmpty) throw _DemoError(400, 'There are no other suggestions left on the wheel');
+          (vetoes[sid] ??= {})[meId] = s['selected_movie_id'] as int;
+          final left = _wheelLeft(sid);
+          final next = left[_rand.nextInt(left.length)];
+          s['selected_movie_id'] = next['id'];
+          watch[sid] = {for (final u in _group(s['group_id'] as int)['members'] as List) u as int: {'has_watched': 0, 'personal_watch_date': null}};
+          slots.removeWhere((x) => x['session_id'] == sid);
+          final out = (vetoes[sid] ?? {}).values.toSet();
+          return {'selectedMovie': next, 'candidates': suggestions[sid]!.where((x) => !out.contains(x['id'])).toList()};
         case 'select-movie':
         case 'respin':
           final list = suggestions[sid]!;

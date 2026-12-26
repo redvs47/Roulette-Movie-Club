@@ -84,10 +84,17 @@ function MovieSession({ user }) {
     }
   };
 
-  const spin = async (respin = false) => {
+  const veto = async () => {
+    const title = session.selected_movie_title || 'this movie';
+    if (!window.confirm(`Use your veto? You get one per movie night. ${title} leaves the wheel, and it spins again for everyone.`)) return;
+    spin('veto');
+  };
+
+  const spin = async (kind = false) => {
     setError('');
     try {
-      const res = await api.post(`/sessions/${sessionId}/${respin === true ? 'respin' : 'select-movie'}`);
+      const path = kind === 'veto' ? 'veto' : kind === true ? 'respin' : 'select-movie';
+      const res = await api.post(`/sessions/${sessionId}/${path}`);
       setReveal(res.data);
     } catch (err) {
       setError(errorMessage(err, 'Could not pick a movie'));
@@ -135,6 +142,22 @@ function MovieSession({ user }) {
       {view.picked && tab === 'night' && (
         <div className="two-col">
           <div className="stack" style={{ gap: 'var(--sp-5)' }}>
+            {(session.can_veto || (session.vetoes && session.vetoes.length > 0)) && (
+              <section className="card stack" aria-labelledby="veto-title">
+                <h2 id="veto-title">Vetoes</h2>
+                <p className="muted" style={{ margin: 0 }}>
+                  {session.me && session.me.used_veto
+                    ? "You've used your veto for this movie night."
+                    : 'Everyone gets one veto per movie night. Using it spins the wheel again without this movie.'}
+                </p>
+                {session.vetoes && session.vetoes.length > 0 && (
+                  <ul className="rating-list">
+                    {session.vetoes.map(v => <li key={v.user_id}>{v.username} vetoed {v.movie_title}</li>)}
+                  </ul>
+                )}
+                {session.can_veto && <div><button type="button" className="btn" onClick={veto}>Veto This Pick</button></div>}
+              </section>
+            )}
             {view.stage === 'voting' && <VotingCalendar session={session} view={view} onChanged={load} onError={setError} />}
             {view.stage === 'watching' && <WatchPanel session={session} view={view} onChanged={load} onError={setError} />}
             {view.stage === 'watching' && view.canReview && (

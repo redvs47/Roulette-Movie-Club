@@ -63,6 +63,20 @@ void main() {
     expect((await a.getClubPage(g.id)).isStubs, isTrue);
   });
 
+  test('in the demo, a member vetoes the pick once and the wheel spins again without it', () async {
+    final a = demoApi();
+    final first = await a.spin(102);
+    var s = await a.getSession(102);
+    expect(s.canVeto, isTrue);
+    final again = await a.veto(102);
+    expect(again.selected.id, isNot(first.selected.id));
+    s = await a.getSession(102);
+    expect(s.me.usedVeto, isTrue);
+    expect(s.canVeto, isFalse);
+    expect(s.vetoNotes.single, contains('Ruben vetoed'));
+    expect(() => a.veto(102), throwsA(isA<ApiException>()));
+  });
+
   testWidgets('tapping a watched movie opens a pop-up with the full review', (tester) async {
     final movie = WatchedMovie(sessionId: 1, groupId: 1, groupName: 'Friday Night Picks', title: 'Midnight Ferry', stars: 4,
         review: 'That last scene on the dock got me. The middle drags a little, but the ending makes up for it.');

@@ -194,6 +194,9 @@ class ApiService {
   Future<PickResult> respin(int id) async =>
       PickResult.fromJson(Map<String, dynamic>.from(await post('/sessions/$id/respin')));
 
+  /// Uses my one veto for this movie night; the wheel spins again without the vetoed movie
+  Future<PickResult> veto(int id) async => PickResult.fromJson(Map<String, dynamic>.from(await post('/sessions/$id/veto')));
+
   Future<List<MemberStatus>> getWatchStatus(int id) async => ((await get('/sessions/$id/watch-status')) as List)
       .map((m) => MemberStatus.fromJson(Map<String, dynamic>.from(m)))
       .toList();

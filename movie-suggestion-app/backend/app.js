@@ -628,17 +628,33 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
       db.getAsync('SELECT id FROM movie_suggestions WHERE session_id = ? AND user_id = ?', [sessionId, userId]),
     ]);
+    const vetoes = await db.allAsync(
+      `SELECT v.user_id, u.username, s.movie_title FROM session_vetoes v
+         JOIN users u ON u.id = v.user_id JOIN movie_suggestions s ON s.id = v.suggestion_id
+        WHERE v.session_id = ? ORDER BY v.created_at, v.id`, [sessionId]);
+    const { count: ratingCount } = await db.getAsync('SELECT COUNT(*) AS count FROM movie_ratings WHERE session_id = ?', [sessionId]);
+    const usedVeto = vetoes.some(v => v.user_id === userId);
+    let othersLeft = 0;
+    if (['voting', 'watching'].includes(session.status) && reviewCount + ratingCount === 0 && !usedVeto) {
+      const vetoed = new Set((await db.allAsync('SELECT suggestion_id FROM session_vetoes WHERE session_id = ?', [sessionId])).map(r => r.suggestion_id));
+      const watched = await clubWatchedTmdbIds(session.group_id, sessionId);
+      othersLeft = (await db.allAsync('SELECT id, tmdb_id FROM movie_suggestions WHERE session_id = ?', [sessionId]))
+        .filter(x => x.id !== session.selected_movie_id && !vetoed.has(x.id) && !watched.has(x.tmdb_id)).length;
+    }
     return {
       ...session,
       is_leader: isLeader ? 1 : 0,
       member_count: memberCount,
       review_count: reviewCount,
-      can_respin: isLeader && ['voting', 'watching'].includes(session.status) && reviewCount === 0,
+      can_respin: isLeader && ['voting', 'watching'].includes(session.status) && reviewCount + ratingCount === 0,
+      can_veto: othersLeft > 0,
+      vetoes: vetoes.map(v => ({ user_id: v.user_id, username: displayName(v.username), movie_title: v.movie_title })),
       me: {
         has_suggested: Boolean(mySuggestion),
         has_watched: Boolean(mine && mine.has_watched),
         personal_watch_date: mine ? mine.personal_watch_date : null,
         has_reviewed: Boolean(myReview),
+        used_veto: usedVeto,
       },
     };
   }
@@ -730,6 +746,9 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         [sessionId, tmdbId]
       );
       if (dupe) throw new HttpError(409, `${displayName(dupe.username)} already suggested that movie`);
+      if ((await clubWatchedTmdbIds(req.movieSession.group_id, sessionId)).has(tmdbId)) {
+        throw new HttpError(409, 'Your club has already watched that one. Pick something new.');
+      }
 
       try {
         const { lastID } = await db.runAsync(
@@ -754,6 +773,70 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
   }));
 
   // Picks one suggestion at random, once per session
+  // Movies this club has already watched, by TMDB id, so the wheel never repeats one
+  async function clubWatchedTmdbIds(groupId, exceptSessionId = 0) {
+    const rows = await db.allAsync(
+      `SELECT DISTINCT s.tmdb_id FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+        WHERE ms.group_id = ? AND ms.id != ? AND ms.status IN ('watching', 'closed') AND s.tmdb_id IS NOT NULL`,
+      [groupId, exceptSessionId]);
+    return new Set(rows.map(r => r.tmdb_id));
+  }
+
+  async function vetoedIds(sessionId) {
+    return new Set((await db.allAsync('SELECT suggestion_id FROM session_vetoes WHERE session_id = ?', [sessionId])).map(r => r.suggestion_id));
+  }
+
+  // Pick again from the suggestions still in play, for a re-spin or a veto.
+  // Watch dates and "watched" marks reset because they were for the old movie.
+  async function repick(session) {
+    const reviews = await db.getAsync(
+      `SELECT (SELECT COUNT(*) FROM video_reviews WHERE session_id = @s) + (SELECT COUNT(*) FROM movie_ratings WHERE session_id = @s) AS count`,
+      { '@s': session.id });
+    if (reviews.count > 0) throw new HttpError(409, "Reviews are already in, so the movie can't be changed");
+    const suggestions = await db.allAsync(
+      'SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
+      [session.id]
+    );
+    const vetoed = await vetoedIds(session.id);
+    const watched = await clubWatchedTmdbIds(session.group_id, session.id);
+    const others = suggestions.filter(s => s.id !== session.selected_movie_id && !vetoed.has(s.id) && !watched.has(s.tmdb_id));
+    if (others.length === 0) throw new HttpError(400, 'There are no other suggestions left on the wheel');
+
+    const selected = others[crypto.randomInt(others.length)];
+    const deadline = new Date(Date.now() + (session.deadline_duration || 7) * 86400000).toISOString();
+    const nextStatus = session.watch_model === 'party' ? 'voting' : 'watching';
+    const { changes } = await db.runAsync(
+      `UPDATE movie_sessions
+          SET selected_movie_id = ?, status = ?, deadline_date = ?, scheduled_watch_time = NULL, watch_date = NULL
+        WHERE id = ? AND selected_movie_id = ? AND status IN ('voting', 'watching')`,
+      [selected.id, nextStatus, deadline, session.id, session.selected_movie_id]
+    );
+    if (changes === 0) throw new HttpError(409, 'The movie night changed. Reload and try again.');
+    await db.runAsync('DELETE FROM user_watch_status WHERE session_id = ?', [session.id]);
+    await db.runAsync('DELETE FROM sent_reminders WHERE session_id = ?', [session.id]);
+    await db.runAsync('DELETE FROM time_votes WHERE slot_id IN (SELECT id FROM time_vote_slots WHERE session_id = ?)', [session.id]);
+    await db.runAsync('DELETE FROM time_vote_slots WHERE session_id = ?', [session.id]);
+    return { selected, suggestions: suggestions.filter(s => !vetoed.has(s.id)), deadline, nextStatus };
+  }
+
+  async function afterRepick(session, picked, res, extra = {}) {
+    const { selected, suggestions, deadline, nextStatus } = picked;
+    await notify(() => notificationService.notifyMovieSelected(session.id, session.group_id, selected.movie_title));
+    if (nextStatus === 'voting') {
+      await notify(() => notificationService.notifyVotingOpened(session.id, session.group_id, selected.movie_title));
+    }
+    res.json({
+      message: 'Movie selected successfully',
+      selectedMovie: selected,
+      selectedSuggestionId: selected.id,
+      candidates: suggestions.map(s => ({ id: s.id, movie_title: s.movie_title, poster_path: s.poster_path })),
+      status: nextStatus,
+      deadline_date: deadline,
+      tmdbId: selected.tmdb_id,
+      ...extra,
+    });
+  }
+
   app.post('/api/sessions/:sessionId/select-movie', authenticateToken, requireSessionMember,
     requireStatus('collecting_suggestions'), ah(async (req, res) => {
       const session = req.movieSession;
@@ -763,8 +846,11 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
           [session.id]
         );
         if (suggestions.length < 2) throw new HttpError(400, 'Need at least 2 suggestions to select a movie');
+        const watched = await clubWatchedTmdbIds(session.group_id, session.id);
+        const pool = suggestions.filter(s => !watched.has(s.tmdb_id));
+        if (pool.length === 0) throw new HttpError(400, 'The club has already watched every movie on the wheel');
 
-        const selected = suggestions[crypto.randomInt(suggestions.length)];
+        const selected = pool[crypto.randomInt(pool.length)];
         const deadline = new Date(Date.now() + (session.deadline_duration || 7) * 86400000).toISOString();
         const nextStatus = session.watch_model === 'party' ? 'voting' : 'watching';
 
@@ -794,52 +880,28 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       });
     }));
 
-  // Leader only: pick again from the other suggestions, before any review is posted.
-  // Watch dates and "watched" marks reset because they were for the old movie.
+  // Leader only: pick again from the other suggestions, before any review is posted
   app.post('/api/sessions/:sessionId/respin', authenticateToken, requireSessionMember, requireLeader,
     requireStatus('voting', 'watching'), ah(async (req, res) => {
       const session = req.movieSession;
+      const picked = await db.transaction(() => repick(session));
+      await afterRepick(session, picked, res);
+    }));
+
+  // Any member, once per movie night: veto the pick and the wheel spins again without it
+  app.post('/api/sessions/:sessionId/veto', authenticateToken, requireSessionMember,
+    requireStatus('voting', 'watching'), ah(async (req, res) => {
+      const session = req.movieSession;
       const picked = await db.transaction(async () => {
-        const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM video_reviews WHERE session_id = ?', [session.id]);
-        if (count > 0) throw new HttpError(409, "Reviews are already posted, so the movie can't be re-spun");
-
-        const suggestions = await db.allAsync(
-          'SELECT s.*, u.username FROM movie_suggestions s JOIN users u ON u.id = s.user_id WHERE s.session_id = ? ORDER BY s.id',
-          [session.id]
-        );
-        const others = suggestions.filter(s => s.id !== session.selected_movie_id);
-        if (others.length === 0) throw new HttpError(400, 'There are no other suggestions to pick from');
-
-        const selected = others[crypto.randomInt(others.length)];
-        const deadline = new Date(Date.now() + (session.deadline_duration || 7) * 86400000).toISOString();
-        const nextStatus = session.watch_model === 'party' ? 'voting' : 'watching';
-
-        const { changes } = await db.runAsync(
-          `UPDATE movie_sessions
-              SET selected_movie_id = ?, status = ?, deadline_date = ?, scheduled_watch_time = NULL, watch_date = NULL
-            WHERE id = ? AND selected_movie_id = ? AND status IN ('voting', 'watching')`,
-          [selected.id, nextStatus, deadline, session.id, session.selected_movie_id]
-        );
-        if (changes === 0) throw new HttpError(409, 'The movie night changed. Reload and try again.');
-        await db.runAsync('DELETE FROM user_watch_status WHERE session_id = ?', [session.id]);
-        await db.runAsync('DELETE FROM sent_reminders WHERE session_id = ?', [session.id]);
-        return { selected, suggestions, deadline, nextStatus };
+        if (await db.getAsync('SELECT 1 FROM session_vetoes WHERE session_id = ? AND user_id = ?', [session.id, req.user.id])) {
+          throw new HttpError(409, 'You already used your veto for this movie night');
+        }
+        await db.runAsync('INSERT INTO session_vetoes (session_id, user_id, suggestion_id) VALUES (?, ?, ?)',
+          [session.id, req.user.id, session.selected_movie_id]);
+        return repick(session);
       });
-
-      const { selected, suggestions, deadline, nextStatus } = picked;
-      await notify(() => notificationService.notifyMovieSelected(session.id, session.group_id, selected.movie_title));
-      if (nextStatus === 'voting') {
-        await notify(() => notificationService.notifyVotingOpened(session.id, session.group_id, selected.movie_title));
-      }
-      res.json({
-        message: 'Movie re-spun',
-        selectedMovie: selected,
-        selectedSuggestionId: selected.id,
-        candidates: suggestions.map(s => ({ id: s.id, movie_title: s.movie_title, poster_path: s.poster_path })),
-        status: nextStatus,
-        deadline_date: deadline,
-        tmdbId: selected.tmdb_id,
-      });
+      const vetoed = await db.getAsync('SELECT movie_title FROM movie_suggestions WHERE id = ?', [session.selected_movie_id]);
+      await afterRepick(session, picked, res, { vetoed: vetoed ? vetoed.movie_title : null, vetoedBy: displayName(req.user.username) });
     }));
 
   // ==================== WATCH STATUS ====================
