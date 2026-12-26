@@ -51,7 +51,7 @@ class AboutScreen extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
-                child: Image.asset('assets/images/tmdb-logo.png', height: 16),
+                child: Image.asset('assets/images/tmdb-logo.png', height: 16, semanticLabel: tr('The Movie Database (TMDB) logo')),
               ),
             ),
           ),

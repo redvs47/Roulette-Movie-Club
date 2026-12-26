@@ -421,7 +421,8 @@ class _ClubScreenState extends State<ClubScreen> {
                   style: TextStyle(color: AppColors.text2))
             else
               SizedBox(
-                height: 212,
+                // Poster plus two lines of text, taller when the phone's text is bigger
+                height: 156 + MediaQuery.textScalerOf(context).scale(56),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: p.history.length,
@@ -458,14 +459,15 @@ class _ClubScreenState extends State<ClubScreen> {
             PickHistoryPanel(page: p),
             const SizedBox(height: AppSpace.lg),
             _sectionLabel('This Year'),
-            Row(children: [
+            // Same height for all three, however big the text gets
+            IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _StatTile('${stat.movies}', 'Movies watched'),
               const SizedBox(width: AppSpace.sm),
               _StatTile(stat.average?.toString() ?? '–', 'Average rating'),
               const SizedBox(width: AppSpace.sm),
               _StatTile(stat.bestPicker ?? '–',
                   stat.bestPicker == null ? 'Best picks' : 'Best picks · ${stat.bestPickerAverage}'),
-            ]),
+            ])),
             const SizedBox(height: AppSpace.md),
             Text('Your full Year in Review is on your Profile.',
                 style: TextStyle(color: AppColors.text2, fontSize: 13)),
@@ -621,7 +623,7 @@ class _CoverImage extends StatelessWidget {
     final url = posterUrl(path, size: 'w185');
     final fallback = Container(color: AppColors.surface2);
     if (url.isEmpty) return fallback;
-    return SizedBox.expand(child: Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback));
+    return SizedBox.expand(child: Image.network(url, fit: BoxFit.cover, excludeFromSemantics: true, errorBuilder: (_, __, ___) => fallback));
   }
 }
 
@@ -660,7 +662,7 @@ class _StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Expanded(
         child: Container(
-          height: 96,
+          constraints: const BoxConstraints(minHeight: 96),
           padding: const EdgeInsets.all(AppSpace.md),
           decoration: AppColors.current.isMarquee
               ? BoxDecoration(
@@ -674,7 +676,7 @@ class _StatTile extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(AppColors.current.headline(value), style: AppColors.current.displayStyle(26))),
-            const Spacer(),
+            const SizedBox(height: AppSpace.sm),
             Text(label, maxLines: 2, style: TextStyle(color: AppColors.text2, fontSize: 12)),
           ]),
         ),

@@ -92,8 +92,14 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
       _landed = true;
     });
     _loadTrailer();
-    _land.forward();
-    _glow.repeat();
+    // With Reduce Motion on, the movie appears in place, with no pulsing glow
+    if (MediaQuery.of(context).disableAnimations) {
+      _land.value = 1;
+      _glow.value = 0.5;
+    } else {
+      _land.forward();
+      _glow.repeat();
+    }
   }
 
   @override
@@ -180,7 +186,7 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                   const SizedBox(height: AppSpace.xl),
                   AnimatedOpacity(
                     opacity: _landed ? 1 : 0,
-                    duration: const Duration(milliseconds: 500),
+                    duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 500),
                     child: Column(children: [
                       Text(
                         pick.releaseYear != null ? '${pick.movieTitle} (${pick.releaseYear})' : pick.movieTitle,

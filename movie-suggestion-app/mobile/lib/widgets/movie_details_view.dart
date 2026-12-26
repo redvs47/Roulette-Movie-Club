@@ -84,7 +84,7 @@ class MovieDetailsView extends StatelessWidget {
                         width: 84,
                         height: 84,
                         child: p['profile_path'] != null
-                            ? Image.network(p['profile_path'], fit: BoxFit.cover, errorBuilder: (_, __, ___) => Avatar(p['name'] ?? '', size: 84))
+                            ? Image.network(p['profile_path'], fit: BoxFit.cover, excludeFromSemantics: true, errorBuilder: (_, __, ___) => Avatar(p['name'] ?? '', size: 84))
                             : Avatar(p['name'] ?? '', size: 84),
                       ),
                     ),
@@ -145,7 +145,7 @@ class _Providers extends StatelessWidget {
               final url = prov['web_url'] is String ? Uri.tryParse(prov['web_url'] as String) : null;
               final label = Text('${prov['name'] ?? ''}${_price(prov)}');
               final avatar = prov['logo_url'] != null
-                  ? ClipOval(child: Image.network(prov['logo_url'], width: 24, height: 24, errorBuilder: (_, __, ___) => const SizedBox()))
+                  ? ClipOval(child: Image.network(prov['logo_url'], width: 24, height: 24, excludeFromSemantics: true, errorBuilder: (_, __, ___) => const SizedBox()))
                   : null;
               if (url != null && url.scheme == 'https') {
                 return ActionChip(

@@ -44,13 +44,14 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
   String? _error;
   bool _spinning = false;
   Timer? _poll;
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs;
 
   ApiService get _api => context.read<ApiService>();
 
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(length: 3, vsync: this);
     _load();
     _poll = Timer.periodic(const Duration(seconds: 15), (_) => _load());
   }
@@ -449,7 +450,7 @@ class _Hero extends StatelessWidget {
           Positioned.fill(
             child: Opacity(
                 opacity: 0.4,
-                child: Image.network(backdrop, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+                child: Image.network(backdrop, fit: BoxFit.cover, excludeFromSemantics: true, errorBuilder: (_, __, ___) => const SizedBox())),
           ),
         if (backdrop != null)
           Positioned.fill(

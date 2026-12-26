@@ -80,8 +80,8 @@
   --surface-3: #322c25;
   --border: #3a342c;
   --text: #f4ede3;
-  --text-2: #a99f91;
-  --text-3: #8c8275;
+  --text-2: #b3a99b;
+  --text-3: #92887b;
   --accent-text: #e6a94a;
   --highlight: #e6a94a;
   --banner-1: #3a2a14;
@@ -114,15 +114,15 @@
   --border: #cfc5b4;
   --text: #1c1a17;
   --text-2: #5f584d;
-  --text-3: #6f6759;
+  --text-3: #665e50;
   --accent: #1c1a17;
   --accent-hover: #3a362f;
   --on-accent: #f3eee5;
   --accent-text: #0263a3;
-  --highlight: #b0443b;
+  --highlight: #a73b32;
   --success: #2c7a4b;
   --warning: #8a5a00;
-  --danger: #b0443b;
+  --danger: #a73b32;
   --banner-1: #efe7da;
   --banner-2: #f3eee5;
   --banner-3: #f3eee5;
@@ -136,7 +136,7 @@
   --border: #3b362e;
   --text: #efe8dc;
   --text-2: #a69d8f;
-  --text-3: #8f8679;
+  --text-3: #958c7f;
   --accent: #efe8dc;
   --accent-hover: #ffffff;
   --on-accent: #16140f;
@@ -802,3 +802,15 @@ html[data-easy-font="1"] body, html[data-easy-font="1"] button, html[data-easy-f
 .tour-dots { display: flex; gap: 8px; justify-content: center; }
 .tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); }
 .tour-dots span.on { background: var(--accent); width: 22px; border-radius: 4px; }
+
+/* Touch screens: every control is at least 44 by 44, Apple's minimum */
+@media (pointer: coarse) {
+  .btn-sm, .segmented button, .icon-btn, .genre-chips .chip, .hot-option, .stars-input button, .topnav-links a { min-height: 44px; }
+  .icon-btn, .stars-input button { min-width: 44px; }
+  .account-link { min-height: 44px; }
+  .toggle { width: 52px; height: 32px; }
+  .toggle span::before { width: 26px; height: 26px; }
+  .toggle input:checked + span::before { transform: translateX(20px); }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 44px; display: inline-flex; align-items: center; gap: var(--sp-2); }
+}

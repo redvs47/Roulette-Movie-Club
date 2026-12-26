@@ -506,7 +506,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: const Icon(Icons.notifications_outlined),
             ),
             label: tr('Alerts'),
-            tooltip: _unread > 0 ? 'Notifications, $_unread unread' : 'Notifications',
+            tooltip: tr(_unread > 0 ? 'Notifications, $_unread unread' : 'Notifications'),
           ),
           NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: tr('Profile')),
         ],
