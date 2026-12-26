@@ -1,0 +1,62 @@
+# Codemagic cloud build for the Reel Society iPhone app.
+# Builds a signed release on Codemagic's Mac and uploads it to TestFlight.
+#
+# Codemagic only reads this file from the root of the repository, so it lives
+# here and points at the Flutter app with working_directory.
+#
+# Fill in before the first build (each marked FILL IN below):
+#   1. app_store_connect: the name you give your App Store Connect API key in
+#      Codemagic (Team integrations > Developer Portal).
+#   2. bundle_identifier: the app's bundle id. The Xcode project uses
+#      club.reelsociety.app; change both if you register a different one.
+#   3. APP_STORE_APPLE_ID: the app's Apple ID number, from App Store Connect >
+#      your app > General > App Information.
+#   4. In Codemagic, an environment variable group named reel_society with
+#      API_URL set to your server's public https address (no /api at the end).
+workflows:
+  ios-testflight:
+    name: iPhone release to TestFlight
+    working_directory: movie-suggestion-app/mobile
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    integrations:
+      app_store_connect: REEL_SOCIETY_ASC_KEY # FILL IN (1)
+    environment:
+      flutter: 3.38.7 # the version the app is tested on
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: club.reelsociety.app # FILL IN (2)
+      vars:
+        APP_STORE_APPLE_ID: 0000000000 # FILL IN (3)
+      groups:
+        - reel_society # FILL IN (4): holds API_URL
+    scripts:
+      - name: Check the server address
+        script: |
+          case "$API_URL" in
+            https://*) echo "Building against $API_URL" ;;
+            *) echo "API_URL must be an https address that friends' phones can reach"; exit 1 ;;
+          esac
+      - name: Set up code signing
+        script: xcode-project use-profiles
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Install pods
+        script: find . -name "Podfile" -execdir pod install \;
+      - name: Build the signed app
+        script: |
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 2)
+          BUILD_NUMBER=$((LATEST + 1))
+          flutter build ipa --release \
+            --build-number=$BUILD_NUMBER \
+            --dart-define=API_URL=$API_URL \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

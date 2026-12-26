@@ -1,0 +1,17 @@
+# Only what the image needs. Secrets and data never go into it.
+**/node_modules
+**/.env
+**/.env.*
+!frontend/.env.development
+**/*.db
+**/*.sqlite*
+data
+backups
+models
+uploads
+mobile
+frontend/build
+backend/test
+**/.git
+**/.DS_Store
+**/*.log

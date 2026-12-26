@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+# package-lock.json is committed so every install gets the same, audited versions
+yarn.lock
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment variables
+.env
+.env.local
+.env.production
+
+# Uploads
+uploads/videos/*
+!uploads/videos/.gitkeep
+
+# Build files
+frontend/build/
+dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Testing
+coverage/
+.nyc_output/
+
+# Docker deployment: data, backups and the captions model stay on the server
+/data/
+/backups/
+/models/
