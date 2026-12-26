@@ -83,22 +83,46 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
   history found no keys or secrets.
 - **iOS:** bundle id `club.reelsociety.app`, Podfile platform 13.0, app name and permission texts.
   `mobile/README.md` has the steps to open and run it in Xcode.
+- **Profile extras and sign-up:** after sign-up, a few skippable questions (favorite movie and director of
+  all time, up to 3 favorite genres, genres to avoid as a heads-up only, a photo or movie avatar, Letterboxd
+  import), then a Quick Tour. Usernames show everywhere unless a member chooses their own name in Profile.
+  Top 4, stats, taste match, badges, watchlist and a Year in Review card that follows the member's theme.
+- **Movie night extras:** themed months, a trailer button, a club share card after a night (in the club's
+  design), Predict the Score, Hot Take polls, Press Play Together (a synced 10-second countdown), Guest Pass
+  (one night without joining), Rewatch Night (once a year), Club Hall of Fame and Pick History. The discussion
+  opens after a member has watched the movie and sent their video review.
+- **Leaving and safety:** Leave Club with a confirm step (a leader hands over first), leader tools to remove
+  posts and members, report and block, and Privacy & Safety in Profile: who sees your profile, blocked
+  people, change password, sign out everywhere, Download My Data and Delete Account.
+- **Accessibility:** captions on video reviews made on the server with whisper.cpp (no outside service),
+  editable by the reviewer; every screen tested at twice the text size; WCAG AA contrast on all four themes;
+  44 pt / 48 dp tap targets; screen reader labels; Reduce Motion; an easy-to-read font (Atkinson Hyperlegible).
+- **Spanish:** both apps follow the device language, with a choice in Settings. One shared dictionary in
+  `i18n/es.json`; TMDB details come back in Spanish where TMDB has them.
+- **Send Feedback:** a bug or an idea with an optional screenshot, stored on the server; the owner reads it,
+  and acts on reports, in a website Inbox (people listed in `ADMIN_USER_IDS`).
+- **Launch-readiness:** uploads are checked by content and phone location data is wiped from videos and
+  pictures; logs never include keys or tokens; Privacy Policy and Terms at `/privacy` and `/terms`, agreed to
+  at sign-up; https only in production; `npm run backup`; Android allows plain http only in debug builds.
+  `APP_STORE.md` has the App Privacy answers.
+- **Docker:** `Dockerfile` and `docker-compose.yml` run the API, the website and captions in one container
+  on x86_64, with the database and uploads in `./data`, settings from `.env`, a health check and automatic
+  restarts. The README has the steps for an Ubuntu server behind Nginx Proxy Manager.
 - **History:** the parallel `claude/finish-app-rXfU6` front-end work was merged first. The
   old `backend/.env` and TMDB values were removed from both branches' history
   (force-pushed); `main` was not touched.
 
 ## What was tested
 
-- `backend`: `npm test` passes, 52 of 52 (node:test, throwaway database): security checks,
-  one test per core-flow bug, member time slots, the leader re-spin and invites (club preview,
-  link tokens, resetting the link, old codes still working, the link-preview page escaping club
-  names), the password length limit and the security headers. `npm audit --omit=dev`: one high
-  advisory left, in `tar`, which sqlite3 uses only to unpack its own prebuilt file at install time.
-- `frontend`: `npm test` passes, 26 of 26; `CI=true npm run build` compiles with no warnings.
-- `mobile` (Flutter 3.50.4): `flutter analyze` finds no errors or warnings (only notices that
-  `package:flutter/material.dart` is deprecated in favor of `material_ui`); `flutter test` passes,
-  53 of 53 on Flutter 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
-  and home, clubs and Settings render in all four themes in widget-test screenshots.
+- `backend`: `npm test` passes, 81 of 81 (node:test, throwaway database): security and access checks,
+  every core flow, guest passes, leaving and moderation, account deletion, uploads that aren't videos,
+  location wiping, log redaction, import limits, the owner's report tools, the policy pages and https only.
+- `frontend`: `npm test` passes, 36 of 36; `CI=true npm run build` compiles with no warnings.
+- `mobile` (Flutter 3.38.7): `flutter analyze` finds no issues; `flutter test` passes, 101 of 101, including
+  Spanish, every main screen at twice the text size in English and Spanish, and Flutter's tap target, label and
+  contrast guidelines on five screens in all four themes.
+- Docker: the image without captions was built and run on the build machine; it reported healthy, served the
+  website, the API and the policy pages, sent plain http to https, and made a backup.
 
 ## Not tested yet
 
@@ -109,6 +133,9 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 - Invite links have not been opened in real message apps, so the preview cards are untested there.
 - No real TMDB calls: a new key or read access token is needed in `backend/.env`.
 - Push notifications are not included (in-app only).
+- The captions part of the Docker image (whisper.cpp and ffmpeg) was not built here, because the build
+  machine can't download Debian packages; it builds on the server. Captions have not been run on real videos.
+- Nothing has been deployed.
 
 Anyone with an older clone of this branch should re-clone it, because its history was
 rewritten.
