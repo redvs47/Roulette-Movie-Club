@@ -649,3 +649,28 @@ test('the shared link serves a preview card page and sends people to the join sc
   assert.equal(img.status, 200);
   assert.equal(img.headers.get('content-type'), 'image/png');
 });
+
+test('passwords longer than bcrypt can read are refused', async () => {
+  const long = 'a1' + 'b'.repeat(71);
+  const res = await call('POST', '/api/auth/register', null, { username: 'longpass', email: 'longpass@example.com', password: long });
+  assert.equal(res.status, 400);
+  assert.match(res.data.error, /72/);
+});
+
+test('responses carry headers that stop framing and referrer leaks', async () => {
+  const res = await fetch(base + '/api/health');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('invite tokens use only the link alphabet and are all different', async () => {
+  const seen = new Set();
+  for (let i = 0; i < 5; i++) {
+    const { leader, group } = await club();
+    const res = await call('POST', `/api/groups/${group.id}/invite-code`, leader.token);
+    assert.match(res.data.invite_code, /^[A-HJ-NP-Za-km-z2-9]{10}$/);
+    seen.add(res.data.invite_code);
+  }
+  assert.equal(seen.size, 5);
+});

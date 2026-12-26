@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>movie_suggestion_app</string>
+	<string>Reel Society</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -54,7 +54,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Reel Society lets you pick a video from your library to post as a review.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>This app needs permission to save videos to your photo library</string>
+	<string>Reel Society saves the video reviews you record to your photo library when you ask it to.</string>
 	<!-- Invite links: reelsociety://join/CODE -->
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -67,6 +67,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Reel Society connects to a test server on your network while it is being developed.</string>
 	<!-- Development only: allows http to a server on your local network -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

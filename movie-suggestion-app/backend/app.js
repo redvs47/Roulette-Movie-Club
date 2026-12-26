@@ -57,8 +57,8 @@ function removeUpload(file) {
 // like Discord's. Nobody types it, so it can be long enough that guessing is hopeless.
 const TOKEN_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 function generateInviteCode() {
-  const bytes = crypto.randomBytes(10);
-  return Array.from(bytes, b => TOKEN_CHARS[b % TOKEN_CHARS.length]).join('');
+  // randomInt draws each character evenly; a byte modulo the alphabet would favor some
+  return Array.from({ length: 10 }, () => TOKEN_CHARS[crypto.randomInt(TOKEN_CHARS.length)]).join('');
 }
 
 // Accepts a pasted link (https://host/join/TOKEN or reelsociety://join/TOKEN) or the token
@@ -108,7 +108,8 @@ function validateEmail(email) {
 
 function validatePassword(password) {
   if (typeof password !== 'string' || password.length < 8) return 'Password must be at least 8 characters long';
-  if (password.length > 128) return 'Password must be at most 128 characters long';
+  // bcrypt only reads the first 72 bytes, so a longer password would not all count
+  if (Buffer.byteLength(password, 'utf8') > 72) return 'Password must be at most 72 characters long';
   if (!/[a-zA-Z]/.test(password)) return 'Password must contain at least one letter';
   if (!/[0-9]/.test(password)) return 'Password must contain at least one number';
   return null;
@@ -230,10 +231,17 @@ function createApp() {
   else if (config.nodeEnv === 'production') corsOrigin = [config.appUrl];
 
   app.disable('x-powered-by');
+  // Behind a proxy or load balancer, set TRUST_PROXY (for example 1) so rate limits see each visitor's address
+  if (process.env.TRUST_PROXY) {
+    const hops = Number(process.env.TRUST_PROXY);
+    app.set('trust proxy', Number.isInteger(hops) ? hops : process.env.TRUST_PROXY);
+  }
   app.use(cors({ origin: corsOrigin }));
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
+    res.set('X-Frame-Options', 'DENY');
+    res.set('Referrer-Policy', 'no-referrer');
     next();
   });
   app.use('/api/', apiLimiter);

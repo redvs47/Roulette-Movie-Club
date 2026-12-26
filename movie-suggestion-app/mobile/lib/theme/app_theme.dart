@@ -284,7 +284,7 @@ class AppTheme {
         labelColor: AppColors.text,
         unselectedLabelColor: AppColors.text2,
         indicatorColor: AppColors.accent,
-        labelStyle: TextStyle(fontWeight: FontWeight.w700),
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700),
         dividerColor: AppColors.border,
       ),
       snackBarTheme: SnackBarThemeData(
@@ -295,7 +295,7 @@ class AppTheme {
       dividerTheme: DividerThemeData(color: AppColors.border, space: 1),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg))),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg))),
       ),
       dialogTheme: DialogThemeData(backgroundColor: AppColors.surface2),
       switchTheme: SwitchThemeData(

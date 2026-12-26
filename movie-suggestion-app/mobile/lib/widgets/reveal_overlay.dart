@@ -119,7 +119,7 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    gradient: SweepGradient(colors: [Colors.transparent, AppColors.accentGlow, Colors.transparent], stops: [0, 0.15, 0.3]),
+                                    gradient: SweepGradient(colors: [Colors.transparent, AppColors.accentGlow, Colors.transparent], stops: const [0, 0.15, 0.3]),
                                   ),
                                 ),
                               ),

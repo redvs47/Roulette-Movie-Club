@@ -177,7 +177,7 @@ class _ChatViewState extends State<ChatView> {
                           ),
                         if (m.isReview)
                           Padding(
-                            padding: EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 2),
                             child: Text('Video review', style: TextStyle(color: AppColors.accentText, fontSize: 12, fontWeight: FontWeight.w800)),
                           ),
                         _Bubble(message: m, mine: mine),
@@ -193,7 +193,7 @@ class _ChatViewState extends State<ChatView> {
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.sm),
             child: closed
-                ? Padding(padding: EdgeInsets.all(AppSpace.sm), child: Text('This movie night is closed.', style: TextStyle(color: AppColors.text2)))
+                ? Padding(padding: const EdgeInsets.all(AppSpace.sm), child: Text('This movie night is closed.', style: TextStyle(color: AppColors.text2)))
                 : Row(children: [
                     IconButton(tooltip: 'Send a video', onPressed: _sending ? null : _sendVideo, icon: const Icon(Icons.movie_creation_outlined)),
                     Expanded(

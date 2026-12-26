@@ -1,10 +1,11 @@
 # Reel Society: mobile app (Flutter)
 
-iOS and Android app with the same flow and dark theme as the web app.
+iOS and Android app with the same flow and themes as the web app. People pick Marquee
+(gold or blue) or Program (light or dark) in Settings.
 
 ## Run it
 
-Needs Flutter 3.32 or newer.
+Needs Flutter 3.47 or newer (the locked packages ask for it).
 
 ```bash
 cd movie-suggestion-app/mobile
@@ -17,6 +18,31 @@ The app talks to the backend at `http://10.0.2.2:3001` on the Android emulator a
 `http://localhost:3001` on the iOS simulator. On a real phone, pass your computer's
 LAN address with `--dart-define=API_URL=...`, and set `PUBLIC_API_URL` in
 `backend/.env` to the same address so videos and calendar links work.
+
+## Run it on an iPhone from Xcode
+
+You need a Mac with Xcode, Flutter 3.47 or newer and CocoaPods (`brew install cocoapods`).
+
+```bash
+cd movie-suggestion-app/mobile
+flutter pub get                    # also writes ios/Flutter/Generated.xcconfig
+cd ios && pod install && cd ..     # installs the iOS parts of the plugins
+open ios/Runner.xcworkspace        # the workspace, not Runner.xcodeproj
+```
+
+In Xcode: select **Runner**, open **Signing & Capabilities**, pick your team (a free
+Apple ID works), and change the bundle identifier from `club.reelsociety.app` if Xcode
+says it is taken. Plug in the iPhone, pick it at the top, and press Run. The first time,
+the phone asks you to trust the developer under Settings > General > VPN & Device
+Management, and to turn on Developer Mode.
+
+Xcode builds with the settings from the last `flutter` command. To pick the demo or your
+own server, run one of these first, then press Run in Xcode again:
+
+```bash
+flutter build ios --config-only --dart-define=DEMO=true                            # sample data, no server
+flutter build ios --config-only --dart-define=API_URL=http://YOUR-MAC-IP:3001     # your own server
+```
 
 ## Demo with sample data
 

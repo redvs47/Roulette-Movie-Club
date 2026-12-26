@@ -69,7 +69,7 @@ class LeaderControls extends StatelessWidget {
               },
             ),
             Padding(
-              padding: EdgeInsets.only(top: AppSpace.xs, bottom: AppSpace.md),
+              padding: const EdgeInsets.only(top: AppSpace.xs, bottom: AppSpace.md),
               child: Text('Available until someone posts a review.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
             ),
           ],

@@ -151,7 +151,7 @@ class _VotingPanelState extends State<VotingPanel> {
                         Expanded(
                           child: Text(TimeOfDay.fromDateTime(slot.time.toLocal()).format(context), style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
-                        if (leading.contains(slot.id)) Padding(padding: EdgeInsets.only(right: 8), child: StatusPill.success('Leading')),
+                        if (leading.contains(slot.id)) const Padding(padding: EdgeInsets.only(right: 8), child: StatusPill.success('Leading')),
                         Text('${slot.voteCount} vote${slot.voteCount == 1 ? '' : 's'}', style: TextStyle(color: AppColors.text2, fontSize: 13)),
                       ]),
                     ),

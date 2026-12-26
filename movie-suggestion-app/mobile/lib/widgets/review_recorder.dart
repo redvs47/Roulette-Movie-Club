@@ -149,8 +149,8 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
               child: _uploading
                   ? Row(mainAxisSize: MainAxisSize.min, children: [
                       SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onAccent)),
-                      SizedBox(width: AppSpace.sm),
-                      Text('Uploading…'),
+                      const SizedBox(width: AppSpace.sm),
+                      const Text('Uploading…'),
                     ])
                   : const Text('Post my review'),
             ),

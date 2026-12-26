@@ -290,7 +290,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         ),
         if (_suggestions.length < 2)
           Padding(
-            padding: EdgeInsets.only(top: AppSpace.sm),
+            padding: const EdgeInsets.only(top: AppSpace.sm),
             child: Text('The wheel needs at least 2 suggestions.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
           ),
       ],
@@ -328,7 +328,7 @@ class _Hero extends StatelessWidget {
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.bg.withValues(alpha: 0.1), AppColors.bg], stops: [0, 0.95]),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.bg.withValues(alpha: 0.1), AppColors.bg], stops: const [0, 0.95]),
               ),
             ),
           ),

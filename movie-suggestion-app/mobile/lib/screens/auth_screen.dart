@@ -63,7 +63,7 @@ class _AuthScreenState extends State<AuthScreen> {
             center: Alignment.topCenter,
             radius: 1.2,
             colors: [AppColors.accentGlow, AppColors.bg],
-            stops: [0, 0.6],
+            stops: const [0, 0.6],
           ),
         ),
         child: SafeArea(

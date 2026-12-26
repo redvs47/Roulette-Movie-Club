@@ -534,7 +534,7 @@ class _Banner extends StatelessWidget {
       art = DecoratedBox(
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.md), boxShadow: [
           BoxShadow(color: AppColors.accentGlow, blurRadius: 60),
-          BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 16)),
+          const BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 16)),
         ]),
         child: Poster(path: n.posterPath, title: n.movieTitle!, width: 150, size: 'w500'),
       );
@@ -544,7 +544,7 @@ class _Banner extends StatelessWidget {
         height: 150,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: SweepGradient(colors: [Color(0xFF6B4A12), Color(0xFF5C1F22), Color(0xFF2F3A6B), Color(0xFF4A4A52), Color(0xFF6B4A12)]),
+          gradient: const SweepGradient(colors: [Color(0xFF6B4A12), Color(0xFF5C1F22), Color(0xFF2F3A6B), Color(0xFF4A4A52), Color(0xFF6B4A12)]),
           boxShadow: [BoxShadow(color: AppColors.accentGlow, blurRadius: 60)],
         ),
         alignment: Alignment.center,
@@ -571,7 +571,7 @@ class _Banner extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [AppColors.banner, Color.lerp(AppColors.banner, AppColors.bg, 0.6)!, AppColors.bg],
-          stops: [0, 0.6, 1],
+          stops: const [0, 0.6, 1],
         ),
       ),
       padding: EdgeInsets.fromLTRB(AppSpace.lg, top + AppSpace.sm, AppSpace.lg, AppSpace.xl),
