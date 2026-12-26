@@ -10,10 +10,12 @@ import 'demo/demo_backend.dart';
 import 'screens/auth_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/session_screen.dart';
 import 'services/api_service.dart';
 import 'services/auth_service.dart';
 import 'services/pending_invite.dart';
+import 'services/theme_controller.dart';
 import 'theme/app_theme.dart';
 import 'util/session_logic.dart';
 
@@ -34,6 +36,7 @@ Future<void> main() async {
   }
   final prefs = await SharedPreferences.getInstance();
   final auth = AuthService(prefs);
+  final themes = ThemeController(prefs);
   final api = ApiService(
     client: demo?.client(),
     baseUrl: kDemo ? 'https://demo.invalid/api' : null,
@@ -45,6 +48,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthService>.value(value: auth),
+        ChangeNotifierProvider<ThemeController>.value(value: themes),
         Provider<ApiService>.value(value: api),
         ChangeNotifierProvider<PendingInvite>(create: (_) => PendingInvite()),
       ],
@@ -64,10 +68,20 @@ class _MovieClubAppState extends State<MovieClubApp> {
   final _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSub;
 
+  ThemeController? _themes;
+
   @override
   void initState() {
     super.initState();
     _linkSub = _appLinks.uriLinkStream.listen(_handleLink, onError: (_) {});
+    _themes = context.read<ThemeController>()..addListener(_themeChanged);
+  }
+
+  void _themeChanged() {
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ThemeController.rebuildAll(context);
+    });
   }
 
   void _handleLink(Uri uri) {
@@ -78,6 +92,7 @@ class _MovieClubAppState extends State<MovieClubApp> {
   @override
   void dispose() {
     _linkSub?.cancel();
+    _themes?.removeListener(_themeChanged);
     super.dispose();
   }
 
@@ -86,12 +101,10 @@ class _MovieClubAppState extends State<MovieClubApp> {
     return MaterialApp(
       title: 'Reel Society',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.dark,
+      theme: AppTheme.build(_themes!.palette),
       builder: kDemo
           ? (context, child) => Column(children: [
-                const Material(
+                Material(
                   color: AppColors.accent,
                   child: SafeArea(
                     bottom: false,
@@ -100,7 +113,7 @@ class _MovieClubAppState extends State<MovieClubApp> {
                       height: 26,
                       child: Center(
                         child: Text('Demo with sample data. Nothing is saved.',
-                            style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                            style: TextStyle(color: AppColors.onAccent, fontSize: 12, fontWeight: FontWeight.w700)),
                       ),
                     ),
                   ),
@@ -113,6 +126,7 @@ class _MovieClubAppState extends State<MovieClubApp> {
       ),
       routes: {
         '/notifications': (_) => const NotificationsScreen(),
+        '/settings': (_) => const SettingsScreen(),
       },
       onGenerateRoute: (settings) {
         final name = settings.name ?? '';

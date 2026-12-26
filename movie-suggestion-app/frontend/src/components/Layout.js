@@ -8,7 +8,7 @@ export function BrandMark({ size = 30 }) {
   return <Logo size={size} />;
 }
 
-function Layout({ user, onLogout, children }) {
+function Layout({ user, children }) {
   const [unread, setUnread] = useState(0);
   const location = useLocation();
 
@@ -39,9 +39,13 @@ function Layout({ user, onLogout, children }) {
             <Icon name="bell" size={22} />
             {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
           </Link>
-          <span className="account-dot" aria-hidden="true">{(user.username || '?')[0].toUpperCase()}</span>
-          <span className="subtle topnav-name">{user.username}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onLogout}>Log out</button>
+          <Link to="/settings" className="icon-btn" aria-label="Settings">
+            <Icon name="settings" size={22} />
+          </Link>
+          <Link to="/settings" className="account-link" aria-label={`Signed in as ${user.username}. Open settings`}>
+            <span className="account-dot" aria-hidden="true">{(user.username || '?')[0].toUpperCase()}</span>
+            <span className="subtle topnav-name">{user.username}</span>
+          </Link>
         </div>
       </header>
       <main className="app-main">{children}</main>

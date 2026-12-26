@@ -58,7 +58,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         child: Container(
           color: Colors.black,
           child: _error
-              ? const Center(
+              ? Center(
                   child: Text('This video could not be loaded.\nPull to refresh for a new link.',
                       textAlign: TextAlign.center, style: TextStyle(color: AppColors.text2)),
                 )
@@ -78,7 +78,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
                           left: 0,
                           right: 0,
                           bottom: 0,
-                          child: VideoProgressIndicator(c, allowScrubbing: true, colors: const VideoProgressColors(playedColor: AppColors.accent)),
+                          child: VideoProgressIndicator(c, allowScrubbing: true, colors: VideoProgressColors(playedColor: AppColors.accent)),
                         ),
                       ]),
                     ),

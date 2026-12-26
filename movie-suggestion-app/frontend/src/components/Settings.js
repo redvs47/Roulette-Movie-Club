@@ -1,0 +1,142 @@
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import api, { errorMessage } from '../api';
+import { THEMES, applyTheme, savedTheme } from '../lib/theme';
+
+const TYPE_LABELS = {
+  movie_selected: 'A movie was picked',
+  user_watched: 'Someone watched the movie',
+  review_submitted: 'New video reviews',
+  chat_message: 'Chat messages',
+  deadline_warning: 'Deadline warnings',
+  missing_review: 'Review reminders',
+  voting_opened: 'Voting opened',
+  watch_time_selected: 'Watch time chosen',
+  watch_time_reminder: 'Watch party reminders',
+  pending_member: 'Join requests (leaders)',
+  member_approved: 'You were accepted',
+  member_joined: 'New members',
+  member_denied: 'Requests declined',
+  deadline_extended: 'Deadline extended',
+  session_closed: 'Movie night closed',
+};
+
+function ThemeSwatch({ theme }) {
+  const { swatch } = theme;
+  const marquee = theme.id.startsWith('marquee');
+  const titleFont = marquee
+    ? { fontFamily: "'Big Shoulders Display', Impact, sans-serif", fontWeight: 900, textTransform: 'uppercase' }
+    : { fontFamily: "'Fraunces', Georgia, serif", fontWeight: 700 };
+  return (
+    <span className="theme-swatch" aria-hidden="true" style={{ background: swatch.bg, color: swatch.text }}>
+      {marquee
+        ? <span className="ts-lights" style={{ background: `radial-gradient(circle, ${swatch.highlight} 2px, transparent 2.5px) 0 50% / 12px 5px repeat-x` }} />
+        : <span className="ts-lights" style={{ height: 1, background: swatch.text, width: '100%' }} />}
+      <span className="ts-title" style={titleFont}>Movie night</span>
+      <span className="ts-row">
+        <span className="ts-btn" style={{ background: swatch.button, borderRadius: marquee ? 5 : 1 }} />
+        <span className="ts-line" style={{ background: swatch.highlight }} />
+      </span>
+    </span>
+  );
+}
+
+function Settings({ user, onLogout }) {
+  const location = useLocation();
+  const [theme, setTheme] = useState(savedTheme());
+  const [prefs, setPrefs] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.get('/notification-preferences').then(r => setPrefs(r.data)).catch(() => setPrefs([]));
+  }, []);
+
+  useEffect(() => {
+    if (location.hash === '#notifications' && prefs) {
+      const el = document.getElementById('notifications');
+      if (el && el.scrollIntoView) el.scrollIntoView();
+    }
+  }, [location.hash, prefs]);
+
+  const pickTheme = id => setTheme(applyTheme(id));
+
+  const onThemeKey = (e, index) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = THEMES[(index + step + THEMES.length) % THEMES.length];
+    pickTheme(next.id);
+    const el = document.getElementById(`theme-${next.id}`);
+    if (el) el.focus();
+  };
+
+  const togglePref = async (type, enabled) => {
+    setPrefs(list => list.map(p => (p.notification_type === type ? { ...p, enabled: enabled ? 1 : 0 } : p)));
+    try {
+      await api.post('/notification-preferences', { notificationType: type, enabled });
+    } catch (err) {
+      setError(errorMessage(err, 'Could not save that setting'));
+    }
+  };
+
+  return (
+    <div className="page" style={{ maxWidth: 880 }}>
+      <h1>Settings</h1>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+      <section className="settings-section" aria-labelledby="theme-title">
+        <h2 id="theme-title">Theme</h2>
+        <p className="muted">How Reel Society looks on this device. Your clubs see their own pick.</p>
+        <div className="theme-grid" role="radiogroup" aria-labelledby="theme-title">
+          {THEMES.map((t, i) => (
+            <button
+              type="button"
+              key={t.id}
+              id={`theme-${t.id}`}
+              role="radio"
+              aria-checked={theme === t.id}
+              tabIndex={theme === t.id ? 0 : -1}
+              className="theme-option"
+              onClick={() => pickTheme(t.id)}
+              onKeyDown={e => onThemeKey(e, i)}
+            >
+              <ThemeSwatch theme={t} />
+              <span className="theme-name">{t.name}, {t.variant}{theme === t.id && <span className="pill accent">In use</span>}</span>
+              <span className="theme-note">{t.note}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="settings-section" id="notifications" aria-labelledby="notif-title">
+        <h2 id="notif-title">Notifications</h2>
+        <p className="muted">Choose what you hear about. You can also mute a whole club from its card.</p>
+        {prefs === null ? (
+          <div className="loading-screen" style={{ minHeight: 120 }}><div className="spinner" /></div>
+        ) : (
+          <ul className="member-list">
+            {prefs.map(p => (
+              <li key={p.notification_type}>
+                <span className="grow">{TYPE_LABELS[p.notification_type] || p.notification_type}</span>
+                <label className="toggle" aria-label={TYPE_LABELS[p.notification_type] || p.notification_type}>
+                  <input type="checkbox" checked={Boolean(p.enabled)} onChange={e => togglePref(p.notification_type, e.target.checked)} />
+                  <span />
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="settings-section" aria-labelledby="account-title">
+        <h2 id="account-title">Account</h2>
+        <div className="settings-row">
+          <span>Signed in as <strong>{user.username}</strong>{user.email ? <span className="muted"> · {user.email}</span> : null}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>Log out</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default Settings;

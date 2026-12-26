@@ -151,7 +151,7 @@ class _ChatViewState extends State<ChatView> {
       children: [
         Expanded(
           child: _messages.isEmpty
-              ? const Center(child: Text('No messages yet. Say something about the movie.', style: TextStyle(color: AppColors.text2)))
+              ? Center(child: Text('No messages yet. Say something about the movie.', style: TextStyle(color: AppColors.text2)))
               : ListView.builder(
                   controller: _scroll,
                   padding: const EdgeInsets.all(AppSpace.lg),
@@ -168,15 +168,15 @@ class _ChatViewState extends State<ChatView> {
                         if (showDay)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-                            child: Center(child: Text(loc.formatMediumDate(day), style: const TextStyle(color: AppColors.text3, fontSize: 12))),
+                            child: Center(child: Text(loc.formatMediumDate(day), style: TextStyle(color: AppColors.text3, fontSize: 12))),
                           ),
                         if (!mine)
                           Padding(
                             padding: const EdgeInsets.only(left: AppSpace.md, bottom: 2),
-                            child: Text(m.username, style: const TextStyle(color: AppColors.text3, fontSize: 12)),
+                            child: Text(m.username, style: TextStyle(color: AppColors.text3, fontSize: 12)),
                           ),
                         if (m.isReview)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 2),
                             child: Text('Video review', style: TextStyle(color: AppColors.accentText, fontSize: 12, fontWeight: FontWeight.w800)),
                           ),
@@ -193,7 +193,7 @@ class _ChatViewState extends State<ChatView> {
           child: Padding(
             padding: const EdgeInsets.all(AppSpace.sm),
             child: closed
-                ? const Padding(padding: EdgeInsets.all(AppSpace.sm), child: Text('This movie night is closed.', style: TextStyle(color: AppColors.text2)))
+                ? Padding(padding: EdgeInsets.all(AppSpace.sm), child: Text('This movie night is closed.', style: TextStyle(color: AppColors.text2)))
                 : Row(children: [
                     IconButton(tooltip: 'Send a video', onPressed: _sending ? null : _sendVideo, icon: const Icon(Icons.movie_creation_outlined)),
                     Expanded(
@@ -211,7 +211,7 @@ class _ChatViewState extends State<ChatView> {
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.pill), borderSide: BorderSide.none),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadius.pill),
-                            borderSide: const BorderSide(color: AppColors.accentText),
+                            borderSide: BorderSide(color: AppColors.accentText),
                           ),
                         ),
                         onSubmitted: (_) => _sendText(),

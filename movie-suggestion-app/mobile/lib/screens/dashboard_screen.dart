@@ -129,7 +129,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             TextField(controller: name, autofocus: true, maxLength: 50, decoration: const InputDecoration(labelText: 'Club name', hintText: 'Friday Night Picks')),
             const SizedBox(height: AppSpace.sm),
-            const Text('Default watch mode', style: TextStyle(color: AppColors.text2)),
+            Text('Default watch mode', style: TextStyle(color: AppColors.text2)),
             const SizedBox(height: AppSpace.sm),
             ModePicker(value: mode, onChanged: (v) => setSheet(() => mode = v)),
             const SizedBox(height: AppSpace.xl),
@@ -161,7 +161,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (ctx) => _Sheet(
         title: 'Join a club',
         children: [
-          const Text('Got an invite link? Tap it, or paste it here.', style: TextStyle(color: AppColors.text2)),
+          Text('Got an invite link? Tap it, or paste it here.', style: TextStyle(color: AppColors.text2)),
           const SizedBox(height: AppSpace.md),
           TextField(
             controller: code,
@@ -198,7 +198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: AppSpace.sm),
               Text(
                 mode == 'solo' ? 'Everyone watches on their own before a deadline.' : 'The club votes on a time to watch together.',
-                style: const TextStyle(color: AppColors.text2),
+                style: TextStyle(color: AppColors.text2),
               ),
               if (mode == 'solo') ...[
                 const SizedBox(height: AppSpace.md),
@@ -214,7 +214,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ],
             ] else
-              const Text("Uses the club's default mode. The leader can change it before the pick.", style: TextStyle(color: AppColors.text2)),
+              Text("Uses the club's default mode. The leader can change it before the pick.", style: TextStyle(color: AppColors.text2)),
             const SizedBox(height: AppSpace.xl),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -262,18 +262,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Expanded(
               child: Text.rich(TextSpan(children: [
                 TextSpan(text: r.username, style: const TextStyle(fontWeight: FontWeight.w700)),
-                TextSpan(text: ' wants to join ${group?.name ?? 'your club'}', style: const TextStyle(color: AppColors.text2)),
+                TextSpan(text: ' wants to join ${group?.name ?? 'your club'}', style: TextStyle(color: AppColors.text2)),
               ])),
             ),
             IconButton(
               tooltip: 'Decline',
-              icon: const Icon(Icons.close, color: AppColors.text2),
+              icon: Icon(Icons.close, color: AppColors.text2),
               onPressed: () => _run(() => _api.decidePending(groupId, r.id, 'deny'), success: 'Request from ${r.username} declined.'),
             ),
             IconButton.filled(
               tooltip: 'Approve',
               style: IconButton.styleFrom(backgroundColor: AppColors.accent),
-              icon: const Icon(Icons.check, color: Colors.white),
+              icon: Icon(Icons.check, color: AppColors.onAccent),
               onPressed: () => _run(() => _api.decidePending(groupId, r.id, 'approve'), success: '${r.username} is in.'),
             ),
           ]),
@@ -338,7 +338,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       width: 64,
                       height: 64,
                       decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.text3)),
-                      child: const Icon(Icons.add, color: AppColors.text2),
+                      child: Icon(Icons.add, color: AppColors.text2),
                     ),
                     onTap: _showCreate,
                   ),
@@ -430,7 +430,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 icon: Badge(
                   isLabelVisible: _unread > 0,
                   label: Text(_unread > 99 ? '99+' : '$_unread'),
-                  backgroundColor: AppColors.accent,
                   child: const Icon(Icons.notifications_outlined),
                 ),
                 label: 'Alerts',
@@ -451,7 +450,7 @@ class _ShelfTitle extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: AppSpace.md),
         child: Semantics(
           header: true,
-          child: Text(text, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.text)),
+          child: Text(text, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.text)),
         ),
       );
 }
@@ -486,7 +485,7 @@ class _Shelf extends StatelessWidget {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     ClubArt(n.groupName, size: 64, radius: 32),
                     const SizedBox(height: AppSpace.sm),
-                    const Text('Wheel not spun yet', style: TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text('Wheel not spun yet', style: TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w700)),
                   ]),
                 );
           return Semantics(
@@ -502,7 +501,7 @@ class _Shelf extends StatelessWidget {
                   art,
                   const SizedBox(height: AppSpace.sm),
                   Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                  Text(subtitle(n), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.text2, fontSize: 12)),
+                  Text(subtitle(n), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.text2, fontSize: 12)),
                 ]),
               ),
             ),
@@ -533,7 +532,7 @@ class _Banner extends StatelessWidget {
     Widget art;
     if (picked) {
       art = DecoratedBox(
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.md), boxShadow: const [
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.md), boxShadow: [
           BoxShadow(color: AppColors.accentGlow, blurRadius: 60),
           BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 16)),
         ]),
@@ -543,7 +542,7 @@ class _Banner extends StatelessWidget {
       art = Container(
         width: 150,
         height: 150,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: SweepGradient(colors: [Color(0xFF6B4A12), Color(0xFF5C1F22), Color(0xFF2F3A6B), Color(0xFF4A4A52), Color(0xFF6B4A12)]),
           boxShadow: [BoxShadow(color: AppColors.accentGlow, blurRadius: 60)],
@@ -567,11 +566,11 @@ class _Banner extends StatelessWidget {
     final action = n == null ? (hasClubs ? 'Pick a club to start' : 'Create a club') : (picked ? 'Open movie night' : (n.suggestionCount > 0 ? 'Go to the wheel' : 'Suggest a movie'));
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF1B3A5C), Color(0xFF0B1B2B), AppColors.bg],
+          colors: [AppColors.banner, Color.lerp(AppColors.banner, AppColors.bg, 0.6)!, AppColors.bg],
           stops: [0, 0.6, 1],
         ),
       ),
@@ -580,39 +579,58 @@ class _Banner extends StatelessWidget {
         Row(children: [
           const BrandMark(size: 24),
           const SizedBox(width: AppSpace.sm),
-          const Expanded(child: Text('Reel Society', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+          Expanded(
+            child: Text(AppColors.current.headline('Reel Society'),
+                style: TextStyle(fontFamily: AppColors.current.displayFont, fontWeight: FontWeight.w900, fontSize: 19, color: AppColors.text)),
+          ),
           PopupMenuButton<String>(
             tooltip: 'Account',
             onSelected: (v) {
               if (v == 'logout') onLogout();
+              if (v == 'settings') Navigator.of(context).pushNamed('/settings');
             },
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text(username)),
+              const PopupMenuItem(value: 'settings', child: Text('Settings')),
               const PopupMenuItem(value: 'logout', child: Text('Log out')),
             ],
             child: CircleAvatar(
               radius: 16,
               backgroundColor: AppColors.warning,
               child: Text(username.isEmpty ? '?' : username[0].toUpperCase(),
-                  style: const TextStyle(color: AppColors.bg, fontWeight: FontWeight.w800, fontSize: 14)),
+                  style: TextStyle(color: AppColors.bg, fontWeight: FontWeight.w800, fontSize: 14)),
             ),
           ),
         ]),
         const SizedBox(height: AppSpace.xl),
         art,
         const SizedBox(height: AppSpace.lg),
-        Text(eyebrow.toUpperCase(),
+        if (AppColors.current.isMarquee) ...[
+          const MarqueeLights(),
+          const SizedBox(height: AppSpace.sm),
+        ],
+        Text(AppColors.current.isMarquee ? eyebrow.toUpperCase() : eyebrow,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.accentText, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
+            style: TextStyle(
+                color: AppColors.highlight,
+                fontSize: AppColors.current.isMarquee ? 11 : 14,
+                fontWeight: FontWeight.w800,
+                letterSpacing: AppColors.current.isMarquee ? 1.6 : 0)),
         const SizedBox(height: AppSpace.xs),
         Semantics(
           header: true,
-          child: Text(title,
+          child: Text(AppColors.current.headline(title),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1, height: 1.05, color: AppColors.text)),
+              style: TextStyle(
+                  fontFamily: AppColors.current.displayFont,
+                  fontSize: AppColors.current.isMarquee ? 40 : 34,
+                  fontWeight: AppColors.current.isMarquee ? FontWeight.w900 : FontWeight.w700,
+                  letterSpacing: AppColors.current.isMarquee ? 0.3 : -0.6,
+                  height: 1.02,
+                  color: AppColors.text)),
         ),
         const SizedBox(height: AppSpace.sm),
-        Text(meta, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD4D4DC), fontSize: 13)),
+        Text(meta, textAlign: TextAlign.center, style: TextStyle(color: Color.lerp(AppColors.text, AppColors.bg, 0.16), fontSize: 13)),
         const SizedBox(height: AppSpace.lg),
         SizedBox(
           width: double.infinity,
@@ -648,7 +666,7 @@ class _SpinPrompt extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(night.groupName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-            Text(homeLine(night), style: const TextStyle(color: AppColors.text2, fontSize: 12)),
+            Text(homeLine(night), style: TextStyle(color: AppColors.text2, fontSize: 12)),
           ]),
         ),
         FilledButton(
@@ -719,7 +737,7 @@ class _GroupCard extends StatelessWidget {
                   Text(group.name, style: t.titleLarge),
                   const SizedBox(height: AppSpace.xs),
                   Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text('${group.memberCount} member${group.memberCount == 1 ? '' : 's'}', style: const TextStyle(color: AppColors.text2)),
+                    Text('${group.memberCount} member${group.memberCount == 1 ? '' : 's'}', style: TextStyle(color: AppColors.text2)),
                     if (group.isLeader) const StatusPill.accent('Leader'),
                     if (group.activeSessionId != null) const StatusPill.success('Movie night on'),
                   ]),
@@ -742,7 +760,7 @@ class _GroupCard extends StatelessWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text("Mute this club's notifications", style: TextStyle(color: AppColors.text2)),
+              title: Text("Mute this club's notifications", style: TextStyle(color: AppColors.text2)),
               value: muted,
               onChanged: onMute,
             ),

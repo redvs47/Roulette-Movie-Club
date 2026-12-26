@@ -110,13 +110,13 @@ class _InviteSheetState extends State<InviteSheet> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Invite friends', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                  Text('to ${_club.name}', style: const TextStyle(color: AppColors.text2, fontSize: 13)),
+                  Text('to ${_club.name}', style: TextStyle(color: AppColors.text2, fontSize: 13)),
                 ]),
               ),
               IconButton(
                 tooltip: 'Close',
                 onPressed: () => Navigator.of(context).pop(_changed ? _club : null),
-                icon: const Icon(Icons.close, color: AppColors.text2),
+                icon: Icon(Icons.close, color: AppColors.text2),
               ),
             ]),
             const SizedBox(height: AppSpace.xl),
@@ -139,7 +139,7 @@ class _InviteSheetState extends State<InviteSheet> {
               ),
             ),
             const SizedBox(height: AppSpace.md),
-            const Text('Scan with a phone camera to join', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3, fontSize: 13)),
+            Text('Scan with a phone camera to join', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3, fontSize: 13)),
             const SizedBox(height: AppSpace.lg),
             Container(
               padding: const EdgeInsets.fromLTRB(AppSpace.lg, 6, 6, 6),
@@ -169,12 +169,12 @@ class _InviteSheetState extends State<InviteSheet> {
             ]),
             const SizedBox(height: AppSpace.md),
             Text(_club.isLeader ? 'You approve each person who asks to join.' : 'The leader approves each person who asks to join.',
-                textAlign: TextAlign.center, style: const TextStyle(color: AppColors.text3, fontSize: 13)),
+                textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3, fontSize: 13)),
             if (_club.isLeader) ...[
               const SizedBox(height: AppSpace.xs),
               if (_confirmNew)
                 Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: AppSpace.sm, children: [
-                  const Text('The current link stops working.', style: TextStyle(color: AppColors.text2, fontSize: 13)),
+                  Text('The current link stops working.', style: TextStyle(color: AppColors.text2, fontSize: 13)),
                   OutlinedButton(onPressed: _newCode, child: const Text('Make new link')),
                   TextButton(onPressed: () => setState(() => _confirmNew = false), child: const Text('Keep it')),
                 ])
@@ -192,7 +192,7 @@ class _InviteSheetState extends State<InviteSheet> {
               child: Center(
                 child: Semantics(
                   liveRegion: true,
-                  child: Text(_note, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.success, fontSize: 13)),
+                  child: Text(_note, textAlign: TextAlign.center, style: TextStyle(color: AppColors.success, fontSize: 13)),
                 ),
               ),
             ),
@@ -204,12 +204,12 @@ class _InviteSheetState extends State<InviteSheet> {
 }
 
 class _ShareButton extends StatelessWidget {
-  final Color color;
+  final Color? color;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
 
-  const _ShareButton({this.color = AppColors.surface3, required this.icon, required this.label, required this.onTap});
+  const _ShareButton({this.color, required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -223,8 +223,8 @@ class _ShareButton extends StatelessWidget {
             Container(
               width: 52,
               height: 52,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: Icon(icon, color: Colors.white, size: 24),
+              decoration: BoxDecoration(color: color ?? AppColors.surface3, shape: BoxShape.circle),
+              child: Icon(icon, color: color == null ? AppColors.text : Colors.white, size: 24),
             ),
             const SizedBox(height: 6),
             Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -296,23 +296,23 @@ class _JoinPreviewState extends State<_JoinPreview> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(AppSpace.xl, AppSpace.xl, AppSpace.xl, AppSpace.xl),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text("YOU'RE INVITED", style: TextStyle(color: AppColors.accentText, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+          Text("YOU'RE INVITED", style: TextStyle(color: AppColors.accentText, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
           const SizedBox(height: AppSpace.md),
           ClubArt(c.name, size: 88),
           const SizedBox(height: AppSpace.md),
           Text(c.name, textAlign: TextAlign.center, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: AppSpace.xs),
           Text('$members · led by ${c.leader} · ${c.watchModel == 'party' ? 'Party Mode' : 'Solo Mode'}',
-              textAlign: TextAlign.center, style: const TextStyle(color: AppColors.text2)),
+              textAlign: TextAlign.center, style: TextStyle(color: AppColors.text2)),
           if (c.movieTitle != null) ...[
             const SizedBox(height: AppSpace.md),
-            Text('Watching now: ${c.movieTitle}', style: const TextStyle(color: AppColors.text2)),
+            Text('Watching now: ${c.movieTitle}', style: TextStyle(color: AppColors.text2)),
           ],
           const SizedBox(height: AppSpace.xl),
           if (c.isMember)
-            const Text("You're already in this club.", style: TextStyle(color: AppColors.text2))
+            Text("You're already in this club.", style: TextStyle(color: AppColors.text2))
           else if (c.isPending)
-            Text('Your request is waiting for ${c.leader}.', style: const TextStyle(color: AppColors.text2))
+            Text('Your request is waiting for ${c.leader}.', style: TextStyle(color: AppColors.text2))
           else ...[
             ElevatedButton(
               onPressed: _sending ? null : _ask,
@@ -321,11 +321,11 @@ class _JoinPreviewState extends State<_JoinPreview> {
             ),
             const SizedBox(height: AppSpace.sm),
             Text("${c.leader} approves new members. You'll get a notification.",
-                textAlign: TextAlign.center, style: const TextStyle(color: AppColors.text3, fontSize: 13)),
+                textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3, fontSize: 13)),
           ],
           if (_error != null) ...[
             const SizedBox(height: AppSpace.sm),
-            Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.danger)),
+            Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: AppColors.danger)),
           ],
         ]),
       ),

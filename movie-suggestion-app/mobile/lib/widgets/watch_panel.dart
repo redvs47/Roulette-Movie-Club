@@ -124,10 +124,10 @@ class _WatchPanelState extends State<WatchPanel> {
               else
                 Container(
                   padding: const EdgeInsets.all(AppSpace.md),
-                  decoration: BoxDecoration(color: const Color(0x1F3DD68C), borderRadius: BorderRadius.circular(AppRadius.md)),
+                  decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(AppRadius.md)),
                   child: Text(
                     "You've watched it.${v.canReview ? ' Record your review to unlock everyone else\u2019s.' : ''}",
-                    style: const TextStyle(color: Color(0xFFA6F0CB)),
+                    style: TextStyle(color: AppColors.success),
                   ),
                 ),
             ],
@@ -136,7 +136,7 @@ class _WatchPanelState extends State<WatchPanel> {
         const SizedBox(height: AppSpace.lg),
         SectionCard(
           title: "Who's watched",
-          trailing: members == null ? null : Text('$watched/${members.length} · $reviewed reviewed', style: const TextStyle(color: AppColors.text2, fontSize: 13)),
+          trailing: members == null ? null : Text('$watched/${members.length} · $reviewed reviewed', style: TextStyle(color: AppColors.text2, fontSize: 13)),
           child: members == null
               ? const Center(child: CircularProgressIndicator())
               : Column(

@@ -20,6 +20,7 @@ function Banner({ night, groups, onStartFirst }) {
         <div className="banner-shade" />
         <div className="banner-inner">
           <div className="banner-text">
+            <div className="bulbs" aria-hidden="true" />
             <p className="banner-eyebrow">{groups && groups.length ? 'No movie night running' : 'Welcome'}</p>
             <h1 className="banner-title">{groups && groups.length ? 'Start the next movie night' : 'Start a movie club'}</h1>
             <p className="banner-meta">Everyone suggests one movie, the wheel picks it, and the club watches and reviews it together.</p>
@@ -47,6 +48,7 @@ function Banner({ night, groups, onStartFirst }) {
       <div className="banner-shade" />
       <div className="banner-inner">
         <div className="banner-text">
+          <div className="bulbs" aria-hidden="true" />
           <p className="banner-eyebrow">{night.group_name} · {night.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}</p>
           <h1 className="banner-title">{picked ? night.movie_title : 'What are we watching?'}</h1>
           <p className="banner-meta">

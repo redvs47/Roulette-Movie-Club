@@ -35,7 +35,7 @@ class LeaderControls extends StatelessWidget {
           if (canExtend) ...[
             Text(
               session.deadlineDate != null ? 'Deadline: ${formatDateTime(context, session.deadlineDate)}' : 'No deadline set yet.',
-              style: const TextStyle(color: AppColors.text2),
+              style: TextStyle(color: AppColors.text2),
             ),
             const SizedBox(height: AppSpace.sm),
             Wrap(
@@ -68,13 +68,13 @@ class LeaderControls extends StatelessWidget {
                 if (yes == true) onRespin!();
               },
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: AppSpace.xs, bottom: AppSpace.md),
               child: Text('Available until someone posts a review.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
             ),
           ],
           OutlinedButton(
-            style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
+            style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: BorderSide(color: AppColors.danger)),
             onPressed: () async {
               final yes = await showDialog<bool>(
                 context: context,
@@ -83,7 +83,7 @@ class LeaderControls extends StatelessWidget {
                   content: const Text('It closes for everyone. Members can still read the chat.'),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep it open')),
-                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Close it', style: TextStyle(color: AppColors.danger))),
+                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Close it', style: TextStyle(color: AppColors.danger))),
                   ],
                 ),
               );

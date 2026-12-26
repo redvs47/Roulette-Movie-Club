@@ -245,7 +245,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
               const SizedBox(height: AppSpace.sm),
               Text(
                 s.isSolo ? 'Everyone picks their own watch date before the deadline.' : 'You add a few times, everyone votes, and the most votes wins.',
-                style: const TextStyle(color: AppColors.text2),
+                style: TextStyle(color: AppColors.text2),
               ),
             ]),
           ),
@@ -255,12 +255,12 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
           title: mine.isEmpty ? 'Suggest a movie' : 'Your pick is in',
           child: mine.isEmpty
               ? ElevatedButton.icon(onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a movie'))
-              : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.', style: const TextStyle(color: AppColors.text2)),
+              : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.', style: TextStyle(color: AppColors.text2)),
         ),
         const SizedBox(height: AppSpace.xl),
         Row(children: [
           Expanded(child: Text('In the wheel (${_suggestions.length})', style: t.titleLarge)),
-          Text(_suggestions.length >= 2 ? 'Ready to spin' : '${2 - _suggestions.length} more to spin', style: const TextStyle(color: AppColors.text2)),
+          Text(_suggestions.length >= 2 ? 'Ready to spin' : '${2 - _suggestions.length} more to spin', style: TextStyle(color: AppColors.text2)),
         ]),
         const SizedBox(height: AppSpace.md),
         if (_suggestions.isEmpty)
@@ -278,7 +278,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                       Poster(path: x.posterPath, title: x.movieTitle),
                       const SizedBox(height: AppSpace.xs),
                       Text(x.movieTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      Text('from ${x.userId == me ? 'you' : x.username}', maxLines: 1, style: const TextStyle(color: AppColors.text3, fontSize: 12)),
+                      Text('from ${x.userId == me ? 'you' : x.username}', maxLines: 1, style: TextStyle(color: AppColors.text3, fontSize: 12)),
                     ]))
                 .toList(),
           ),
@@ -289,7 +289,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
           child: Text(_spinning ? 'Spinning…' : 'Spin the wheel'),
         ),
         if (_suggestions.length < 2)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: AppSpace.sm),
             child: Text('The wheel needs at least 2 suggestions.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
           ),
@@ -315,8 +315,8 @@ class _Hero extends StatelessWidget {
       child: Stack(children: [
         Positioned.fill(
           child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x73027AC3), AppColors.surface]),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.accentGlow, AppColors.surface]),
             ),
           ),
         ),
@@ -325,10 +325,10 @@ class _Hero extends StatelessWidget {
             child: Opacity(opacity: 0.4, child: Image.network(backdrop, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
           ),
         if (backdrop != null)
-          const Positioned.fill(
+          Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x1A0B0B0E), AppColors.bg], stops: [0, 0.95]),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.bg.withValues(alpha: 0.1), AppColors.bg], stops: [0, 0.95]),
               ),
             ),
           ),
@@ -343,7 +343,7 @@ class _Hero extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(height: session.isPicked ? 0 : AppSpace.xxl),
                 Text(session.groupName.toUpperCase(),
-                    style: const TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                    style: TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
                 const SizedBox(height: AppSpace.xs),
                 Text(session.isPicked ? (session.selectedMovieTitle ?? '') : 'What are we watching?', style: t.headlineMedium),
                 const SizedBox(height: AppSpace.xs),
@@ -353,7 +353,7 @@ class _Hero extends StatelessWidget {
                           .whereType<String>()
                           .join(' · ')
                       : 'Everyone suggests one movie. Then the wheel picks one.',
-                  style: const TextStyle(color: AppColors.text2),
+                  style: TextStyle(color: AppColors.text2),
                 ),
               ]),
             ),
@@ -375,7 +375,7 @@ class _StatusRow extends StatelessWidget {
       StatusPill.accent(statusLabels[session.status] ?? session.status),
       StatusPill(session.isSolo ? 'Solo Mode' : 'Party Mode'),
       if (session.deadlineDate != null && session.status != 'closed') StatusPill.warning(timeLeft(session.deadlineDate)),
-      Text('${session.memberCount} members', style: const TextStyle(color: AppColors.text3, fontSize: 13)),
+      Text('${session.memberCount} members', style: TextStyle(color: AppColors.text3, fontSize: 13)),
     ]);
   }
 }

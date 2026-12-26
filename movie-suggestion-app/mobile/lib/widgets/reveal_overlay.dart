@@ -102,7 +102,7 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(_landed ? "TONIGHT'S PICK" : 'SPINNING…',
-                      style: const TextStyle(color: AppColors.text2, fontWeight: FontWeight.w800, letterSpacing: 1.6, fontSize: 12)),
+                      style: TextStyle(color: AppColors.text2, fontWeight: FontWeight.w800, letterSpacing: 1.6, fontSize: 12)),
                   const SizedBox(height: AppSpace.xl),
                   SizedBox(
                     width: width,
@@ -116,7 +116,7 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                               turns: _glow,
                               child: Transform.scale(
                                 scale: 1.5,
-                                child: const DecoratedBox(
+                                child: DecoratedBox(
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     gradient: SweepGradient(colors: [Colors.transparent, AppColors.accentGlow, Colors.transparent], stops: [0, 0.15, 0.3]),
@@ -143,7 +143,7 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(AppRadius.md),
-                              boxShadow: _landed ? const [BoxShadow(color: AppColors.accentGlow, blurRadius: 60, spreadRadius: 4)] : const [],
+                              boxShadow: _landed ? [BoxShadow(color: AppColors.accentGlow, blurRadius: 60, spreadRadius: 4)] : const [],
                             ),
                             child: Opacity(
                               opacity: _landed ? 1 : 0.85,
@@ -165,7 +165,7 @@ class _RevealOverlayState extends State<RevealOverlay> with TickerProviderStateM
                         style: t.headlineSmall,
                       ),
                       const SizedBox(height: AppSpace.xs),
-                      Text('Suggested by ${pick.username.isEmpty ? 'a club member' : pick.username}', style: const TextStyle(color: AppColors.text2)),
+                      Text('Suggested by ${pick.username.isEmpty ? 'a club member' : pick.username}', style: TextStyle(color: AppColors.text2)),
                       const SizedBox(height: AppSpace.xl),
                       ElevatedButton(
                         onPressed: _landed ? () => Navigator.pop(context) : null,

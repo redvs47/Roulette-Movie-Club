@@ -40,30 +40,34 @@ class SectionCard extends StatelessWidget {
   }
 }
 
+enum _PillKind { plain, accent, success, warning }
+
 class StatusPill extends StatelessWidget {
   final String label;
-  final Color color;
-  final Color background;
+  final _PillKind _kind;
 
-  const StatusPill(this.label, {super.key, this.color = AppColors.text2, this.background = AppColors.surface3});
+  const StatusPill(this.label, {super.key}) : _kind = _PillKind.plain;
+  const StatusPill.accent(this.label, {super.key}) : _kind = _PillKind.accent;
+  const StatusPill.success(this.label, {super.key}) : _kind = _PillKind.success;
+  const StatusPill.warning(this.label, {super.key}) : _kind = _PillKind.warning;
 
-  const StatusPill.accent(this.label, {super.key})
-      : color = AppColors.accentText,
-        background = AppColors.accentTint;
+  Color get color => switch (_kind) {
+        _PillKind.plain => AppColors.text2,
+        _PillKind.accent => AppColors.accentText,
+        _PillKind.success => AppColors.success,
+        _PillKind.warning => AppColors.warning,
+      };
 
-  const StatusPill.success(this.label, {super.key})
-      : color = AppColors.success,
-        background = const Color(0x263DD68C);
-
-  const StatusPill.warning(this.label, {super.key})
-      : color = AppColors.warning,
-        background = const Color(0x26F5B544);
+  Color get background => switch (_kind) {
+        _PillKind.plain => AppColors.surface3,
+        _ => color.withValues(alpha: 0.15),
+      };
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(AppRadius.pill)),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(AppColors.current.isMarquee ? AppRadius.pill : 2)),
       child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
     );
   }
@@ -115,15 +119,15 @@ class ErrorBanner extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: const Color(0x1FFF5A5F),
-        border: Border.all(color: const Color(0x59FF5A5F)),
+        color: AppColors.danger.withValues(alpha: 0.12),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline, color: AppColors.danger, size: 20),
+          Icon(Icons.error_outline, color: AppColors.danger, size: 20),
           const SizedBox(width: AppSpace.sm),
-          Expanded(child: Text(message, style: const TextStyle(color: Color(0xFFFFB3B5)))),
+          Expanded(child: Text(message, style: TextStyle(color: AppColors.danger))),
           if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),
@@ -161,7 +165,7 @@ class Poster extends StatelessWidget {
       color: AppColors.surface2,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(AppSpace.sm),
-      child: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.text2, fontWeight: FontWeight.w700)),
+      child: Text(title, textAlign: TextAlign.center, style: TextStyle(color: AppColors.text2, fontWeight: FontWeight.w700)),
     );
     return SizedBox(
       width: width,
@@ -197,4 +201,35 @@ String formatDateTime(BuildContext context, DateTime? value) {
   final loc = MaterialLocalizations.of(context);
   final time = TimeOfDay.fromDateTime(local).format(context);
   return '${loc.formatMediumDate(local)}, $time';
+}
+
+/// The Marquee theme's row of lights.
+class MarqueeLights extends StatelessWidget {
+  final double width;
+  const MarqueeLights({super.key, this.width = 240});
+
+  @override
+  Widget build(BuildContext context) {
+    final count = (width / 14).floor();
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: width,
+        height: 6,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (var i = 0; i < count; i++)
+              Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.highlight.withValues(alpha: i.isEven ? 1 : 0.45),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

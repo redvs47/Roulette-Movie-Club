@@ -92,7 +92,7 @@ class _MovieSearchSheetState extends State<MovieSearchSheet> {
                 ? Center(
                     child: Text(
                       _controller.text.trim().length < 2 ? 'Type at least 2 letters' : (_loading ? '' : 'No movies found'),
-                      style: const TextStyle(color: AppColors.text2),
+                      style: TextStyle(color: AppColors.text2),
                     ),
                   )
                 : ListView.separated(

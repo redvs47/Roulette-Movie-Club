@@ -5,6 +5,7 @@ import { AuthForm } from './components/AuthForm';
 import Dashboard from './components/Dashboard';
 import MovieSession from './components/MovieSession';
 import Notifications from './components/Notifications';
+import Settings from './components/Settings';
 import JoinPage from './components/JoinPage';
 import Layout from './components/Layout';
 
@@ -51,7 +52,7 @@ function App() {
 
   const protect = el => (
     <RequireAuth user={user}>
-      <Layout user={user} onLogout={handleLogout}>{el}</Layout>
+      <Layout user={user}>{el}</Layout>
     </RequireAuth>
   );
 
@@ -63,6 +64,7 @@ function App() {
         <Route path="/dashboard" element={protect(<Dashboard user={user} />)} />
         <Route path="/session/:sessionId" element={protect(<MovieSession user={user} />)} />
         <Route path="/notifications" element={protect(<Notifications />)} />
+        <Route path="/settings" element={protect(<Settings user={user} onLogout={handleLogout} />)} />
         <Route path="/join/:inviteCode" element={protect(<JoinPage />)} />
         <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
       </Routes>

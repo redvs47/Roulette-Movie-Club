@@ -58,11 +58,11 @@ class _AuthScreenState extends State<AuthScreen> {
     final t = Theme.of(context).textTheme;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
             center: Alignment.topCenter,
             radius: 1.2,
-            colors: [Color(0x59027AC3), AppColors.bg],
+            colors: [AppColors.accentGlow, AppColors.bg],
             stops: [0, 0.6],
           ),
         ),
@@ -142,7 +142,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         onPressed: _busy ? null : _submit,
                         style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
                         child: _busy
-                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                            ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.onAccent))
                             : Text(_register ? 'Create account' : 'Log in'),
                       ),
                       const SizedBox(height: AppSpace.md),

@@ -141,14 +141,14 @@ class _ReviewRecorderState extends State<ReviewRecorder> {
             ),
             if (_seconds != null) ...[
               const SizedBox(height: AppSpace.xs),
-              Text('Length ${formatSeconds(_seconds!)}', style: const TextStyle(color: AppColors.text2)),
+              Text('Length ${formatSeconds(_seconds!)}', style: TextStyle(color: AppColors.text2)),
             ],
             const SizedBox(height: AppSpace.md),
             ElevatedButton(
               onPressed: _uploading ? null : _upload,
               child: _uploading
-                  ? const Row(mainAxisSize: MainAxisSize.min, children: [
-                      SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                      SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onAccent)),
                       SizedBox(width: AppSpace.sm),
                       Text('Uploading…'),
                     ])

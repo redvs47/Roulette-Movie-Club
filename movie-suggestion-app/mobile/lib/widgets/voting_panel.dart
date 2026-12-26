@@ -123,7 +123,7 @@ class _VotingPanelState extends State<VotingPanel> {
           for (final day in days) ...[
             Padding(
               padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.xs),
-              child: Text(loc.formatFullDate(day.key), style: const TextStyle(color: AppColors.text2, fontWeight: FontWeight.w700, fontSize: 13)),
+              child: Text(loc.formatFullDate(day.key), style: TextStyle(color: AppColors.text2, fontWeight: FontWeight.w700, fontSize: 13)),
             ),
             for (final slot in day.value)
               Padding(
@@ -151,8 +151,8 @@ class _VotingPanelState extends State<VotingPanel> {
                         Expanded(
                           child: Text(TimeOfDay.fromDateTime(slot.time.toLocal()).format(context), style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
-                        if (leading.contains(slot.id)) const Padding(padding: EdgeInsets.only(right: 8), child: StatusPill.success('Leading')),
-                        Text('${slot.voteCount} vote${slot.voteCount == 1 ? '' : 's'}', style: const TextStyle(color: AppColors.text2, fontSize: 13)),
+                        if (leading.contains(slot.id)) Padding(padding: EdgeInsets.only(right: 8), child: StatusPill.success('Leading')),
+                        Text('${slot.voteCount} vote${slot.voteCount == 1 ? '' : 's'}', style: TextStyle(color: AppColors.text2, fontSize: 13)),
                       ]),
                     ),
                   ),

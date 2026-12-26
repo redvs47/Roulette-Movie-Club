@@ -21,7 +21,7 @@ class MovieDetailsView extends StatelessWidget {
       return SectionCard(
         title: session.selectedMovieTitle,
         subtitle: "Cast, crew and streaming info come from TMDB, which isn't reachable right now.",
-        child: Text(session.overview ?? '', style: const TextStyle(color: AppColors.text2)),
+        child: Text(session.overview ?? '', style: TextStyle(color: AppColors.text2)),
       );
     }
     final d = details;
@@ -41,7 +41,7 @@ class MovieDetailsView extends StatelessWidget {
         SectionCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if ((d['tagline'] ?? '').toString().isNotEmpty) ...[
-              Text(d['tagline'], style: const TextStyle(color: AppColors.accentText, fontStyle: FontStyle.italic)),
+              Text(d['tagline'], style: TextStyle(color: AppColors.accentText, fontStyle: FontStyle.italic)),
               const SizedBox(height: AppSpace.sm),
             ],
             Text(d['overview'] ?? ''),
@@ -89,7 +89,7 @@ class MovieDetailsView extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpace.xs),
                     Text(p['name'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                    Text(p['character'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.text3, fontSize: 12)),
+                    Text(p['character'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.text3, fontSize: 12)),
                   ]),
                 );
               },
@@ -125,13 +125,13 @@ class _Providers extends StatelessWidget {
       'Buy': (p?['buy'] as List?) ?? const [],
     }..removeWhere((_, v) => v.isEmpty);
     if (groups.isEmpty) {
-      return const Text('No streaming options listed for your region yet.', style: TextStyle(color: AppColors.text2));
+      return Text('No streaming options listed for your region yet.', style: TextStyle(color: AppColors.text2));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final entry in groups.entries) ...[
-          Text(entry.key, style: const TextStyle(color: AppColors.text3, fontSize: 13)),
+          Text(entry.key, style: TextStyle(color: AppColors.text3, fontSize: 13)),
           const SizedBox(height: AppSpace.xs),
           Wrap(
             spacing: AppSpace.sm,
@@ -147,7 +147,7 @@ class _Providers extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.md),
         ],
-        const Text('Streaming data from JustWatch via TMDB.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
+        Text('Streaming data from JustWatch via TMDB.', style: TextStyle(color: AppColors.text3, fontSize: 12)),
       ],
     );
   }
