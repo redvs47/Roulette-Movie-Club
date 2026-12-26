@@ -21,11 +21,11 @@ test('one-tap links open Messages, WhatsApp and Messenger with the invite filled
   expect(links.messenger).toBe(`fb-messenger://share/?link=${encodeURIComponent(club.invite_url)}`);
 });
 
-test('people\'s names start with a capital letter on screen', () => {
-  const { displayName } = require('../session');
-  expect(displayName('maya')).toBe('Maya');
-  expect(displayName('movie_fan99')).toBe('Movie_fan99');
+test('people show as their username exactly as typed, or the name they chose', () => {
+  const { displayName, myName } = require('../session');
+  expect(displayName(' movie_fan99 ')).toBe('movie_fan99');
   expect(displayName('DeVon')).toBe('DeVon');
-  expect(displayName('')).toBe('');
   expect(displayName(null)).toBe('');
+  expect(myName({ username: 'rube47' })).toBe('rube47');
+  expect(myName({ username: 'rube47', name: 'Ruben G' })).toBe('Ruben G');
 });

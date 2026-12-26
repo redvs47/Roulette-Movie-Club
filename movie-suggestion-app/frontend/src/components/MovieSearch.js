@@ -1,8 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import api, { errorMessage, posterUrl } from '../api';
 
 // TMDB autocomplete. Calls onSelect with the search result.
-function MovieSearch({ onSelect, disabled }) {
+// With directors set, it searches for directors instead of movies.
+function MovieSearch({ onSelect, disabled, directors = false, placeholder, label }) {
+  const uid = useId().replace(/:/g, '');
+  const inputId = `search-${uid}`;
+  const listId = `search-results-${uid}`;
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
@@ -28,14 +32,14 @@ function MovieSearch({ onSelect, disabled }) {
       setLoading(true);
       setError('');
       try {
-        const res = await api.get('/tmdb/search', { params: { query: query.trim() } });
+        const res = await api.get(directors ? '/tmdb/directors' : '/tmdb/search', { params: { query: query.trim() } });
         if (!alive) return;
         setResults(res.data || []);
         setActive(-1);
         setOpen(true);
       } catch (err) {
         if (alive) {
-          setError(errorMessage(err, 'Movie search is not working right now'));
+          setError(errorMessage(err, directors ? 'Director search is not working right now' : 'Movie search is not working right now'));
           setResults([]);
         }
       } finally {
@@ -43,7 +47,7 @@ function MovieSearch({ onSelect, disabled }) {
       }
     }, 300);
     return () => { alive = false; clearTimeout(t); };
-  }, [query]);
+  }, [query, directors]);
 
   const choose = movie => {
     setQuery('');
@@ -61,15 +65,15 @@ function MovieSearch({ onSelect, disabled }) {
 
   return (
     <div className="search" ref={boxRef}>
-      <label htmlFor="movie-search" className="visually-hidden">Search for a Movie</label>
+      <label htmlFor={inputId} className="visually-hidden">{label || (directors ? 'Search for a Director' : 'Search for a Movie')}</label>
       <input
-        id="movie-search"
+        id={inputId}
         type="text"
         role="combobox"
         aria-expanded={open}
-        aria-controls="movie-search-results"
+        aria-controls={listId}
         aria-autocomplete="list"
-        placeholder="Search for a movie to suggest…"
+        placeholder={placeholder || (directors ? 'Search for a director…' : 'Search for a movie to suggest…')}
         value={query}
         disabled={disabled}
         onChange={e => setQuery(e.target.value)}
@@ -79,10 +83,17 @@ function MovieSearch({ onSelect, disabled }) {
       {loading && <div className="spinner" style={{ position: 'absolute', right: 12, top: 8, width: 24, height: 24 }} />}
       {error && <div className="alert alert-error" style={{ marginTop: 8 }}>{error}</div>}
       {open && (
-        <div className="search-results" id="movie-search-results" role="listbox">
+        <div className="search-results" id={listId} role="listbox">
           {results.length === 0 ? (
-            <div className="subtle" style={{ padding: 16 }}>No movies found for “{query}”.</div>
-          ) : results.map((m, i) => (
+            <div className="subtle" style={{ padding: 16 }}>No {directors ? 'directors' : 'movies'} found for “{query}”.</div>
+          ) : directors ? results.map((d, i) => (
+            <button type="button" role="option" aria-selected={i === active} key={d.id} className="search-result" onClick={() => choose(d)}>
+              <span className="grow">
+                <strong>{d.name}</strong>
+                {d.known_for && d.known_for.length > 0 && <span className="subtle" style={{ display: 'block' }}>{d.known_for.join(', ')}</span>}
+              </span>
+            </button>
+          )) : results.map((m, i) => (
             <button type="button" role="option" aria-selected={i === active} key={m.tmdb_id} className="search-result" onClick={() => choose(m)}>
               {m.poster_path ? <img src={posterUrl(m.poster_path, 'w92')} alt="" /> : <span className="thumb" />}
               <span className="grow">

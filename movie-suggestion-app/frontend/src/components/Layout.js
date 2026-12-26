@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import api from '../api';
 import Logo from './Logo';
-import { displayName } from '../lib/session';
+import { myName } from '../lib/session';
+import Avatar from './Avatar';
 
 export function BrandMark({ size = 30 }) {
   return <Logo size={size} />;
@@ -39,9 +40,9 @@ function Layout({ user, children }) {
           <NavLink to="/profile">Profile</NavLink>
         </nav>
         <div className="topnav-right">
-          <Link to="/profile" className="account-link" aria-label={`Signed in as ${displayName(user.username)}. Open your profile`}>
-            <span className="account-dot" aria-hidden="true">{(user.username || '?')[0].toUpperCase()}</span>
-            <span className="subtle topnav-name">{displayName(user.username)}</span>
+          <Link to="/profile" className="account-link" aria-label={`Signed in as ${myName(user)}. Open your profile`}>
+            <Avatar avatar={user.avatar} name={myName(user)} size={34} />
+            <span className="subtle topnav-name">{myName(user)}</span>
           </Link>
         </div>
       </header>

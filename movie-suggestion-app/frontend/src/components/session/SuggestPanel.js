@@ -77,6 +77,7 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
                 <Poster path={s.poster_path} title={s.movie_title} size="w342" />
                 <div className="meta">
                   <div className="title" title={s.movie_title}>{s.movie_title}</div>
+                  {s.me_seen && <span className="seen-badge" title="Only you see this. It's from your Letterboxd import.">Seen It</span>}
                   <div className="subtle">from {s.user_id === user.id ? 'you' : displayName(s.username)}</div>
                 </div>
               </div>

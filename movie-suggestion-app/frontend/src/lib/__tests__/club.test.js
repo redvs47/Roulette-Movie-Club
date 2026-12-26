@@ -15,3 +15,9 @@ test('the countdown splits into days, hours and minutes and stops at zero', () =
 test('there are two club page designs with Title Case names', () => {
   expect(CLUB_LAYOUTS.map(l => l.name)).toEqual(['Poster Header', 'Ticket Stubs']);
 });
+
+test('a theme ends on the last day of the month by default', () => {
+  const { themeEndDefault } = require('../club');
+  expect(themeEndDefault(new Date(2026, 11, 26))).toBe('2026-12-31');
+  expect(themeEndDefault(new Date(2027, 1, 3))).toBe('2027-02-28');
+});

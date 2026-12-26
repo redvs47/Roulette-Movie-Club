@@ -9,8 +9,11 @@ export function AuthForm({ mode, user, onLogin }) {
   const [form, setForm] = useState({ username: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [justJoined, setJustJoined] = useState(false);
 
   const goTo = (location.state && location.state.from) || '/dashboard';
+  // New accounts get a few quick, skippable questions first
+  if (user && isRegister && justJoined) return <Navigate to="/welcome" replace state={{ from: goTo }} />;
   if (user) return <Navigate to={goTo} replace />;
 
   const update = e => setForm({ ...form, [e.target.name]: e.target.value });
@@ -22,6 +25,7 @@ export function AuthForm({ mode, user, onLogin }) {
     try {
       const body = isRegister ? form : { username: form.username, password: form.password };
       const res = await api.post(isRegister ? '/auth/register' : '/auth/login', body);
+      if (isRegister) setJustJoined(true);
       onLogin(res.data.token, res.data.user);
     } catch (err) {
       setError(errorMessage(err, isRegister ? 'Could not create your account' : 'Could not log in'));

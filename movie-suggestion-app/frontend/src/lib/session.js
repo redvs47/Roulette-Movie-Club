@@ -71,7 +71,9 @@ export function sessionView(session) {
     canChooseMode: stage === 'suggest' && Number(session.is_leader) === 1,
     needsWatchDate: stage === 'watching' && session.watch_model === 'solo' && !me.personal_watch_date,
     canMarkWatched: stage === 'watching' && !me.has_watched,
-    canReview: stage === 'watching' && !me.has_reviewed,
+    // The discussion opens after you've watched it and sent in your video review
+    canReview: stage === 'watching' && Boolean(me.has_watched) && !me.has_reviewed,
+    needsWatchFirst: stage === 'watching' && !me.has_watched && !me.has_reviewed,
     chatUnlocked: Boolean(me.has_reviewed),
     showCalendar: picked && (
       (session.watch_model === 'party' && Boolean(session.scheduled_watch_time)) ||
@@ -242,8 +244,13 @@ export function homeLine(night, now = new Date()) {
   return left ? `Watching · ${left}` : 'Watching';
 }
 
-// People's names start with a capital letter on screen. Logins still match what was typed.
+// People show as the name they chose on their Profile: their username exactly as
+// typed (the default), or their own name. The server sends whichever they picked.
 export function displayName(name) {
-  const s = String(name || '').trim();
-  return s ? s[0].toUpperCase() + s.slice(1) : s;
+  return String(name || '').trim();
+}
+
+// The signed-in member's own name as others see it
+export function myName(user) {
+  return displayName((user && (user.name || user.username)) || '');
 }

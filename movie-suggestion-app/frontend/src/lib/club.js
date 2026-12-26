@@ -21,3 +21,10 @@ export function countdownParts(target, now = new Date()) {
   return [[two(days), 'Days'], [two(hrs), 'Hrs'], [two(min), 'Min']];
 }
 
+
+// A theme runs to the end of this month unless the leader picks another day (as YYYY-MM-DD)
+export function themeEndDefault(now = new Date()) {
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const pad = n => String(n).padStart(2, '0');
+  return `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`;
+}

@@ -13,6 +13,7 @@ import RatingPanel from './session/RatingPanel';
 import Chat from './session/Chat';
 import CalendarButtons from './session/CalendarButtons';
 import LeaderControls from './session/LeaderControls';
+import ShareNightCard from './session/ShareNightCard';
 import Icon from './Icons';
 import { watchModeInfo } from '../lib/watchModes';
 
@@ -109,11 +110,20 @@ function MovieSession({ user }) {
           <span className="pill accent">{STATUS_LABELS[session.status] || session.status}</span>
           <span className="pill">{session.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}</span>
           {session.deadline_date && session.status !== 'closed' && <span className="pill warning">{timeLeft(session.deadline_date)}</span>}
+          {(session.theme_label || (session.theme && session.status === 'collecting_suggestions' && session.theme.label)) && (
+            <span className="pill">Theme: {session.theme_label || session.theme.label}</span>
+          )}
           <span>{session.member_count} members</span>
         </div>
       </Hero>
 
       {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+      {session.me && session.me.avoid_genres_hit && session.me.avoid_genres_hit.length > 0 && session.status !== 'closed' && (
+        <p className="heads-up" role="note">
+          Heads-up: this pick is {session.me.avoid_genres_hit.join(' and ')}, which you said you'd rather skip. The club's pick still stands.
+        </p>
+      )}
 
       {!view.canChooseMode && session.status !== 'closed' && (
         <p className="subtle mode-note"><strong>{watchModeInfo(session.watch_model).name}:</strong> {watchModeInfo(session.watch_model).description}</p>
@@ -170,6 +180,9 @@ function MovieSession({ user }) {
           </div>
           <aside className="stack" style={{ gap: 'var(--sp-5)' }}>
             {view.showCalendar && <CalendarButtons sessionId={session.id} onError={setError} />}
+            {session.selected_movie_id && (session.status === 'closed' || (session.me && session.me.has_watched)) && (
+              <ShareNightCard session={session} onError={setError} />
+            )}
             {view.isLeader && session.status !== 'closed' && (
               <LeaderControls session={session} canRespin={view.canRespin} onRespin={() => spin(true)} onChanged={load} onError={setError} />
             )}
@@ -180,7 +193,7 @@ function MovieSession({ user }) {
       {view.picked && tab === 'details' && <MovieDetails details={details} session={session} />}
 
       {view.picked && tab === 'chat' && (
-        <Chat session={session} user={user} unlocked={view.chatUnlocked} canReview={view.canReview} onReviewTab={() => setTab('night')} />
+        <Chat session={session} user={user} unlocked={view.chatUnlocked} canReview={view.canReview} needsWatchFirst={view.needsWatchFirst} onReviewTab={() => setTab('night')} />
       )}
 
       {reveal && (

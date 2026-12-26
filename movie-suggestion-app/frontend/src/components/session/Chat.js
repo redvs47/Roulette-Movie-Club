@@ -1,3 +1,4 @@
+import Avatar from '../Avatar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api, { errorMessage, mediaUrl } from '../../api';
 import { normalizeChat, normalizeReviews, MAX_REVIEW_SECONDS, formatSeconds, displayName } from '../../lib/session';
@@ -8,7 +9,7 @@ function parseTime(value) {
   return new Date(/Z$|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(' ', 'T')}Z`);
 }
 
-function Chat({ session, user, unlocked, canReview, onReviewTab }) {
+function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab }) {
   const [messages, setMessages] = useState([]);
   const [reviewCount, setReviewCount] = useState(0);
   const [text, setText] = useState('');
@@ -52,9 +53,12 @@ function Chat({ session, user, unlocked, canReview, onReviewTab }) {
         <h2>Reviews and Chat Are Locked</h2>
         <p className="muted">
           {reviewCount > 0 ? `${reviewCount} review${reviewCount === 1 ? ' is' : 's are'} waiting. ` : ''}
-          Post your own video review to see everyone else's and join the conversation.
+          {needsWatchFirst
+            ? 'Once you watch it, mark it as watched and send in your video review. Then you can see everyone else\'s and join the discussion.'
+            : 'Send in your video review to see everyone else\'s and join the discussion.'}
         </p>
         {canReview && <button type="button" className="btn btn-primary" onClick={onReviewTab}>Record My Review</button>}
+        {needsWatchFirst && <button type="button" className="btn" onClick={onReviewTab}>Go to Mark as Watched</button>}
       </div>
     );
   }
@@ -128,7 +132,7 @@ function Chat({ session, user, unlocked, canReview, onReviewTab }) {
               <React.Fragment key={m.id}>
                 {showDay && <div className="timestamp">{when.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</div>}
                 <div className={`msg ${mine ? 'mine' : ''}`}>
-                  {!mine && <span className="sender">{displayName(m.username)}</span>}
+                  {!mine && <span className="sender"><Avatar avatar={m.avatar} name={displayName(m.username)} size={20} /> {displayName(m.username)}</span>}
                   {m.is_review ? <span className="review-tag">Video Review</span> : null}
                   {m.message_type === 'video' ? (
                     <div className="bubble video">

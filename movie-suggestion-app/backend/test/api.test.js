@@ -96,6 +96,12 @@ async function pickedSession(opts = {}) {
   return { ...c, sessionId: s.data.id, pick: pick.data };
 }
 
+// A video review needs the movie marked as watched first
+async function postReview(sessionId, token, form) {
+  await call('POST', `/api/sessions/${sessionId}/mark-watched`, token);
+  return call('POST', `/api/sessions/${sessionId}/reviews`, token, form);
+}
+
 // Smallest MP4 that records a length: ftyp + moov/mvhd
 function fakeMp4(seconds) {
   const box = (type, body) => {
@@ -212,7 +218,7 @@ test('a leader cannot approve a join request that belongs to another group', asy
 
 test('review videos are not public and need a signed link', async () => {
   const c = await pickedSession();
-  const up = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(30));
+  const up = await postReview(c.sessionId, c.leader.token, videoForm(30));
   assert.equal(up.status, 201, JSON.stringify(up.data));
 
   const open = await call('GET', up.data.videoPath, null);
@@ -361,7 +367,7 @@ test('the home view lists my running movie nights and nothing from clubs I am no
 
 test('no re-spin once a review is posted', async () => {
   const c = await pickedSession();
-  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.members[0].token, videoForm(20));
+  await postReview(c.sessionId, c.members[0].token, videoForm(20));
   const view = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
   assert.equal(view.data.can_respin, false);
   const r = await call('POST', `/api/sessions/${c.sessionId}/respin`, c.leader.token);
@@ -401,12 +407,12 @@ test('reviews come back as { locked, reviews } and unlock after your own', async
   assert.deepEqual(Object.keys(before.data).sort(), ['locked', 'review_count', 'reviews']);
   assert.equal(before.data.locked, true);
 
-  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.members[0].token, videoForm(45));
+  await postReview(c.sessionId, c.members[0].token, videoForm(45));
   const stillLocked = await call('GET', `/api/sessions/${c.sessionId}/reviews`, c.leader.token);
   assert.equal(stillLocked.data.locked, true);
   assert.equal(stillLocked.data.review_count, 1);
 
-  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(45));
+  await postReview(c.sessionId, c.leader.token, videoForm(45));
   const open = await call('GET', `/api/sessions/${c.sessionId}/reviews`, c.leader.token);
   assert.equal(open.data.locked, false);
   assert.equal(open.data.reviews.length, 2);
@@ -415,7 +421,7 @@ test('reviews come back as { locked, reviews } and unlock after your own', async
 
 test('the first review does not move the whole session on', async () => {
   const c = await pickedSession();
-  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  await postReview(c.sessionId, c.leader.token, videoForm(20));
   const s = await call('GET', `/api/sessions/${c.sessionId}`, c.members[0].token);
   assert.equal(s.data.status, 'watching');
   assert.equal(s.data.me.has_reviewed, false);
@@ -423,9 +429,9 @@ test('the first review does not move the whole session on', async () => {
 
 test('one review per member, and the review posts into the chat', async () => {
   const c = await pickedSession();
-  const first = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  const first = await postReview(c.sessionId, c.leader.token, videoForm(20));
   assert.equal(first.status, 201);
-  const second = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  const second = await postReview(c.sessionId, c.leader.token, videoForm(20));
   assert.equal(second.status, 409);
   const chat = await call('GET', `/api/sessions/${c.sessionId}/chat`, c.leader.token);
   assert.equal(chat.data.locked, false);
@@ -435,7 +441,7 @@ test('one review per member, and the review posts into the chat', async () => {
 test('the server enforces the 3-minute limit', async () => {
   const c = await pickedSession();
   const filesBefore = fs.readdirSync(process.env.UPLOAD_DIR).length;
-  const long = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(200));
+  const long = await postReview(c.sessionId, c.leader.token, videoForm(200));
   assert.equal(long.status, 400);
   assert.match(long.data.error, /3 minutes/);
   await new Promise(r => setTimeout(r, 50));
@@ -444,18 +450,27 @@ test('the server enforces the 3-minute limit', async () => {
   const lying = new FormData();
   lying.append('video', new Blob([Buffer.from('not really a video')], { type: 'video/webm' }), 'r.webm');
   lying.append('durationSeconds', '500');
-  const r2 = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, lying);
+  const r2 = await postReview(c.sessionId, c.leader.token, lying);
   assert.equal(r2.status, 400);
 
-  const ok = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(179));
+  const ok = await postReview(c.sessionId, c.leader.token, videoForm(179));
   assert.equal(ok.status, 201);
+});
+
+test('a video review needs the movie marked as watched first', async () => {
+  const c = await pickedSession();
+  const early = await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  assert.equal(early.status, 409);
+  assert.match(early.data.error, /watched first/);
+  const after = await postReview(c.sessionId, c.leader.token, videoForm(20));
+  assert.equal(after.status, 201, JSON.stringify(after.data));
 });
 
 test('chat stays locked until your review, then takes text', async () => {
   const c = await pickedSession();
   const early = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.leader.token, { content: 'hi' });
   assert.equal(early.status, 403);
-  await call('POST', `/api/sessions/${c.sessionId}/reviews`, c.leader.token, videoForm(20));
+  await postReview(c.sessionId, c.leader.token, videoForm(20));
   const empty = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.leader.token, { content: '   ' });
   assert.equal(empty.status, 400);
   const ok = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.leader.token, { content: 'That ending!' });
@@ -720,6 +735,23 @@ test('a member who avoids a genre gets a heads-up when the pick is one, and the 
   assert.ok(mine.data.selected_movie_id);
   const leaders = await call('GET', `/api/sessions/${c.sessionId}`, c.leader.token);
   assert.deepEqual(leaders.data.me.avoid_genres_hit, []);
+});
+
+test('the club page has a hall of fame and shows whose suggestions the wheel picked', async () => {
+  const c = await pickedSession();
+  await postReview(c.sessionId, c.members[0].token, videoForm(20)).catch(() => {});
+  await call('POST', `/api/sessions/${c.sessionId}/mark-watched`, c.members[0].token);
+  const rate = await call('PUT', `/api/sessions/${c.sessionId}/rating`, c.members[0].token, { stars: 4, review: 'Great' });
+  assert.equal(rate.status, 200, JSON.stringify(rate.data));
+  const page = await call('GET', `/api/groups/${c.group.id}/page`, c.leader.token);
+  assert.equal(page.data.hall_of_fame.best.length, 1);
+  assert.equal(page.data.hall_of_fame.best[0].average, 4);
+  assert.equal(page.data.hall_of_fame.worst, null);
+  const history = page.data.pick_history;
+  assert.equal(history.length, 2);
+  assert.equal(history.reduce((t, h) => t + h.picked, 0), 1);
+  assert.equal(history.reduce((t, h) => t + h.suggested, 0), 2);
+  assert.ok(history[0].picked === 1);
 });
 
 test('profile pictures: real pictures only, movie avatars from the list, and clearing', async () => {

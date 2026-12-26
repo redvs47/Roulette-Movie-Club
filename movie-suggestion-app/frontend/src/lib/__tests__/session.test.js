@@ -42,8 +42,12 @@ describe('handoff bugs', () => {
     };
     const v = sessionView(session);
     expect(v.needsWatchDate).toBe(true);
-    expect(v.canReview).toBe(true);
+    expect(v.canReview).toBe(false);
+    expect(v.needsWatchFirst).toBe(true);
     expect(v.chatUnlocked).toBe(false);
+    const watched = sessionView({ ...session, me: { ...session.me, has_watched: true } });
+    expect(watched.canReview).toBe(true);
+    expect(watched.needsWatchFirst).toBe(false);
   });
 
   test('reviews in { locked, reviews } shape never crash the list', () => {

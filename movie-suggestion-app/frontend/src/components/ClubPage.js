@@ -5,20 +5,17 @@ import ClubArt from './ClubArt';
 import InviteSheet from './InviteSheet';
 import LayoutOptions from './LayoutOptions';
 import Stars from './Stars';
+import Avatar from './Avatar';
+import { HallOfFame, PickHistory, ThemePanel } from './ClubExtras';
 import { watchModeInfo } from '../lib/watchModes';
 import { countdownParts, serverDate, slotLabel } from '../lib/club';
 
-const FACE_COLORS = ['#c98b3a', '#4a7fa8', '#9a5a7a', '#5a8a6a', '#8a6a4a', '#6a6a9a'];
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-function Faces({ names, size = 30 }) {
+function Faces({ members, size = 30 }) {
   return (
     <span className="faces" aria-hidden="true">
-      {names.slice(0, 6).map((n, i) => (
-        <span key={i} className="face" style={{ width: size, height: size, background: FACE_COLORS[i % FACE_COLORS.length], fontSize: size * 0.42 }}>
-          {(n || '?')[0].toUpperCase()}
-        </span>
-      ))}
+      {members.slice(0, 6).map(m => <Avatar key={m.id} avatar={m.avatar} name={m.username} size={size} className="face" />)}
     </span>
   );
 }
@@ -31,6 +28,7 @@ export default function ClubPage() {
   const [error, setError] = useState('');
   const [invite, setInvite] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [note, setNote] = useState('');
   const [, setTick] = useState(0);
 
   const load = useCallback(async () => {
@@ -97,6 +95,11 @@ export default function ClubPage() {
       {isLeader && <button type="button" className="btn btn-sm" aria-expanded={choosing} onClick={() => setChoosing(c => !c)}>Club Page Design</button>}
     </div>
   );
+  const extras = {
+    theme: <ThemePanel group={g} active={a} clubGenres={page.favorite_genres} isLeader={isLeader} onChanged={msg => { if (msg) setNote(msg); load(); }} onError={setError} />,
+    hall: <HallOfFame hall={page.hall_of_fame} />,
+    picks: <PickHistory history={page.pick_history} />,
+  };
   const chooser = choosing && (
     <section className="card stack" aria-label="Club Page Design">
       <p className="muted" style={{ margin: 0 }}>Everyone in the club sees the design you pick.</p>
@@ -143,7 +146,7 @@ export default function ClubPage() {
           <ClubArt name={g.name} size={72} />
           <div className="grow">
             <h1>{g.name}</h1>
-            <div className="row" style={{ gap: 8 }}><Faces names={names} size={26} /><span className="subtle">{membersLine}</span></div>
+            <div className="row" style={{ gap: 8 }}><Faces members={page.members} size={26} /><span className="subtle">{membersLine}</span></div>
           </div>
           {tools}
         </header>
@@ -160,6 +163,8 @@ export default function ClubPage() {
             {a.poster_path && <span className="ticket-poster"><img src={posterUrl(a.poster_path, 'w185')} alt="" width={72} height={108} /></span>}
           </section>
         ) : <section className="card">{emptyNight}</section>}
+        {note && <p className="sheet-note" role="status">{note}</p>}
+        {extras.theme}
         <h2 className="section-label">Box Office</h2>
         <div className="letter-board" role="img" aria-label={board.join(', ')}>
           {board.map((line, i) => (
@@ -187,6 +192,8 @@ export default function ClubPage() {
             })}
           </ul>
         )}
+        {extras.hall}
+        {extras.picks}
         {invite && <InviteSheet group={{ ...g, member_count: g.member_count }} onClose={() => setInvite(false)} onChanged={() => load()} />}
       </div>
     );
@@ -202,7 +209,7 @@ export default function ClubPage() {
         </div>
         <div className="club-hero-text">
           <h1>{g.name}</h1>
-          <div className="row" style={{ gap: 10 }}><Faces names={names} size={34} /><span className="subtle">{membersLine}{g.leader ? ` · Led by ${g.leader}` : ''}</span></div>
+          <div className="row" style={{ gap: 10 }}><Faces members={page.members} size={34} /><span className="subtle">{membersLine}{g.leader ? ` · Led by ${g.leader}` : ''}</span></div>
         </div>
       </header>
       <div className="page club-body">
@@ -227,6 +234,8 @@ export default function ClubPage() {
                 </div>
               ) : emptyNight}
             </section>
+            {note && <p className="sheet-note" role="status">{note}</p>}
+            {extras.theme}
             <h2 className="section-label">Past Picks</h2>
             {page.history.length === 0 ? <p className="muted">Movies the club watches show up here, with everyone's stars.</p> : (
               <ul className="poster-row">
@@ -250,6 +259,8 @@ export default function ClubPage() {
               <div className="stat"><span className="stat-num">{year.best_picker ? year.best_picker.username : '–'}</span><span className="subtle">{year.best_picker ? `Best picks · ${year.best_picker.average}` : 'Best picks'}</span></div>
             </div>
             <Link to="/profile" className="subtle">Your full Year in Review is on your Profile.</Link>
+            {extras.hall}
+            {extras.picks}
             {page.history.some(h => h.top_review) && (
               <>
                 <h2 className="section-label">Latest Reviews</h2>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import api from '../../api';
 import { Poster } from './Hero';
 import { revealSequence, displayName } from '../../lib/session';
 
@@ -35,6 +36,19 @@ function Reveal({ result, onDone }) {
 
   const current = sequence[index] || result.selectedMovie;
   const movie = result.selectedMovie;
+  const [trailer, setTrailer] = useState(null);
+
+  // The trailer link is fetched once the wheel lands, so the button is ready
+  useEffect(() => {
+    if (!landed || !movie) return undefined;
+    let alive = true;
+    const id = movie.tmdb_id;
+    const req = id
+      ? api.get(`/tmdb/movie/${id}/trailer`, { params: { title: `${movie.movie_title} ${movie.release_year || ''}`.trim() } })
+      : Promise.resolve({ data: { url: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.movie_title} trailer`)}` } });
+    req.then(r => alive && setTrailer(r.data && r.data.url)).catch(() => {});
+    return () => { alive = false; };
+  }, [landed, movie]);
 
   return (
     <div className="reveal-overlay" role="dialog" aria-modal="true" aria-label="Movie Pick">
@@ -48,7 +62,12 @@ function Reveal({ result, onDone }) {
           <>
             <h2>{movie.movie_title}{movie.release_year ? ` (${movie.release_year})` : ''}</h2>
             <p className="muted">Suggested by {movie.username ? displayName(movie.username) : 'a club member'}</p>
-            <button type="button" className="btn btn-primary btn-lg" onClick={onDone} autoFocus>See the Details</button>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              {trailer && /^https:\/\/(www\.)?youtube\.com\//.test(trailer) && (
+                <a className="btn btn-lg" href={trailer} target="_blank" rel="noopener noreferrer">Watch the Trailer</a>
+              )}
+              <button type="button" className="btn btn-primary btn-lg" onClick={onDone} autoFocus>See the Details</button>
+            </div>
           </>
         )}
       </div>

@@ -11,6 +11,8 @@ import Profile from './components/Profile';
 import ClubPage from './components/ClubPage';
 import JoinPage from './components/JoinPage';
 import Layout from './components/Layout';
+import Welcome from './components/Welcome';
+import api from './api';
 
 function loadStoredUser() {
   try {
@@ -53,6 +55,18 @@ function App() {
     setUser(userData);
   };
 
+  // After a profile change, or when the app opens, keep the stored account current
+  const handleUserChange = useCallback(userData => {
+    localStorage.setItem('user', JSON.stringify(userData));
+    setUser(userData);
+  }, []);
+
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (!signedIn) return;
+    api.get('/auth/me').then(r => handleUserChange(r.data)).catch(() => {});
+  }, [signedIn, handleUserChange]);
+
   const protect = el => (
     <RequireAuth user={user}>
       <Layout user={user}>{el}</Layout>
@@ -69,7 +83,8 @@ function App() {
         <Route path="/notifications" element={protect(<Notifications />)} />
         <Route path="/about" element={protect(<About />)} />
         <Route path="/club/:groupId" element={protect(<ClubPage />)} />
-        <Route path="/profile" element={protect(<Profile user={user} onLogout={handleLogout} />)} />
+        <Route path="/profile" element={protect(<Profile user={user} onUserChange={handleUserChange} onLogout={handleLogout} />)} />
+        <Route path="/welcome" element={<RequireAuth user={user}><Welcome user={user} onUserChange={handleUserChange} /></RequireAuth>} />
         <Route path="/settings" element={protect(<Settings user={user} onLogout={handleLogout} />)} />
         <Route path="/join/:inviteCode" element={protect(<JoinPage />)} />
         <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />

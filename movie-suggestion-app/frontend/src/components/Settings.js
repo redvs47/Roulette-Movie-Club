@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme';
-import { displayName } from '../lib/session';
 
 const TYPE_LABELS = {
   movie_selected: 'A Movie Was Picked',
@@ -140,7 +139,7 @@ function Settings({ user, onLogout }) {
       <section className="settings-section" aria-labelledby="account-title">
         <h2 id="account-title">Account</h2>
         <div className="settings-row">
-          <span>Signed in as <strong>{displayName(user.username)}</strong>{user.email ? <span className="muted"> · {user.email}</span> : null}</span>
+          <span>Signed in as <strong>{user.username}</strong>{user.email ? <span className="muted"> · {user.email}</span> : null}</span>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>Log Out</button>
         </div>
       </section>

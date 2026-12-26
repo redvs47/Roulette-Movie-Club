@@ -1348,8 +1348,58 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       active: activeOut,
       history,
       year: { year, ...(await clubYear(g.id, year)) },
+      hall_of_fame: await hallOfFame(g.id),
+      pick_history: await pickHistory(g.id),
     });
   }));
+
+  // The club's best and worst rated movies ever, and whose picks score best
+  async function hallOfFame(groupId) {
+    const rated = await db.allAsync(
+      `SELECT ms.id AS session_id, s.movie_title, s.poster_path, s.user_id AS picker_id,
+              ${nameSql('u')} AS picker, AVG(r.stars) AS average, COUNT(r.id) AS ratings
+         FROM movie_sessions ms
+         JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+         JOIN movie_ratings r ON r.session_id = ms.id
+         LEFT JOIN users u ON u.id = s.user_id
+        WHERE ms.group_id = ?
+        GROUP BY ms.id`, [groupId]);
+    const round = n => Math.round(n * 10) / 10;
+    const out = r => ({ session_id: r.session_id, movie_title: r.movie_title, poster_path: r.poster_path, average: round(r.average), ratings: r.ratings, picked_by: r.picker });
+    const best = [...rated].sort((a, b) => b.average - a.average || b.ratings - a.ratings).slice(0, 3);
+    const worst = rated.length >= 2 ? [...rated].sort((a, b) => a.average - b.average || b.ratings - a.ratings)[0] : null;
+    const byPicker = new Map();
+    for (const r of rated) {
+      if (!r.picker_id) continue;
+      const e = byPicker.get(r.picker_id) || { username: r.picker, list: [] };
+      e.list.push(r.average);
+      byPicker.set(r.picker_id, e);
+    }
+    const pickers = [...byPicker.values()].filter(e => e.list.length >= 2)
+      .map(e => ({ username: e.username, average: round(e.list.reduce((t, x) => t + x, 0) / e.list.length), picks: e.list.length }))
+      .sort((a, b) => b.average - a.average || b.picks - a.picks);
+    return {
+      best: best.map(out),
+      worst: worst && !best.some(b => b.session_id === worst.session_id) ? out(worst) : null,
+      best_picker: pickers[0] || null,
+      movies_rated: rated.length,
+    };
+  }
+
+  // How often the wheel has landed on each member's suggestion
+  async function pickHistory(groupId) {
+    const rows = await db.allAsync(
+      `SELECT u.id AS user_id, ${nameSql('u')} AS username,
+              (SELECT COUNT(*) FROM movie_suggestions s JOIN movie_sessions ms ON ms.id = s.session_id
+                WHERE ms.group_id = gm.group_id AND s.user_id = u.id) AS suggested,
+              (SELECT COUNT(*) FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+                WHERE ms.group_id = gm.group_id AND s.user_id = u.id) AS picked,
+              (SELECT MAX(ms.created_at) FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id
+                WHERE ms.group_id = gm.group_id AND s.user_id = u.id) AS last_picked
+         FROM group_members gm JOIN users u ON u.id = gm.user_id
+        WHERE gm.group_id = ?`, [groupId]);
+    return rows.sort((a, b) => b.picked - a.picked || b.suggested - a.suggested || String(a.username).localeCompare(String(b.username)));
+  }
 
   // ---------- Profile: favorites, watchlist, Letterboxd, stats, taste match, badges ----------
   const titleKey = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1655,8 +1705,23 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       `SELECT g.id, g.name FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.name COLLATE NOCASE`, [me]);
     const clubs = [];
     for (const g of groups) clubs.push({ group_id: g.id, name: g.name, ...(await clubYear(g.id, y)) });
+    // This year's most-watched genre and director, for the shareable card
+    const genreCount = new Map();
+    const directorCount = new Map();
+    for (const w of watched) {
+      const s2 = await db.getAsync(
+        'SELECT s.genre_ids, s.director_name FROM movie_sessions ms JOIN movie_suggestions s ON s.id = ms.selected_movie_id WHERE ms.id = ?', [w.session_id]);
+      if (!s2) continue;
+      for (const id of genreList(s2.genre_ids)) genreCount.set(id, (genreCount.get(id) || 0) + 1);
+      if (s2.director_name) directorCount.set(s2.director_name, (directorCount.get(s2.director_name) || 0) + 1);
+    }
+    const top = m => [...m].sort((a, b) => b[1] - a[1])[0];
+    const g1 = top(genreCount);
+    const d1 = top(directorCount);
     res.json({
       year,
+      favorite_genre: g1 ? GENRE_NAMES[g1[0]] || null : null,
+      top_director: d1 ? d1[0] : null,
       watched_count: watched.length,
       average_rating: avg(rated.map(w => w.stars)),
       picks,
@@ -1788,6 +1853,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     try {
       if (!req.file) throw new HttpError(400, 'Video file is required');
       if (session.status !== 'watching') throw new HttpError(409, 'Reviews open once the watch time is set');
+      const watched = await db.getAsync('SELECT has_watched FROM user_watch_status WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]);
+      if (!watched || !watched.has_watched) throw new HttpError(409, 'Mark the movie as watched first, then send your video review');
       if (await db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [session.id, req.user.id])) {
         throw new HttpError(409, 'You already submitted a review');
       }
