@@ -17,6 +17,7 @@ import 'services/api_service.dart';
 import 'services/auth_service.dart';
 import 'services/pending_invite.dart';
 import 'services/theme_controller.dart';
+import 'services/token_store.dart';
 import 'theme/app_theme.dart';
 import 'util/session_logic.dart';
 
@@ -36,7 +37,7 @@ Future<void> main() async {
     });
   }
   final prefs = await SharedPreferences.getInstance();
-  final auth = AuthService(prefs);
+  final auth = await AuthService.load(prefs, kDemo ? MemoryTokenStore() : SecureTokenStore());
   final themes = ThemeController(prefs);
   final api = ApiService(
     client: demo?.client(),

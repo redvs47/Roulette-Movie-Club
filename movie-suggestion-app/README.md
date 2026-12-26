@@ -86,6 +86,8 @@ The backend tests use a throwaway database and need no running server or TMDB ke
 
 ## Security notes
 
+- The phone app keeps the login token in the iPhone Keychain (Android: encrypted storage), on that device only.
+
 - Every group and session route checks that you're a member; leader actions check
   that you lead the group.
 - Review videos are served only through short-lived signed links, so the review lock

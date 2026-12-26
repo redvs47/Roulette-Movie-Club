@@ -4,23 +4,40 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
+import 'token_store.dart';
 
+/// Who is signed in. The login token lives in the Keychain (TokenStore); the
+/// name and email shown on screen stay in the app's ordinary settings.
 class AuthService extends ChangeNotifier {
   final SharedPreferences _prefs;
+  final TokenStore _store;
   String? _token;
   User? _user;
 
-  AuthService(this._prefs) {
-    _token = _prefs.getString('token');
-    final userJson = _prefs.getString('user');
+  AuthService._(this._prefs, this._store, this._token, this._user);
+
+  static Future<AuthService> load(SharedPreferences prefs, TokenStore store) async {
+    // Earlier versions kept the token in plain settings: move it to the Keychain once
+    final legacy = prefs.getString('token');
+    if (legacy != null) {
+      await store.write(legacy);
+      await prefs.remove('token');
+    }
+    String? token = await store.read().catchError((_) => null);
+    User? user;
+    final userJson = prefs.getString('user');
     if (userJson != null) {
       try {
-        _user = User.fromJson(Map<String, dynamic>.from(json.decode(userJson)));
+        user = User.fromJson(Map<String, dynamic>.from(json.decode(userJson)));
       } catch (_) {
-        _token = null;
+        user = null;
       }
     }
-    if (_user == null) _token = null;
+    if (user == null || token == null) {
+      token = null;
+      user = null;
+    }
+    return AuthService._(prefs, store, token, user);
   }
 
   bool get isAuthenticated => _token != null && _user != null;
@@ -30,7 +47,7 @@ class AuthService extends ChangeNotifier {
   Future<void> setAuth(String token, User user) async {
     _token = token;
     _user = user;
-    await _prefs.setString('token', token);
+    await _store.write(token);
     await _prefs.setString('user', json.encode(user.toJson()));
     notifyListeners();
   }
@@ -39,7 +56,7 @@ class AuthService extends ChangeNotifier {
     if (_token == null && _user == null) return;
     _token = null;
     _user = null;
-    await _prefs.remove('token');
+    await _store.delete();
     await _prefs.remove('user');
     notifyListeners();
   }

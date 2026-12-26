@@ -60,6 +60,8 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
   logos page and the notice "This product uses the TMDB API but is not endorsed or certified by TMDB."
 - **Videos:** the phone's chat video button offers Record a Video or Choose from Library, and both
   screens say plainly when there is no camera (as in the iOS Simulator).
+- **Phone login:** the login token is kept in the iPhone Keychain (Android: encrypted storage) with
+  `flutter_secure_storage`, on this device only; tokens saved by older versions move there on first launch.
 - **Security pass:** bcrypt 6, sqlite3 6 and multer 2 clear the server's critical and high
   advisories (Node 20.17+ now required); react-router-dom 7.18 fixes the web's open-redirect
   advisories; invite tokens use `crypto.randomInt`; passwords over 72 bytes are refused (bcrypt
@@ -82,7 +84,7 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 - `frontend`: `npm test` passes, 26 of 26; `CI=true npm run build` compiles with no warnings.
 - `mobile` (Flutter 3.50.4): `flutter analyze` finds no errors or warnings (only notices that
   `package:flutter/material.dart` is deprecated in favor of `material_ui`); `flutter test` passes,
-  43 of 43 on Flutter 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
+  46 of 46 on Flutter 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
   and home, clubs and Settings render in all four themes in widget-test screenshots.
 
 ## Not tested yet
