@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../util/session_logic.dart';
 import 'club_art.dart';
+import '../util/watch_modes.dart';
 
 /// Invite friends with a link, like Discord: a QR code to scan in person, the link to
 /// copy, and one-tap sharing to Messages (iPhone), Google Messages (Android), WhatsApp,
@@ -302,8 +303,10 @@ class _JoinPreviewState extends State<_JoinPreview> {
           const SizedBox(height: AppSpace.md),
           Text(c.name, textAlign: TextAlign.center, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: AppSpace.xs),
-          Text('$members · led by ${c.leader} · ${c.watchModel == 'party' ? 'Party Mode' : 'Solo Mode'}',
+          Text('$members · led by ${c.leader} · ${watchModeInfo(c.watchModel).name}',
               textAlign: TextAlign.center, style: TextStyle(color: AppColors.text2)),
+          const SizedBox(height: AppSpace.xs),
+          Text(watchModeInfo(c.watchModel).description, textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
           if (c.movieTitle != null) ...[
             const SizedBox(height: AppSpace.md),
             Text('Watching now: ${c.movieTitle}', style: TextStyle(color: AppColors.text2)),

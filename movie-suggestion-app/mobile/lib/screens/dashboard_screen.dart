@@ -13,6 +13,7 @@ import '../util/session_logic.dart';
 import '../widgets/club_art.dart';
 import 'auth_screen.dart' show BrandMark;
 import '../widgets/common.dart';
+import '../util/watch_modes.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -127,7 +128,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         builder: (ctx, setSheet) => _Sheet(
           title: 'Start a Club',
           children: [
-            TextField(controller: name, autofocus: true, maxLength: 50, decoration: const InputDecoration(labelText: 'Club Name', hintText: 'Friday Night Picks')),
+            TextField(
+                controller: name,
+                autofocus: true,
+                maxLength: 50,
+                decoration: const InputDecoration(labelText: 'Club Name', hintText: 'Friday Night Picks')),
             const SizedBox(height: AppSpace.sm),
             Text('Default Watch Mode', style: TextStyle(color: AppColors.text2)),
             const SizedBox(height: AppSpace.sm),
@@ -195,11 +200,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             if (g.isLeader) ...[
               ModePicker(value: mode, onChanged: (v) => setSheet(() => mode = v)),
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                mode == 'solo' ? 'Everyone watches on their own before a deadline.' : 'The club votes on a time to watch together.',
-                style: TextStyle(color: AppColors.text2),
-              ),
               if (mode == 'solo') ...[
                 const SizedBox(height: AppSpace.md),
                 Wrap(
@@ -214,7 +214,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ],
             ] else
-              Text("Uses the club's default mode. The leader can change it before the pick.", style: TextStyle(color: AppColors.text2)),
+              Text(
+                "Uses the club's default, ${watchModeInfo(g.defaultWatchModel).name}: ${watchModeInfo(g.defaultWatchModel).description} The leader can change it before the pick.",
+                style: TextStyle(color: AppColors.text2),
+              ),
             const SizedBox(height: AppSpace.xl),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -227,7 +230,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
     if (go != true) return;
     try {
-      final id = await _api.createSession(g.id, watchModel: g.isLeader ? mode : null, deadlineDays: g.isLeader ? deadline : null);
+      final id = await _api.createSession(g.id,
+          watchModel: g.isLeader ? mode : null, deadlineDays: g.isLeader ? deadline : null);
       if (mounted) await Navigator.pushNamed(context, '/session/$id');
       _load();
     } on ApiException catch (e) {
@@ -262,19 +266,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Expanded(
               child: Text.rich(TextSpan(children: [
                 TextSpan(text: r.username, style: const TextStyle(fontWeight: FontWeight.w700)),
-                TextSpan(text: ' wants to join ${group?.name ?? 'your club'}', style: TextStyle(color: AppColors.text2)),
+                TextSpan(
+                    text: ' wants to join ${group?.name ?? 'your club'}', style: TextStyle(color: AppColors.text2)),
               ])),
             ),
             IconButton(
               tooltip: 'Decline',
               icon: Icon(Icons.close, color: AppColors.text2),
-              onPressed: () => _run(() => _api.decidePending(groupId, r.id, 'deny'), success: 'Request from ${r.username} declined.'),
+              onPressed: () => _run(() => _api.decidePending(groupId, r.id, 'deny'),
+                  success: 'Request from ${r.username} declined.'),
             ),
             IconButton.filled(
               tooltip: 'Approve',
               style: IconButton.styleFrom(backgroundColor: AppColors.accent),
               icon: Icon(Icons.check, color: AppColors.onAccent),
-              onPressed: () => _run(() => _api.decidePending(groupId, r.id, 'approve'), success: '${r.username} is in.'),
+              onPressed: () =>
+                  _run(() => _api.decidePending(groupId, r.id, 'approve'), success: '${r.username} is in.'),
             ),
           ]),
         ));
@@ -308,7 +315,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               if (_error != null) ...[ErrorBanner(_error!, onRetry: _load), const SizedBox(height: AppSpace.md)],
               if (_groups == null && _error == null)
                 const Padding(padding: EdgeInsets.all(AppSpace.xxl), child: Center(child: CircularProgressIndicator())),
-              ...others.where((n) => !n.picked).map((n) => _SpinPrompt(night: n, onTap: () => _openSession(n.sessionId))),
+              ...others
+                  .where((n) => !n.picked)
+                  .map((n) => _SpinPrompt(night: n, onTap: () => _openSession(n.sessionId))),
               if (pending.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
                 const _ShelfTitle('Waiting for Your OK'),
@@ -330,7 +339,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ...groups.map((g) => _ClubBubble(
                         name: g.name,
                         art: ClubArt(g.name, size: 64, radius: 32),
-                        onTap: g.activeSessionId != null ? () => _openSession(g.activeSessionId!) : () => setState(() => _tab = 1),
+                        onTap: g.activeSessionId != null
+                            ? () => _openSession(g.activeSessionId!)
+                            : () => setState(() => _tab = 1),
                       )),
                   _ClubBubble(
                     name: 'New Club',
@@ -347,8 +358,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           if (others.where((n) => n.picked).isNotEmpty) ...[
             const SizedBox(height: AppSpace.md),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Other Movie Nights')),
-            _Shelf(items: others.where((n) => n.picked).toList(), onTap: (n) => _openSession(n.sessionId), subtitle: (n) => n.groupName, titleIsMovie: true),
+            const Padding(
+                padding: EdgeInsets.symmetric(horizontal: AppSpace.lg), child: _ShelfTitle('Other Movie Nights')),
+            _Shelf(
+                items: others.where((n) => n.picked).toList(),
+                onTap: (n) => _openSession(n.sessionId),
+                subtitle: (n) => n.groupName,
+                titleIsMovie: true),
           ],
           if (_home.recent.isNotEmpty) ...[
             const SizedBox(height: AppSpace.md),
@@ -410,33 +426,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final user = context.watch<AuthService>().user;
 
     return Scaffold(
-      body: IndexedStack(index: _tab, children: [_homeTab(user?.username ?? ''), SafeArea(bottom: false, child: _clubsTab())]),
+      body: IndexedStack(
+          index: _tab, children: [_homeTab(user?.username ?? ''), SafeArea(bottom: false, child: _clubsTab())]),
       bottomNavigationBar: NavigationBar(
-            backgroundColor: AppColors.bg,
-            indicatorColor: AppColors.surface3,
-            height: 64,
-            selectedIndex: _tab,
-            onDestinationSelected: (i) {
-              if (i == 2) {
-                _openNotifications();
-              } else {
-                setState(() => _tab = i);
-              }
-            },
-            destinations: [
-              const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-              const NavigationDestination(icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library), label: 'Clubs'),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: _unread > 0,
-                  label: Text(_unread > 99 ? '99+' : '$_unread'),
-                  child: const Icon(Icons.notifications_outlined),
-                ),
-                label: 'Alerts',
-                tooltip: _unread > 0 ? 'Notifications, $_unread unread' : 'Notifications',
-              ),
-            ],
+        backgroundColor: AppColors.bg,
+        indicatorColor: AppColors.surface3,
+        height: 64,
+        selectedIndex: _tab,
+        onDestinationSelected: (i) {
+          if (i == 2) {
+            _openNotifications();
+          } else {
+            setState(() => _tab = i);
+          }
+        },
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+          const NavigationDestination(
+              icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library), label: 'Clubs'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _unread > 0,
+              label: Text(_unread > 99 ? '99+' : '$_unread'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            label: 'Alerts',
+            tooltip: _unread > 0 ? 'Notifications, $_unread unread' : 'Notifications',
           ),
+        ],
+      ),
     );
   }
 }
@@ -481,11 +499,13 @@ class _Shelf extends StatelessWidget {
                   width: 132,
                   height: 198,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: AppColors.surface2, borderRadius: BorderRadius.circular(AppRadius.md)),
+                  decoration:
+                      BoxDecoration(color: AppColors.surface2, borderRadius: BorderRadius.circular(AppRadius.md)),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     ClubArt(n.groupName, size: 64, radius: 32),
                     const SizedBox(height: AppSpace.sm),
-                    Text('Wheel not spun yet', style: TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text('Wheel not spun yet',
+                        style: TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w700)),
                   ]),
                 );
           return Semantics(
@@ -500,8 +520,14 @@ class _Shelf extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   art,
                   const SizedBox(height: AppSpace.sm),
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                  Text(subtitle(n), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.text2, fontSize: 12)),
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  Text(subtitle(n),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: AppColors.text2, fontSize: 12)),
                 ]),
               ),
             ),
@@ -521,7 +547,13 @@ class _Banner extends StatelessWidget {
   final VoidCallback onStart;
   final VoidCallback onLogout;
 
-  const _Banner({required this.night, required this.username, required this.hasClubs, required this.onOpen, required this.onStart, required this.onLogout});
+  const _Banner(
+      {required this.night,
+      required this.username,
+      required this.hasClubs,
+      required this.onOpen,
+      required this.onStart,
+      required this.onLogout});
 
   @override
   Widget build(BuildContext context) {
@@ -544,26 +576,32 @@ class _Banner extends StatelessWidget {
         height: 150,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: const SweepGradient(colors: [Color(0xFF6B4A12), Color(0xFF5C1F22), Color(0xFF2F3A6B), Color(0xFF4A4A52), Color(0xFF6B4A12)]),
+          gradient: const SweepGradient(
+              colors: [Color(0xFF6B4A12), Color(0xFF5C1F22), Color(0xFF2F3A6B), Color(0xFF4A4A52), Color(0xFF6B4A12)]),
           boxShadow: [BoxShadow(color: AppColors.accentGlow, blurRadius: 60)],
         ),
         alignment: Alignment.center,
         child: Container(
           width: 56,
           height: 56,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.bg, border: Border.all(color: AppColors.accent, width: 3)),
+          decoration: BoxDecoration(
+              shape: BoxShape.circle, color: AppColors.bg, border: Border.all(color: AppColors.accent, width: 3)),
         ),
       );
     }
 
     final eyebrow = n == null ? (hasClubs ? 'No Movie Night Running' : 'Welcome') : n.groupName;
-    final title = n == null ? (hasClubs ? 'Start the Next Movie Night' : 'Start a Movie Club') : (picked ? n.movieTitle! : 'What are we watching?');
+    final title = n == null
+        ? (hasClubs ? 'Start the Next Movie Night' : 'Start a Movie Club')
+        : (picked ? n.movieTitle! : 'What are we watching?');
     final meta = n == null
         ? 'Everyone suggests one movie, the wheel picks it, and the club watches and reviews it.'
         : picked
             ? '${timeLeft(n.deadline).isEmpty ? 'Watching' : timeLeft(n.deadline)} · ${n.watchedCount} of ${n.memberCount} watched'
             : '${n.suggestionCount} of ${n.memberCount} suggested. The wheel picks one.';
-    final action = n == null ? (hasClubs ? 'Pick a Club to Start' : 'Create a Club') : (picked ? 'Open Movie Night' : (n.suggestionCount > 0 ? 'Go to the Wheel' : 'Suggest a Movie'));
+    final action = n == null
+        ? (hasClubs ? 'Pick a Club to Start' : 'Create a Club')
+        : (picked ? 'Open Movie Night' : (n.suggestionCount > 0 ? 'Go to the Wheel' : 'Suggest a Movie'));
 
     return Container(
       decoration: BoxDecoration(
@@ -581,7 +619,11 @@ class _Banner extends StatelessWidget {
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(AppColors.current.headline('Reel Society'),
-                style: TextStyle(fontFamily: AppColors.current.displayFont, fontWeight: FontWeight.w900, fontSize: 19, color: AppColors.text)),
+                style: TextStyle(
+                    fontFamily: AppColors.current.displayFont,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 19,
+                    color: AppColors.text)),
           ),
           PopupMenuButton<String>(
             tooltip: 'Account',
@@ -630,7 +672,9 @@ class _Banner extends StatelessWidget {
                   color: AppColors.text)),
         ),
         const SizedBox(height: AppSpace.sm),
-        Text(meta, textAlign: TextAlign.center, style: TextStyle(color: Color.lerp(AppColors.text, AppColors.bg, 0.16), fontSize: 13)),
+        Text(meta,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color.lerp(AppColors.text, AppColors.bg, 0.16), fontSize: 13)),
         const SizedBox(height: AppSpace.lg),
         SizedBox(
           width: double.infinity,
@@ -671,7 +715,8 @@ class _SpinPrompt extends StatelessWidget {
         ),
         FilledButton(
           onPressed: onTap,
-          style: FilledButton.styleFrom(backgroundColor: AppColors.text, foregroundColor: AppColors.bg, minimumSize: const Size(64, 44)),
+          style: FilledButton.styleFrom(
+              backgroundColor: AppColors.text, foregroundColor: AppColors.bg, minimumSize: const Size(64, 44)),
           child: Text(ready ? 'Spin' : 'Suggest'),
         ),
       ]),
@@ -700,7 +745,10 @@ class _ClubBubble extends StatelessWidget {
           child: Column(children: [
             art,
             const SizedBox(height: 6),
-            Text(name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
+            Text(name,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)),
           ]),
         ),
@@ -717,7 +765,13 @@ class _GroupCard extends StatelessWidget {
   final VoidCallback onInvite;
   final ValueChanged<bool> onMute;
 
-  const _GroupCard({required this.group, required this.muted, required this.onOpen, required this.onStart, required this.onInvite, required this.onMute});
+  const _GroupCard(
+      {required this.group,
+      required this.muted,
+      required this.onOpen,
+      required this.onStart,
+      required this.onInvite,
+      required this.onMute});
 
   @override
   Widget build(BuildContext context) {
@@ -736,25 +790,35 @@ class _GroupCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(group.name, style: t.titleLarge),
                   const SizedBox(height: AppSpace.xs),
-                  Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text('${group.memberCount} member${group.memberCount == 1 ? '' : 's'}', style: TextStyle(color: AppColors.text2)),
-                    if (group.isLeader) const StatusPill.accent('Leader'),
-                    if (group.activeSessionId != null) const StatusPill.success('Movie night on'),
-                  ]),
+                  Wrap(
+                      spacing: AppSpace.sm,
+                      runSpacing: AppSpace.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text('${group.memberCount} member${group.memberCount == 1 ? '' : 's'}',
+                            style: TextStyle(color: AppColors.text2)),
+                        if (group.isLeader) const StatusPill.accent('Leader'),
+                        if (group.activeSessionId != null) const StatusPill.success('Movie night on'),
+                      ]),
                 ]),
               ),
             ]),
             const SizedBox(height: AppSpace.md),
             Align(
               alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(onPressed: onInvite, icon: const Icon(Icons.person_add_alt_1, size: 18), label: const Text('Invite Friends')),
+              child: OutlinedButton.icon(
+                  onPressed: onInvite,
+                  icon: const Icon(Icons.person_add_alt_1, size: 18),
+                  label: const Text('Invite Friends')),
             ),
             const SizedBox(height: AppSpace.md),
             SizedBox(
               width: double.infinity,
               child: onOpen != null
                   ? ElevatedButton(onPressed: onOpen, child: const Text('Open Movie Night'))
-                  : OutlinedButton(onPressed: canStart ? onStart : null, child: Text(canStart ? 'Start a Movie Night' : 'Needs 2 Members to Start')),
+                  : OutlinedButton(
+                      onPressed: canStart ? onStart : null,
+                      child: Text(canStart ? 'Start a Movie Night' : 'Needs 2 Members to Start')),
             ),
             const SizedBox(height: AppSpace.xs),
             SwitchListTile(
@@ -780,18 +844,48 @@ class ModePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<String>(
-      segments: const [
-        ButtonSegment(value: 'solo', label: Text('Solo Mode'), icon: Icon(Icons.person_outline)),
-        ButtonSegment(value: 'party', label: Text('Party Mode'), icon: Icon(Icons.groups_outlined)),
+    final radius = BorderRadius.circular(AppColors.current.cardRadius);
+    return Column(
+      children: [
+        for (final m in watchModes) ...[
+          Semantics(
+            selected: value == m.id,
+            button: true,
+            child: Material(
+              color: AppColors.surface2,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(
+                    color: value == m.id ? AppColors.accent : AppColors.border, width: value == m.id ? 2 : 1),
+              ),
+              child: InkWell(
+                borderRadius: radius,
+                onTap: () => onChanged(m.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(m.id == 'party' ? Icons.groups_outlined : Icons.person_outline,
+                        color: value == m.id ? AppColors.accentText : AppColors.text2),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(m.name, style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 2),
+                        Text(m.description, style: TextStyle(color: AppColors.text2, height: 1.3)),
+                      ]),
+                    ),
+                    if (value == m.id) ...[
+                      const SizedBox(width: 8),
+                      Icon(Icons.check_circle, color: AppColors.accentText, size: 20),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          if (m != watchModes.last) const SizedBox(height: AppSpace.sm),
+        ],
       ],
-      selected: {value},
-      onSelectionChanged: (s) => onChanged(s.first),
-      style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: AppColors.text,
-        selectedForegroundColor: AppColors.bg,
-        foregroundColor: AppColors.text2,
-      ),
     );
   }
 }
@@ -836,11 +930,16 @@ class _Sheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(AppSpace.xl, AppSpace.xl, AppSpace.xl, AppSpace.xl + MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.fromLTRB(
+          AppSpace.xl, AppSpace.xl, AppSpace.xl, AppSpace.xl + MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [Text(title, style: Theme.of(context).textTheme.titleLarge), const SizedBox(height: AppSpace.lg), ...children],
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpace.lg),
+          ...children
+        ],
       ),
     );
   }

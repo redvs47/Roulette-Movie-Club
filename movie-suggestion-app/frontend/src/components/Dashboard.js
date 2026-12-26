@@ -6,6 +6,7 @@ import GroupCard from './GroupCard';
 import InviteSheet from './InviteSheet';
 import ClubArt from './ClubArt';
 import Icon from './Icons';
+import ModeOptions from './ModeOptions';
 
 const STATUS_PILL = {
   collecting_suggestions: ['warning', 'Suggesting'],
@@ -301,9 +302,8 @@ function Dashboard({ user }) {
           </div>
           <div className="field">
             <span className="subtle">Default Watch Mode</span>
-            <div className="segmented" role="group" aria-label="Default Watch Mode" style={{ marginTop: 6 }}>
-              <button type="button" aria-pressed={newMode === 'solo'} onClick={() => setNewMode('solo')}>Solo Mode</button>
-              <button type="button" aria-pressed={newMode === 'party'} onClick={() => setNewMode('party')}>Party Mode</button>
+            <div style={{ marginTop: 6 }}>
+              <ModeOptions value={newMode} onChange={setNewMode} label="Default Watch Mode" />
             </div>
           </div>
           <button type="submit" className="btn btn-primary" disabled={newName.trim().length < 2}>Create Club</button>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import MovieSearch from '../MovieSearch';
 import { Poster } from './Hero';
 import { suggestionPayload, canSpin, DEADLINE_OPTIONS, displayName } from '../../lib/session';
+import ModeOptions from '../ModeOptions';
 
 function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChange, onSpin }) {
   const [pending, setPending] = useState(null);
@@ -25,11 +26,8 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
         <section className="card" aria-labelledby="mode-title">
           <h2 id="mode-title">Watch Mode</h2>
           <p className="muted">You're the leader, so you choose how the club watches.</p>
-          <div className="row">
-            <div className="segmented" role="group" aria-label="Watch Mode">
-              <button type="button" aria-pressed={session.watch_model === 'solo'} onClick={() => onModeChange({ watchModel: 'solo' })}>Solo Mode</button>
-              <button type="button" aria-pressed={session.watch_model === 'party'} onClick={() => onModeChange({ watchModel: 'party' })}>Party Mode</button>
-            </div>
+          <div className="stack">
+            <ModeOptions value={session.watch_model} onChange={id => onModeChange({ watchModel: id })} />
             {session.watch_model === 'solo' && (
               <div className="segmented" role="group" aria-label="Deadline">
                 {DEADLINE_OPTIONS.map(o => (
@@ -39,11 +37,6 @@ function SuggestPanel({ session, suggestions, view, user, onSuggest, onModeChang
               </div>
             )}
           </div>
-          <p className="subtle" style={{ marginTop: 'var(--sp-3)', marginBottom: 0 }}>
-            {session.watch_model === 'solo'
-              ? 'Everyone picks their own watch date before the deadline.'
-              : 'You add a few times, everyone votes, and the most votes wins.'}
-          </p>
         </section>
       )}
 

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { errorMessage, posterUrl } from '../api';
 import { normalizeInviteCode, displayName } from '../lib/session';
 import ClubArt from './ClubArt';
+import { watchModeInfo } from '../lib/watchModes';
 
 // Opened from an invite link or a typed code: /join/A1B2C3D4.
 // Shows the club first, then sends the request when you ask to join.
@@ -57,8 +58,9 @@ function JoinPage() {
         <ClubArt name={club.name} size={96} />
         <h1>{club.name}</h1>
         <p className="muted" style={{ margin: 0 }}>
-          {members} · led by {displayName(club.leader)} · {club.watch_model === 'party' ? 'Party Mode' : 'Solo Mode'}
+          {members} · led by {displayName(club.leader)} · {watchModeInfo(club.watch_model).name}
         </p>
+        <p className="subtle" style={{ margin: 0 }}>{watchModeInfo(club.watch_model).description}</p>
         {club.movie_title && (
           <div className="invite-row" style={{ textAlign: 'left' }}>
             {club.poster_path && <img src={posterUrl(club.poster_path, 'w92')} alt="" width={42} height={63} style={{ borderRadius: 6, objectFit: 'cover' }} />}

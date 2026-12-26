@@ -3,6 +3,8 @@ import api, { errorMessage } from '../api';
 import { DEADLINE_OPTIONS } from '../lib/session';
 import ClubArt from './ClubArt';
 import Icon from './Icons';
+import ModeOptions from './ModeOptions';
+import { watchModeInfo } from '../lib/watchModes';
 
 function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) {
   const isLeader = Number(group.is_leader) === 1;
@@ -58,13 +60,7 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
         <div className="stack">
           {isLeader ? (
             <>
-              <div className="segmented" role="group" aria-label="Watch Mode">
-                <button type="button" aria-pressed={mode === 'solo'} onClick={() => setMode('solo')}>Solo Mode</button>
-                <button type="button" aria-pressed={mode === 'party'} onClick={() => setMode('party')}>Party Mode</button>
-              </div>
-              <p className="subtle" style={{ margin: 0 }}>
-                {mode === 'solo' ? 'Everyone watches on their own before a deadline.' : 'The club votes on a time to watch together.'}
-              </p>
+              <ModeOptions value={mode} onChange={setMode} />
               {mode === 'solo' && (
                 <div className="segmented" role="group" aria-label="Deadline">
                   {DEADLINE_OPTIONS.map(o => (
@@ -74,7 +70,7 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
               )}
             </>
           ) : (
-            <p className="subtle" style={{ margin: 0 }}>Uses the club's default mode. The leader can change it before the pick.</p>
+            <p className="subtle" style={{ margin: 0 }}>Uses the club's default, {watchModeInfo(group.default_watch_model).name}: {watchModeInfo(group.default_watch_model).description} The leader can change it before the pick.</p>
           )}
           <div className="row">
             <button type="button" className="btn btn-primary" onClick={() => onStart(isLeader ? { watchModel: mode, deadlineDuration: deadline } : {})}>Start</button>

@@ -19,6 +19,7 @@ import '../widgets/reveal_overlay.dart';
 import '../widgets/voting_panel.dart';
 import '../widgets/watch_panel.dart';
 import 'dashboard_screen.dart' show ModePicker;
+import '../util/watch_modes.dart';
 
 class SessionScreen extends StatefulWidget {
   final int sessionId;
@@ -106,7 +107,8 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(movie.releaseYear != null ? '${movie.title} (${movie.releaseYear})' : movie.title),
-        content: Text((movie.overview ?? '').length > 240 ? '${movie.overview!.substring(0, 240)}…' : (movie.overview ?? '')),
+        content: Text(
+            (movie.overview ?? '').length > 240 ? '${movie.overview!.substring(0, 240)}…' : (movie.overview ?? '')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Pick Another')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Suggest This Movie')),
@@ -162,9 +164,11 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
           tabs: [
             const Tab(text: 'Movie Night'),
             const Tab(text: 'Details'),
-            Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Tab(
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
               const Text('Chat'),
-              if (!view.chatUnlocked) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.lock_outline, size: 16)),
+              if (!view.chatUnlocked)
+                const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.lock_outline, size: 16)),
             ])),
           ],
         ),
@@ -180,21 +184,33 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                 _Hero(session: s, details: _details),
                 const SizedBox(height: AppSpace.md),
                 _StatusRow(session: s),
+                if (s.status != 'closed') ...[
+                  const SizedBox(height: AppSpace.sm),
+                  _ModeNote(session: s),
+                ],
                 const SizedBox(height: AppSpace.lg),
                 if (_error != null) ...[ErrorBanner(_error!), const SizedBox(height: AppSpace.lg)],
                 if (view.stage == 'voting') VotingPanel(session: s, onChanged: _load),
                 if (view.stage == 'watching') WatchPanel(session: s, view: view, onChanged: _load),
                 if (view.stage == 'watching' && view.canReview) ...[
                   const SizedBox(height: AppSpace.lg),
-                  ReviewRecorder(sessionId: s.id, onSubmitted: () async {
-                    await _load();
-                    if (mounted) _tabs.animateTo(2);
-                  }),
+                  ReviewRecorder(
+                      sessionId: s.id,
+                      onSubmitted: () async {
+                        await _load();
+                        if (mounted) _tabs.animateTo(2);
+                      }),
                 ],
                 if (view.stage == 'closed')
-                  const EmptyState(icon: Icons.check_circle_outline, title: 'This Movie Night Is Closed', message: 'Thanks for watching together.'),
+                  const EmptyState(
+                      icon: Icons.check_circle_outline,
+                      title: 'This Movie Night Is Closed',
+                      message: 'Thanks for watching together.'),
                 if (view.showCalendar) ...[const SizedBox(height: AppSpace.lg), CalendarButtons(sessionId: s.id)],
-                if (view.isLeader && s.status != 'closed') ...[const SizedBox(height: AppSpace.lg), LeaderControls(session: s, onChanged: _load, onRespin: () => _spin(respin: true))],
+                if (view.isLeader && s.status != 'closed') ...[
+                  const SizedBox(height: AppSpace.lg),
+                  LeaderControls(session: s, onChanged: _load, onRespin: () => _spin(respin: true))
+                ],
               ],
             ),
           ),
@@ -204,7 +220,8 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
               MovieDetailsView(session: s, details: _details, providers: _providers, unavailable: _detailsUnavailable),
             ],
           ),
-          ChatView(session: s, unlocked: view.chatUnlocked, canReview: view.canReview, onGoReview: () => _tabs.animateTo(0)),
+          ChatView(
+              session: s, unlocked: view.chatUnlocked, canReview: view.canReview, onGoReview: () => _tabs.animateTo(0)),
         ],
       ),
     );
@@ -222,6 +239,10 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         _Hero(session: s, details: null),
         const SizedBox(height: AppSpace.md),
         _StatusRow(session: s),
+        if (!view.canChooseMode) ...[
+          const SizedBox(height: AppSpace.sm),
+          _ModeNote(session: s),
+        ],
         const SizedBox(height: AppSpace.lg),
         if (view.canChooseMode) ...[
           SectionCard(
@@ -242,11 +263,6 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                       .toList(),
                 ),
               ],
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                s.isSolo ? 'Everyone picks their own watch date before the deadline.' : 'You add a few times, everyone votes, and the most votes wins.',
-                style: TextStyle(color: AppColors.text2),
-              ),
             ]),
           ),
           const SizedBox(height: AppSpace.lg),
@@ -254,13 +270,16 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         SectionCard(
           title: mine.isEmpty ? 'Suggest a Movie' : 'Your Pick Is In',
           child: mine.isEmpty
-              ? ElevatedButton.icon(onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a Movie'))
-              : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.', style: TextStyle(color: AppColors.text2)),
+              ? ElevatedButton.icon(
+                  onPressed: _suggest, icon: const Icon(Icons.search), label: const Text('Search for a Movie'))
+              : Text('You suggested ${mine.first.movieTitle}. Waiting on the rest of the club.',
+                  style: TextStyle(color: AppColors.text2)),
         ),
         const SizedBox(height: AppSpace.xl),
         Row(children: [
           Expanded(child: Text('In the wheel (${_suggestions.length})', style: t.titleLarge)),
-          Text(_suggestions.length >= 2 ? 'Ready to spin' : '${2 - _suggestions.length} more to spin', style: TextStyle(color: AppColors.text2)),
+          Text(_suggestions.length >= 2 ? 'Ready to spin' : '${2 - _suggestions.length} more to spin',
+              style: TextStyle(color: AppColors.text2)),
         ]),
         const SizedBox(height: AppSpace.md),
         if (_suggestions.isEmpty)
@@ -277,8 +296,12 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                 .map((x) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Poster(path: x.posterPath, title: x.movieTitle),
                       const SizedBox(height: AppSpace.xs),
-                      Text(x.movieTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      Text('from ${x.userId == me ? 'you' : x.username}', maxLines: 1, style: TextStyle(color: AppColors.text3, fontSize: 12)),
+                      Text(x.movieTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      Text('from ${x.userId == me ? 'you' : x.username}',
+                          maxLines: 1, style: TextStyle(color: AppColors.text3, fontSize: 12)),
                     ]))
                 .toList(),
           ),
@@ -291,7 +314,8 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
         if (_suggestions.length < 2)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.sm),
-            child: Text('The wheel needs at least 2 suggestions.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
+            child: Text('The wheel needs at least 2 suggestions.',
+                textAlign: TextAlign.center, style: TextStyle(color: AppColors.text3)),
           ),
       ],
     );
@@ -316,19 +340,28 @@ class _Hero extends StatelessWidget {
         Positioned.fill(
           child: Container(
             decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.accentGlow, AppColors.surface]),
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [AppColors.accentGlow, AppColors.surface]),
             ),
           ),
         ),
         if (backdrop != null)
           Positioned.fill(
-            child: Opacity(opacity: 0.4, child: Image.network(backdrop, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+            child: Opacity(
+                opacity: 0.4,
+                child: Image.network(backdrop, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
           ),
         if (backdrop != null)
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.bg.withValues(alpha: 0.1), AppColors.bg], stops: const [0, 0.95]),
+                gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [AppColors.bg.withValues(alpha: 0.1), AppColors.bg],
+                    stops: const [0, 0.95]),
               ),
             ),
           ),
@@ -343,15 +376,19 @@ class _Hero extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(height: session.isPicked ? 0 : AppSpace.xxl),
                 Text(session.groupName.toUpperCase(),
-                    style: TextStyle(color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                    style: TextStyle(
+                        color: AppColors.text2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
                 const SizedBox(height: AppSpace.xs),
-                Text(session.isPicked ? (session.selectedMovieTitle ?? '') : 'What are we watching?', style: t.headlineMedium),
+                Text(session.isPicked ? (session.selectedMovieTitle ?? '') : 'What are we watching?',
+                    style: t.headlineMedium),
                 const SizedBox(height: AppSpace.xs),
                 Text(
                   session.isPicked
-                      ? [session.releaseYear, if (runtime is int && runtime > 0) '$runtime min', if (genres != null && genres.isNotEmpty) genres]
-                          .whereType<String>()
-                          .join(' · ')
+                      ? [
+                          session.releaseYear,
+                          if (runtime is int && runtime > 0) '$runtime min',
+                          if (genres != null && genres.isNotEmpty) genres
+                        ].whereType<String>().join(' · ')
                       : 'Everyone suggests one movie. Then the wheel picks one.',
                   style: TextStyle(color: AppColors.text2),
                 ),
@@ -371,11 +408,34 @@ class _StatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      StatusPill.accent(statusLabels[session.status] ?? session.status),
-      StatusPill(session.isSolo ? 'Solo Mode' : 'Party Mode'),
-      if (session.deadlineDate != null && session.status != 'closed') StatusPill.warning(timeLeft(session.deadlineDate)),
-      Text('${session.memberCount} members', style: TextStyle(color: AppColors.text3, fontSize: 13)),
-    ]);
+    return Wrap(
+        spacing: AppSpace.sm,
+        runSpacing: AppSpace.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          StatusPill.accent(statusLabels[session.status] ?? session.status),
+          StatusPill(session.isSolo ? 'Solo Mode' : 'Party Mode'),
+          if (session.deadlineDate != null && session.status != 'closed')
+            StatusPill.warning(timeLeft(session.deadlineDate)),
+          Text('${session.memberCount} members', style: TextStyle(color: AppColors.text3, fontSize: 13)),
+        ]);
+  }
+}
+
+/// The mode's name and what it means, for anyone who isn't choosing it
+class _ModeNote extends StatelessWidget {
+  final MovieSession session;
+  const _ModeNote({required this.session});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = watchModeInfo(session.watchModel);
+    return Text.rich(
+      TextSpan(children: [
+        TextSpan(text: '${m.name}: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+        TextSpan(text: m.description),
+      ]),
+      style: TextStyle(color: AppColors.text2),
+    );
   }
 }

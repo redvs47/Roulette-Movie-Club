@@ -13,6 +13,7 @@ import Chat from './session/Chat';
 import CalendarButtons from './session/CalendarButtons';
 import LeaderControls from './session/LeaderControls';
 import Icon from './Icons';
+import { watchModeInfo } from '../lib/watchModes';
 
 function MovieSession({ user }) {
   const { sessionId } = useParams();
@@ -105,6 +106,10 @@ function MovieSession({ user }) {
       </Hero>
 
       {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+      {!view.canChooseMode && session.status !== 'closed' && (
+        <p className="subtle mode-note"><strong>{watchModeInfo(session.watch_model).name}:</strong> {watchModeInfo(session.watch_model).description}</p>
+      )}
 
       {view.picked && (
         <div className="tabs pill-tabs" role="tablist">
