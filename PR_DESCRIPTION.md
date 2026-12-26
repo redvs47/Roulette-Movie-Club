@@ -74,7 +74,7 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 - `frontend`: `npm test` passes, 25 of 25; `CI=true npm run build` compiles with no warnings.
 - `mobile` (Flutter 3.50.4): `flutter analyze` finds no errors or warnings (only notices that
   `package:flutter/material.dart` is deprecated in favor of `material_ui`); `flutter test` passes,
-  39 of 39, including contrast checks for every theme; the demo build compiles with `flutter build web`,
+  39 of 39 on Flutter 3.50.4 and on 3.38.7 (where `flutter analyze` finds no issues at all), including contrast checks for every theme; the demo build compiles with `flutter build web`,
   and home, clubs and Settings render in all four themes in widget-test screenshots.
 
 ## Not tested yet

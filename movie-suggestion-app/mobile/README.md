@@ -5,7 +5,7 @@ iOS and Android app with the same flow and themes as the web app. People pick Ma
 
 ## Run it
 
-Needs Flutter 3.47 or newer (the locked packages ask for it).
+Needs Flutter 3.38.4 or newer and, for iOS, Xcode 15 or newer.
 
 ```bash
 cd movie-suggestion-app/mobile
@@ -19,9 +19,26 @@ The app talks to the backend at `http://10.0.2.2:3001` on the Android emulator a
 LAN address with `--dart-define=API_URL=...`, and set `PUBLIC_API_URL` in
 `backend/.env` to the same address so videos and calendar links work.
 
+## Run it in the iOS Simulator
+
+```bash
+cd movie-suggestion-app/mobile
+flutter pub get
+open -a Simulator                                   # starts an iPhone simulator
+flutter devices                                     # shows its name, e.g. iPhone 15
+flutter run -d "iPhone 15" --dart-define=DEMO=true  # sample data, no server needed
+```
+
+The first run installs the iOS add-ons with CocoaPods and takes a few minutes. If no
+simulator appears, add one in Xcode > Settings > Platforms (iOS 17.2 comes with Xcode 15.2).
+With the backend running on the same Mac, leave out `--dart-define=DEMO=true` and the app
+talks to `http://localhost:3001`.
+
 ## Run it on an iPhone from Xcode
 
-You need a Mac with Xcode, Flutter 3.47 or newer and CocoaPods (`brew install cocoapods`).
+You need a Mac with Xcode 15 or newer, Flutter 3.38.4 or newer and CocoaPods
+(`brew install cocoapods`). Tested to resolve and compile on Flutter 3.38.7 with the
+iOS add-ons' Swift 5.9 code, which Xcode 15.2 builds.
 
 ```bash
 cd movie-suggestion-app/mobile
