@@ -8,7 +8,6 @@ import Reveal from './session/Reveal';
 import MovieDetails from './session/MovieDetails';
 import VotingCalendar from './session/VotingCalendar';
 import WatchPanel from './session/WatchPanel';
-import ReviewPanel from './session/ReviewPanel';
 import RatingPanel from './session/RatingPanel';
 import Chat from './session/Chat';
 import CalendarButtons from './session/CalendarButtons';
@@ -179,7 +178,7 @@ function MovieSession({ user }) {
             {view.stage === 'watching' && session.watch_model === 'party' && <PlayTogether session={session} onError={setError} />}
             {view.stage === 'watching' && <WatchPanel session={session} view={view} onChanged={load} onError={setError} />}
             {view.stage === 'watching' && view.canReview && (
-              <ReviewPanel sessionId={session.id} onSubmitted={() => { load(); setTab('chat'); }} onError={setError} />
+              <button type="button" className="btn btn-primary" onClick={() => setTab('chat')}>Record Your Video Review in the Chat</button>
             )}
             {view.stage === 'closed' && <div className="empty">This movie night is closed. Thanks for watching together.</div>}
             {(view.stage === 'watching' || view.stage === 'closed') && session.selected_movie_id && (
@@ -193,7 +192,7 @@ function MovieSession({ user }) {
             )}
             {session.selected_movie_id && session.status !== 'closed' && <PredictScore session={session} onError={setError} />}
             {session.status === 'closed' && <PredictScore session={session} onError={setError} />}
-            {view.isLeader && session.status !== 'closed' && <GuestPass session={session} onError={setError} />}
+            {!(session.me && session.me.is_guest) && session.status !== 'closed' && <GuestPass session={session} onError={setError} />}
             {view.isLeader && session.status !== 'closed' && (
               <LeaderControls session={session} canRespin={view.canRespin} onRespin={() => spin(true)} onChanged={load} onError={setError} />
             )}
@@ -204,7 +203,7 @@ function MovieSession({ user }) {
       {view.picked && tab === 'details' && <MovieDetails details={details} session={session} />}
 
       {view.picked && tab === 'chat' && (
-        <Chat session={session} user={user} unlocked={view.chatUnlocked} canReview={view.canReview} needsWatchFirst={view.needsWatchFirst} onReviewTab={() => setTab('night')} />
+        <Chat session={session} user={user} unlocked={view.chatUnlocked} canReview={view.canReview} needsWatchFirst={view.needsWatchFirst} onReviewTab={() => setTab('night')} onReviewed={load} />
       )}
 
       {reveal && (

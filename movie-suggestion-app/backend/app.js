@@ -19,6 +19,7 @@ const notificationService = require('./services/notificationService');
 const calendarService = require('./services/calendarService');
 const links = require('./services/linkTokens');
 const { getVideoDuration } = require('./services/videoDuration');
+const { voiceToM4a } = require('./services/voiceFormat');
 const { videoKind, stripVideoLocation } = require('./services/videoPrivacy');
 const { logError } = require('./services/safeLog');
 const legalPages = require('./services/legalPages');
@@ -244,11 +245,14 @@ function withVideoUrl(row, userId) {
   return { ...row, video_url: row.video_path ? links.signMedia(row.video_path, userId) : null };
 }
 
+const MEDIA_TYPES_MESSAGE = 'Only MP4, MOV, WebM or MKV videos, or M4A, WebM or Ogg voice recordings, are allowed';
+const isAudioFile = file => /^audio\//.test(file.mimetype) || /^\.(m4a|ogg|oga|opus)$/.test(path.extname(file.originalname).toLowerCase());
+
 // Reads the uploaded video's length; falls back to the length the app reports
 // for files that don't record it (browser WebM recordings)
 function checkVideoLength(file, reportedSeconds) {
   // The file's own first bytes must say it is a video, whatever its name claims
-  if (!videoKind(file.path)) throw new HttpError(400, 'Only MP4, MOV, WebM or MKV videos are allowed');
+  if (!videoKind(file.path)) throw new HttpError(400, MEDIA_TYPES_MESSAGE);
   // Phones record where a video was filmed; nobody in the club needs that
   stripVideoLocation(file.path);
   let seconds = getVideoDuration(file.path);
@@ -438,10 +442,10 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
     }),
     limits: { fileSize: config.maxVideoBytes, files: 1 },
     fileFilter: (req, file, cb) => {
-      const okExt = /^\.(mp4|mov|m4v|webm|mkv)$/.test(path.extname(file.originalname).toLowerCase());
-      const okType = /^video\//.test(file.mimetype) || file.mimetype === 'application/octet-stream';
+      const okExt = /^\.(mp4|mov|m4v|webm|mkv|m4a|ogg|oga|opus)$/.test(path.extname(file.originalname).toLowerCase());
+      const okType = /^(video|audio)\//.test(file.mimetype) || file.mimetype === 'application/octet-stream';
       if (okExt && okType) return cb(null, true);
-      cb(new HttpError(400, 'Only MP4, MOV, WebM or MKV videos are allowed'));
+      cb(new HttpError(400, MEDIA_TYPES_MESSAGE));
     },
   });
 
@@ -643,12 +647,14 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
         ORDER BY g.created_at DESC`,
       { '@me': req.user.id }
     );
-    res.json(groups.map(g => ({ ...g, invite_url: inviteUrl(g.invite_code) })));
+    // Only the club leader adds people, so only the leader gets the invite link
+    res.json(groups.map(g => (g.is_leader ? { ...g, invite_url: inviteUrl(g.invite_code) } : { ...g, invite_code: null, invite_url: null })));
   }));
 
   app.get('/api/groups/:groupId', authenticateToken, requireGroupMember, ah(async (req, res) => {
     const { count } = await db.getAsync('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?', [req.group.id]);
-    res.json({ ...req.group, invite_url: inviteUrl(req.group.invite_code), is_leader: req.isLeader ? 1 : 0, member_count: count });
+    const invite = req.isLeader ? { invite_url: inviteUrl(req.group.invite_code) } : { invite_code: null, invite_url: null };
+    res.json({ ...req.group, ...invite, is_leader: req.isLeader ? 1 : 0, member_count: count });
   }));
 
   // The leader makes a new code; the old code and link stop working
@@ -1292,7 +1298,8 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   // ---------- Guest Pass: one movie night, no club membership ----------
   const GUEST_LIMIT = 3;
-  app.post('/api/sessions/:sessionId/guest-pass', authenticateToken, requireSessionMember, requireLeader, ah(async (req, res) => {
+  // Any club member can bring a guest to one movie night; only the leader adds people to the club
+  app.post('/api/sessions/:sessionId/guest-pass', authenticateToken, requireSessionMember, requireClubMember, ah(async (req, res) => {
     const session = req.movieSession;
     if (session.status === 'closed') throw new HttpError(409, 'This movie night is closed');
     const { count } = await db.getAsync(
@@ -1460,7 +1467,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   app.put('/api/sessions/:sessionId/hot-take', authenticateToken, requireSessionMember, ah(async (req, res) => {
     const sessionId = req.movieSession.id;
-    if (!(await discussionOpen(sessionId, req.user.id))) throw new HttpError(403, 'Send in your video review to join the discussion');
+    if (!(await discussionOpen(sessionId, req.user.id))) throw new HttpError(403, 'Send in your video or voice review to join the discussion');
     if (await db.getAsync('SELECT 1 FROM hot_takes WHERE session_id = ?', [sessionId])) throw new HttpError(409, 'This movie night already has its hot take');
     const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
     const question = clean(req.body.question, 120);
@@ -1474,7 +1481,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
   app.post('/api/sessions/:sessionId/hot-take/vote', authenticateToken, requireSessionMember, ah(async (req, res) => {
     const sessionId = req.movieSession.id;
-    if (!(await discussionOpen(sessionId, req.user.id))) throw new HttpError(403, 'Send in your video review to join the discussion');
+    if (!(await discussionOpen(sessionId, req.user.id))) throw new HttpError(403, 'Send in your video or voice review to join the discussion');
     if (!(await db.getAsync('SELECT 1 FROM hot_takes WHERE session_id = ?', [sessionId]))) throw new HttpError(404, 'No hot take yet');
     const choice = req.body && req.body.choice;
     if (!['a', 'b'].includes(choice)) throw new HttpError(400, 'Pick one of the two answers');
@@ -2653,21 +2660,30 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       if (!req.file) throw new HttpError(400, 'Video file is required');
       if (session.status !== 'watching') throw new HttpError(409, 'Reviews open once the watch time is set');
       const watched = await db.getAsync('SELECT has_watched FROM user_watch_status WHERE session_id = ? AND user_id = ?', [session.id, req.user.id]);
-      if (!watched || !watched.has_watched) throw new HttpError(409, 'Mark the movie as watched first, then send your video review');
+      if (!watched || !watched.has_watched) throw new HttpError(409, 'Mark the movie as watched first, then send your video or voice review');
       if (await db.getAsync('SELECT 1 FROM video_reviews WHERE session_id = ? AND user_id = ?', [session.id, req.user.id])) {
         throw new HttpError(409, 'You already submitted a review');
       }
       const duration = checkVideoLength(req.file, req.body.durationSeconds);
+      // A video or a voice review; no written ones, so it feels like hearing from each other
+      const kind = req.body.kind === 'voice' || isAudioFile(req.file) ? 'voice' : 'video';
+      if (kind === 'voice' && videoKind(req.file.path) !== 'mp4') {
+        const m4a = voiceToM4a(req.file.path);
+        if (m4a) {
+          req.file.path = m4a;
+          req.file.filename = path.basename(m4a);
+        }
+      }
       const videoPath = `/uploads/videos/${req.file.filename}`;
 
       const reviewId = await db.transaction(async () => {
         const { lastID } = await db.runAsync(
-          'INSERT INTO video_reviews (session_id, user_id, video_path, duration_seconds) VALUES (?, ?, ?, ?)',
-          [session.id, req.user.id, videoPath, duration]
+          'INSERT INTO video_reviews (session_id, user_id, video_path, duration_seconds, kind) VALUES (?, ?, ?, ?, ?)',
+          [session.id, req.user.id, videoPath, duration, kind]
         );
         await db.runAsync(
           'INSERT INTO chat_messages (session_id, user_id, message_type, video_path, is_review) VALUES (?, ?, ?, ?, 1)',
-          [session.id, req.user.id, 'video', videoPath]
+          [session.id, req.user.id, kind, videoPath]
         );
         await db.runAsync(
           `INSERT INTO user_watch_status (session_id, user_id, has_watched, marked_at)
@@ -2735,7 +2751,10 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
 
     const after = Number(req.query.after) || 0;
     const messages = await db.allAsync(
-      `SELECT cm.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value FROM chat_messages cm JOIN users u ON u.id = cm.user_id
+      `SELECT cm.*, (CASE WHEN u.show_real_name = 1 AND LENGTH(u.real_name) > 0 THEN u.real_name ELSE u.username END) AS username, u.avatar_kind, u.avatar_value,
+              vr.id AS review_id, vr.captions, vr.captions_status, vr.duration_seconds, vr.kind AS review_kind
+         FROM chat_messages cm JOIN users u ON u.id = cm.user_id
+         LEFT JOIN video_reviews vr ON cm.is_review = 1 AND vr.session_id = cm.session_id AND vr.user_id = cm.user_id
         WHERE cm.session_id = ? AND cm.id > ?
         ORDER BY cm.created_at ASC, cm.id ASC LIMIT 500`,
       [sessionId, after]
@@ -2754,6 +2773,7 @@ ${club ? `<p><a href="${escapeHtml(target)}">Open the invite</a></p>` : ''}</mai
       const content = req.body.content ? String(req.body.content).trim().slice(0, 2000) : '';
       let videoPath = null;
       if (req.file) {
+        if (isAudioFile(req.file)) throw new HttpError(400, 'Send a video here. Voice recordings are for reviews.');
         checkVideoLength(req.file, req.body.durationSeconds);
         videoPath = `/uploads/videos/${req.file.filename}`;
       } else if (!content) {

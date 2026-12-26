@@ -107,10 +107,14 @@ class DemoBackend {
 
   late final Map<int, List<Map<String, dynamic>>> chat = {
     101: [
-      _msg(1, 3, 'Okay, that last scene on the dock. I did not see it coming.', 26),
-      _msg(2, 2, 'Same! I rewatched the first ten minutes right after.', 25),
-      _msg(3, 1, 'Next pick is mine, so get ready.', 20),
-      _msg(4, 3, 'Priya, no spoilers until you watch it tomorrow!', 3),
+      // Everyone's video review is their first message in the chat
+      _review(1, 3, 1, 27, 'It got me at the dock scene.'),
+      _msg(2, 3, 'Okay, that last scene on the dock. I did not see it coming.', 26),
+      _review(3, 2, 2, 25, 'Best pick this month. The ending had me yelling at my TV.', voice: true),
+      _msg(4, 2, 'Same! I rewatched the first ten minutes right after.', 25),
+      _review(5, 1, 3, 21, 'Four stars from me.'),
+      _msg(6, 1, 'Next pick is mine, so get ready.', 20),
+      _msg(7, 3, 'Priya, no spoilers until you watch it tomorrow!', 3),
     ],
   };
 
@@ -258,6 +262,18 @@ class DemoBackend {
   Map<String, dynamic> _msg(int id, int userId, String text, int hoursAgo) => {
         'id': id, 'user_id': userId, 'username': users[userId], 'message_type': 'text', 'content': text, 'video_url': null, 'is_review': 0,
         'created_at': _iso(_now.subtract(Duration(hours: hoursAgo))),
+      };
+
+  // A sample video or voice review in the chat. The clips ship with the web demo under assets/demo/.
+  Map<String, dynamic> _review(int id, int userId, int clip, int hoursAgo, String said, {bool voice = false}) => {
+        ..._msg(id, userId, '', hoursAgo),
+        'message_type': voice ? 'voice' : 'video',
+        'review_kind': voice ? 'voice' : 'video',
+        'video_url': Uri.base.resolve(voice ? 'assets/demo/voice1.m4a' : 'assets/demo/review$clip.mp4').toString(),
+        'is_review': 1,
+        'review_id': clip,
+        'captions': 'WEBVTT\n\n00:00.000 --> 00:06.000\n$said\n',
+        'captions_status': 'done',
       };
 
   Map<String, dynamic> _group(int id) => groups.firstWhere((g) => g['id'] == id);
@@ -881,6 +897,9 @@ class DemoBackend {
       if (seg.length == 4 && seg[2] == 'chat' && method == 'DELETE') {
         chat[sid]?.removeWhere((m) => '${m['id']}' == seg[3]);
         return {'removed': true};
+      }
+      if (seg.length >= 4 && seg[2] == 'reviews' && (method == 'DELETE' || method == 'PUT')) {
+        throw _DemoError(400, 'Video reviews are turned off in the demo.');
       }
       if (seg.length == 4 && seg[2] == 'guests' && method == 'DELETE') return {'ok': true};
     }

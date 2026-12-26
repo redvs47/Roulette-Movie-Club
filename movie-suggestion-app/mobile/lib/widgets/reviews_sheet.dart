@@ -145,3 +145,27 @@ String captionText(String? vtt) {
       .where((l) => l.trim().isNotEmpty && !l.startsWith('WEBVTT') && !l.contains('-->') && int.tryParse(l.trim()) == null)
       .join('\n');
 }
+
+/// Add or fix the captions on your own video review. Returns true when saved.
+Future<bool> editReviewCaptions(BuildContext context, int sessionId, int reviewId, String? current) async {
+  final c = TextEditingController(text: captionText(current));
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text((current ?? '').isEmpty ? 'Add Captions' : 'Edit Captions'),
+      content: TextField(controller: c, maxLines: 6, maxLength: 4000, decoration: InputDecoration(labelText: tr('What you say in the video'))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save Captions')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return false;
+  try {
+    await context.read<ApiService>().put('/sessions/$sessionId/reviews/$reviewId/captions', {'captions': c.text});
+    return true;
+  } on ApiException catch (e) {
+    if (context.mounted) showMessage(context, e.message);
+    return false;
+  }
+}

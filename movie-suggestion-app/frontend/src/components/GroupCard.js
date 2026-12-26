@@ -50,9 +50,11 @@ function GroupCard({ group, statusLabels, onOpen, onStart, onInvite, onError }) 
         </div>
       </div>
 
-      <button type="button" className="btn btn-secondary" onClick={onInvite} style={{ gap: 8, alignSelf: 'flex-start' }}>
-        <Icon name="invite" size={18} /> Invite Friends
-      </button>
+      {isLeader && (
+        <button type="button" className="btn btn-secondary" onClick={onInvite} style={{ gap: 8, alignSelf: 'flex-start' }}>
+          <Icon name="invite" size={18} /> Invite Friends
+        </button>
+      )}
 
       {session ? (
         <button type="button" className="btn btn-primary" onClick={onOpen}>

@@ -489,16 +489,18 @@ Future<void> showPostActions(
   required bool isLeader,
   Future<void> Function()? onRemove,
   VoidCallback? onChanged,
+  (String, IconData, Future<void> Function())? ownAction,
 }) async {
   final me = context.read<AuthService>().user?.id;
   final api = context.read<ApiService>();
   final mine = authorId == me;
   final canRemove = onRemove != null && (mine || isLeader);
-  if (mine && !canRemove) return;
+  if (mine && !canRemove && ownAction == null) return;
   final choice = await showModalBottomSheet<String>(
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (mine && ownAction != null) ListTile(leading: Icon(ownAction.$2), title: Text(ownAction.$1), onTap: () => Navigator.pop(ctx, 'own')),
         if (!mine) ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Report'), onTap: () => Navigator.pop(ctx, 'report')),
         if (!mine) ListTile(leading: const Icon(Icons.block), title: Text('Block $authorName'), onTap: () => Navigator.pop(ctx, 'block')),
         if (canRemove)
@@ -512,7 +514,9 @@ Future<void> showPostActions(
   );
   if (choice == null || !context.mounted) return;
   try {
-    if (choice == 'report') {
+    if (choice == 'own') {
+      await ownAction!.$3();
+    } else if (choice == 'report') {
       final reason = TextEditingController();
       final ok = await showDialog<bool>(
         context: context,

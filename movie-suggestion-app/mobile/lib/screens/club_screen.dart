@@ -125,7 +125,7 @@ class _ClubScreenState extends State<ClubScreen> {
               }
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(value: 'invite', child: Text('Invite Friends')),
+              if (p?.isLeader ?? widget.group.isLeader) const PopupMenuItem(value: 'invite', child: Text('Invite Friends')),
               if (p?.isLeader ?? widget.group.isLeader)
                 const PopupMenuItem(value: 'design', child: Text('Club Page Design')),
               const PopupMenuItem(value: 'members', child: Text('Members and Leaving')),

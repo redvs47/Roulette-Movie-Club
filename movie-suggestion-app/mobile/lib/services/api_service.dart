@@ -40,7 +40,7 @@ class ApiService {
 
   /// Absolute URL for a signed video path like /media/videos/x.mp4?t=...
   static String mediaUrl(String path, {String? origin}) {
-    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    if (RegExp(r'^[a-z][a-z0-9+.-]*:', caseSensitive: false).hasMatch(path)) return path; // already a full address
     return '${origin ?? AppConfig.apiOrigin}$path';
   }
 

@@ -93,7 +93,7 @@ export default function ClubPage() {
 
   const tools = (
     <div className="row club-tools">
-      <button type="button" className="btn btn-sm" onClick={() => setInvite(true)}>Invite Friends</button>
+      {isLeader && <button type="button" className="btn btn-sm" onClick={() => setInvite(true)}>Invite Friends</button>}
       {isLeader && <button type="button" className="btn btn-sm" aria-expanded={choosing} onClick={() => setChoosing(c => !c)}>Club Page Design</button>}
       <button type="button" className="btn btn-sm" aria-expanded={showMembers} aria-label="More: members and leaving the club" onClick={() => setShowMembers(v => !v)}>··· Members</button>
     </div>

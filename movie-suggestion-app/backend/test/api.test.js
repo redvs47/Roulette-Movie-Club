@@ -435,7 +435,32 @@ test('one review per member, and the review posts into the chat', async () => {
   assert.equal(second.status, 409);
   const chat = await call('GET', `/api/sessions/${c.sessionId}/chat`, c.leader.token);
   assert.equal(chat.data.locked, false);
-  assert.equal(chat.data.messages.filter(m => m.is_review).length, 1);
+  const review = chat.data.messages.filter(m => m.is_review);
+  assert.equal(review.length, 1);
+  // The review shows in the chat as a video message that knows its own review, for captions
+  assert.equal(review[0].message_type, 'video');
+  assert.ok(review[0].review_id);
+  assert.ok('captions' in review[0]);
+  // It's the member's first message there
+  assert.equal(chat.data.messages.filter(m => m.user_id === review[0].user_id)[0].id, review[0].id);
+});
+
+test('a review can be a voice recording, and it shows in the chat as a voice message', async () => {
+  const c = await pickedSession();
+  const form = new FormData();
+  form.append('video', new Blob([fakeMp4(30)], { type: 'audio/mp4' }), 'review.m4a');
+  form.append('kind', 'voice');
+  const r = await postReview(c.sessionId, c.leader.token, form);
+  assert.equal(r.status, 201);
+  const chat = await call('GET', `/api/sessions/${c.sessionId}/chat`, c.leader.token);
+  const review = chat.data.messages.find(m => m.is_review);
+  assert.equal(review.message_type, 'voice');
+  assert.equal(review.review_kind, 'voice');
+  // Voice recordings are for reviews; chat attachments stay videos
+  const voiceInChat = new FormData();
+  voiceInChat.append('video', new Blob([fakeMp4(5)], { type: 'audio/mp4' }), 'hi.m4a');
+  const sent = await call('POST', `/api/sessions/${c.sessionId}/chat`, c.leader.token, voiceInChat);
+  assert.equal(sent.status, 400);
 });
 
 test('the server enforces the 3-minute limit', async () => {
@@ -793,11 +818,24 @@ test('the club page has a hall of fame and shows whose suggestions the wheel pic
   assert.ok(history[0].picked === 1);
 });
 
+test('only the club leader gets the invite link to add people', async () => {
+  const c = await club(1);
+  const asLeader = await call('GET', `/api/groups/${c.group.id}`, c.leader.token);
+  assert.ok(asLeader.data.invite_url);
+  const asMember = await call('GET', `/api/groups/${c.group.id}`, c.members[0].token);
+  assert.equal(asMember.data.invite_code, null);
+  assert.equal(asMember.data.invite_url, null);
+  const list = await call('GET', '/api/groups', c.members[0].token);
+  assert.equal(list.data.find(g => g.id === c.group.id).invite_code, null);
+  assert.equal((await call('POST', `/api/groups/${c.group.id}/invite-code`, c.members[0].token)).status, 403);
+});
+
 test('Guest Pass: one friend, one movie night, no club membership and no say in the wheel', async () => {
   const c = await pickedSession();
   const friend = await user('guest');
+  // Any club member can make a guest pass
   const memberPass = await call('POST', `/api/sessions/${c.sessionId}/guest-pass`, c.members[0].token);
-  assert.equal(memberPass.status, 403, 'only the leader hands out guest passes');
+  assert.equal(memberPass.status, 201, 'members can bring a guest');
   const pass = await call('POST', `/api/sessions/${c.sessionId}/guest-pass`, c.leader.token);
   assert.equal(pass.status, 201);
   assert.match(pass.data.url, /\/guest\/[A-Za-z0-9_-]{20,}$/);
@@ -818,6 +856,7 @@ test('Guest Pass: one friend, one movie night, no club membership and no say in 
 
   const second = await user('guest');
   assert.equal((await call('POST', `/api/guest/${pass.data.code}`, second.token)).status, 410, 'each pass works once');
+  assert.equal((await call('POST', `/api/sessions/${c.sessionId}/guest-pass`, friend.token)).status, 403, 'guests do not make guest passes');
   assert.equal((await call('GET', `/api/guest/not-a-real-code-at-all-123`, second.token)).status, 404);
 
   const guests = await call('GET', `/api/sessions/${c.sessionId}/guests`, c.leader.token);

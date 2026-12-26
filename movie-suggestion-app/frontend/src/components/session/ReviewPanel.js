@@ -16,15 +16,20 @@ export function readDuration(file) {
   });
 }
 
-function pickMimeType() {
+function pickMimeType(voice = false) {
   if (typeof MediaRecorder === 'undefined') return null;
-  return ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  // MP4/M4A first, so phones can play it back too
+  const types = voice
+    ? ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+    : ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+  return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
 }
 
 function ReviewPanel({ sessionId, onSubmitted, onError }) {
   const [mode, setMode] = useState('idle'); // idle | camera | recording | preview | uploading
   const [seconds, setSeconds] = useState(0);
-  const [clip, setClip] = useState(null); // { blob, url, duration, name }
+  const [clip, setClip] = useState(null); // { blob, url, duration, name, kind }
+  const [kind, setKind] = useState('video'); // video | voice
   const [progress, setProgress] = useState(0);
   const liveRef = useRef(null);
   const streamRef = useRef(null);
@@ -45,28 +50,30 @@ function ReviewPanel({ sessionId, onSubmitted, onError }) {
 
   useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
 
-  const openCamera = async () => {
+  const openCamera = async (voice = false) => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(voice ? { audio: true } : { video: { facingMode: 'user' }, audio: true });
       streamRef.current = stream;
+      setKind(voice ? 'voice' : 'video');
       setMode('camera');
-      setTimeout(() => { if (liveRef.current) liveRef.current.srcObject = stream; }, 0);
+      if (!voice) setTimeout(() => { if (liveRef.current) liveRef.current.srcObject = stream; }, 0);
     } catch {
-      onError('Camera access was blocked. You can upload a video instead.');
+      onError(voice ? 'Microphone access was blocked. You can choose a recording instead.' : 'Camera access was blocked. You can upload a video instead.');
     }
   };
 
   const startRecording = () => {
-    const mimeType = pickMimeType();
+    const voice = kind === 'voice';
+    const mimeType = pickMimeType(voice);
     const recorder = new MediaRecorder(streamRef.current, mimeType ? { mimeType } : undefined);
     const chunks = [];
     recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
     recorder.onstop = () => {
       clearInterval(tickRef.current);
-      const type = recorder.mimeType || 'video/webm';
+      const type = recorder.mimeType || (voice ? 'audio/webm' : 'video/webm');
       const blob = new Blob(chunks, { type });
-      const ext = type.includes('mp4') ? 'mp4' : 'webm';
-      setClip({ blob, url: URL.createObjectURL(blob), duration: elapsed.current, name: `review.${ext}` });
+      const ext = type.includes('mp4') ? (voice ? 'm4a' : 'mp4') : type.includes('ogg') ? 'ogg' : 'webm';
+      setClip({ blob, url: URL.createObjectURL(blob), duration: elapsed.current, name: `review.${ext}`, kind: voice ? 'voice' : 'video' });
       stopStream();
       setMode('preview');
     };
@@ -91,18 +98,20 @@ function ReviewPanel({ sessionId, onSubmitted, onError }) {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    const voice = /^audio\//.test(file.type) || /\.(m4a|ogg|oga|opus)$/i.test(file.name);
     const duration = await readDuration(file);
     if (duration && duration > MAX_REVIEW_SECONDS + 1) {
-      onError(`That video is ${formatSeconds(duration)} long. Reviews can be up to 3 minutes.`);
+      onError(`That ${voice ? 'recording' : 'video'} is ${formatSeconds(duration)} long. Reviews can be up to 3 minutes.`);
       return;
     }
-    setClip({ blob: file, url: URL.createObjectURL(file), duration, name: file.name });
+    setClip({ blob: file, url: URL.createObjectURL(file), duration, name: file.name, kind: voice ? 'voice' : 'video' });
     setMode('preview');
   };
 
   const submit = async () => {
     const form = new FormData();
     form.append('video', clip.blob, clip.name);
+    form.append('kind', clip.kind || 'video');
     if (clip.duration) form.append('durationSeconds', String(Math.round(clip.duration * 10) / 10));
     setMode('uploading');
     setProgress(0);
@@ -127,22 +136,25 @@ function ReviewPanel({ sessionId, onSubmitted, onError }) {
 
   return (
     <section className="card" aria-labelledby="review-title">
-      <h2 id="review-title">Your Video Review</h2>
-      <p className="muted">Up to 3 minutes. Posting it unlocks the chat and everyone else's reviews.</p>
+      <h2 id="review-title">Your Review</h2>
+      <p className="muted">A video or your voice, up to 3 minutes. It's your first message in the chat.</p>
 
       {mode === 'idle' && (
-        <div className="row">
-          {canRecord && <button type="button" className="btn btn-primary" onClick={openCamera}>Record a Review</button>}
-          <label className="btn btn-secondary" style={{ margin: 0, color: 'var(--text)' }}>
-            Upload a video
-            <input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" onChange={chooseFile} className="visually-hidden" />
+        <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+          {canRecord && <button type="button" className="btn btn-primary" onClick={() => openCamera(false)}>Record a Video</button>}
+          {canRecord && <button type="button" className="btn btn-secondary" onClick={() => openCamera(true)}>Record Your Voice</button>}
+          <label className="btn btn-ghost" style={{ margin: 0, color: 'var(--text)' }}>
+            Choose a File
+            <input type="file" accept="video/mp4,video/quicktime,video/webm,video/*,audio/mp4,audio/x-m4a,audio/webm,audio/ogg,audio/*" onChange={chooseFile} className="visually-hidden" />
           </label>
         </div>
       )}
 
       {(mode === 'camera' || mode === 'recording') && (
         <div className="stack">
-          <div className="video-frame"><video ref={liveRef} autoPlay muted playsInline /></div>
+          {kind === 'voice'
+            ? <div className="voice-live" aria-hidden="true">🎙️</div>
+            : <div className="video-frame"><video ref={liveRef} autoPlay muted playsInline /></div>}
           {mode === 'recording' && (
             <>
               <div className="row between">
@@ -163,7 +175,9 @@ function ReviewPanel({ sessionId, onSubmitted, onError }) {
 
       {(mode === 'preview' || mode === 'uploading') && clip && (
         <div className="stack">
-          <div className="video-frame"><video src={clip.url} controls playsInline /></div>
+          {clip.kind === 'voice'
+            ? <audio src={clip.url} controls style={{ width: '100%' }} />
+            : <div className="video-frame"><video src={clip.url} controls playsInline /></div>}
           {clip.duration ? <span className="subtle">Length {formatSeconds(clip.duration)}</span> : null}
           {mode === 'uploading' ? (
             <>

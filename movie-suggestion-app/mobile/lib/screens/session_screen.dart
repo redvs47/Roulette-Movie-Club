@@ -18,7 +18,6 @@ import '../widgets/night_extras.dart';
 import '../widgets/leader_controls.dart';
 import '../widgets/movie_details_view.dart';
 import '../widgets/movie_search_sheet.dart';
-import '../widgets/review_recorder.dart';
 import '../widgets/reveal_overlay.dart';
 import '../widgets/voting_panel.dart';
 import '../widgets/watch_panel.dart';
@@ -273,12 +272,11 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                 if (view.stage == 'watching') WatchPanel(session: s, view: view, onChanged: _load),
                 if (view.stage == 'watching' && view.canReview) ...[
                   const SizedBox(height: AppSpace.lg),
-                  ReviewRecorder(
-                      sessionId: s.id,
-                      onSubmitted: () async {
-                        await _load();
-                        if (mounted) _tabs.animateTo(2);
-                      }),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.videocam_outlined),
+                    label: const Text('Record Your Video Review in the Chat'),
+                    onPressed: () => _tabs.animateTo(2),
+                  ),
                 ],
                 if (view.stage == 'closed')
                   EmptyState(
@@ -293,7 +291,7 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
                 const SizedBox(height: AppSpace.lg),
                 if (s.isPicked) PredictScoreCard(session: s),
                 if (s.isPicked && (s.status == 'closed' || s.me.hasWatched)) ShareNightButton(session: s),
-                if (view.isLeader && s.status != 'closed') GuestPassCard(session: s),
+                if (!s.isGuest && s.status != 'closed') GuestPassCard(session: s),
                 if (view.isLeader && s.status != 'closed') ...[
                   const SizedBox(height: AppSpace.lg),
                   LeaderControls(session: s, onChanged: _load, onRespin: () => _spin(respin: true))
@@ -312,7 +310,8 @@ class _SessionScreenState extends State<SessionScreen> with SingleTickerProvider
               unlocked: view.chatUnlocked,
               canReview: view.canReview,
               needsWatchFirst: view.needsWatchFirst,
-              onGoReview: () => _tabs.animateTo(0)),
+              onGoReview: () => _tabs.animateTo(0),
+              onReviewed: _load),
         ],
       ),
     );

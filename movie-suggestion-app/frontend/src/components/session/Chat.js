@@ -3,8 +3,8 @@ import Avatar from '../Avatar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api, { errorMessage, mediaUrl } from '../../api';
 import { normalizeChat, normalizeReviews, MAX_REVIEW_SECONDS, formatSeconds, displayName } from '../../lib/session';
-import { readDuration } from './ReviewPanel';
-import ReviewGrid from './ReviewGrid';
+import ReviewPanel, { readDuration } from './ReviewPanel';
+import { CaptionedVideo, captionText } from './ReviewGrid';
 import PostActions from './PostActions';
 import { HotTake } from './NightExtras';
 
@@ -13,7 +13,7 @@ function parseTime(value) {
   return new Date(/Z$|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(' ', 'T')}Z`);
 }
 
-function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab }) {
+function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab, onReviewed }) {
   const [messages, setMessages] = useState([]);
   const [reviewCount, setReviewCount] = useState(0);
   const [text, setText] = useState('');
@@ -51,18 +51,36 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
   }, [messages.length]);
 
   if (!unlocked) {
+    // Blurred until you've seen it and sent your video review, which becomes your
+    // first message. The server sends no messages while it's locked, so the blur
+    // only covers shapes.
     return (
-      <div className="card center" style={{ padding: 'var(--sp-7) var(--sp-5)' }}>
-        <div style={{ fontSize: 40 }} aria-hidden="true">🔒</div>
-        <h2>Reviews and Chat Are Locked</h2>
-        <p className="muted">
-          {reviewCount > 0 ? `${reviewCount} review${reviewCount === 1 ? ' is' : 's are'} waiting. ` : ''}
-          {needsWatchFirst
-            ? 'Once you watch it, mark it as watched and send in your video review. Then you can see everyone else\'s and join the discussion.'
-            : 'Send in your video review to see everyone else\'s and join the discussion.'}
-        </p>
-        {canReview && <button type="button" className="btn btn-primary" onClick={onReviewTab}>Record My Review</button>}
-        {needsWatchFirst && <button type="button" className="btn" onClick={onReviewTab}>Go to Mark as Watched</button>}
+      <div className="chat-locked">
+        <div className="chat-blur" aria-hidden="true">
+          <span className="ghost video" /><span className="ghost" style={{ width: '45%' }} />
+          <span className="ghost mine" style={{ width: '55%' }} /><span className="ghost video mine" />
+          <span className="ghost" style={{ width: '35%' }} />
+        </div>
+        <div className="card center chat-lock-card">
+          <div style={{ fontSize: 36 }} aria-hidden="true">🔒</div>
+          <h2>{canReview ? 'Your Review Opens the Chat' : 'The Chat Opens After You Watch'}</h2>
+          <p className="muted">
+            {reviewCount > 0 ? `${reviewCount} review${reviewCount === 1 ? ' is' : 's are'} waiting. ` : ''}
+            {canReview
+              ? "Record a video or voice review. It's your first message in the chat, and then you can hear everyone else's and talk about it."
+              : needsWatchFirst
+                ? "Once you've watched it, tap I Watched It and send your video or voice review to open the chat."
+                : 'The chat opens once the movie is picked and you have watched it.'}
+          </p>
+          {canReview && <ReviewPanel sessionId={session.id} onSubmitted={onReviewed} onError={setError} />}
+          {needsWatchFirst && (
+            <button type="button" className="btn btn-primary" onClick={async () => {
+              try { await api.post(`/sessions/${session.id}/mark-watched`); onReviewed(); }
+              catch (err) { setError(errorMessage(err, 'Could not mark it as watched')); }
+            }}>I Watched It</button>
+          )}
+          {error && <div className="error" role="alert">{error}</div>}
+        </div>
       </div>
     );
   }
@@ -108,7 +126,6 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
 
   return (
     <div className="stack" style={{ gap: 'var(--sp-5)' }}>
-      <ReviewGrid session={session} user={user} onError={setError} />
       <HotTake session={session} onError={setError} />
 
       <section className="chat" aria-label={`${session.group_name} chat`}>
@@ -123,18 +140,19 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
             return (
               <React.Fragment key={m.id}>
                 {showDay && <div className="timestamp">{when.toLocaleDateString(dateLocale(), { weekday: 'long', month: 'short', day: 'numeric' })}</div>}
+                {m.is_review ? (
+                  <ReviewMessage m={m} mine={mine} session={session} user={user} onError={setError}
+                    onChanged={() => { lastId.current = 0; setMessages([]); load(); }} />
+                ) : (
                 <div className={`msg ${mine ? 'mine' : ''}`}>
                   {!mine && <span className="sender"><Avatar avatar={m.avatar} name={displayName(m.username)} size={20} /> {displayName(m.username)}</span>}
-                  {m.is_review ? <span className="review-tag">Video Review</span> : null}
-                  {!m.is_review && (
-                    <PostActions
-                      kind="chat" id={m.id} authorId={m.user_id} authorName={displayName(m.username)} user={user}
-                      isLeader={Number(session.is_leader) === 1}
-                      onRemove={async () => { await api.delete(`/sessions/${session.id}/chat/${m.id}`); setMessages(list => list.filter(x => x.id !== m.id)); }}
-                      onChanged={() => { lastId.current = 0; setMessages([]); load(); }}
-                      onError={setError}
-                    />
-                  )}
+                  <PostActions
+                    kind="chat" id={m.id} authorId={m.user_id} authorName={displayName(m.username)} user={user}
+                    isLeader={Number(session.is_leader) === 1}
+                    onRemove={async () => { await api.delete(`/sessions/${session.id}/chat/${m.id}`); setMessages(list => list.filter(x => x.id !== m.id)); }}
+                    onChanged={() => { lastId.current = 0; setMessages([]); load(); }}
+                    onError={setError}
+                  />
                   {m.message_type === 'video' ? (
                     <div className="bubble video">
                       <video src={mediaUrl(m.video_url)} controls playsInline preload="metadata" />
@@ -143,6 +161,7 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
                     <div className="bubble" title={when.toLocaleTimeString(dateLocale())}>{m.content}</div>
                   )}
                 </div>
+                )}
               </React.Fragment>
             );
           })}
@@ -165,3 +184,64 @@ function Chat({ session, user, unlocked, canReview, needsWatchFirst, onReviewTab
 }
 
 export default Chat;
+
+// A video review, right in the chat like a video message: who it's from on top,
+// and it plays where it is, with captions.
+function ReviewMessage({ m, mine, session, user, onError, onChanged }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const name = displayName(m.username);
+  const save = async () => {
+    try {
+      await api.put(`/sessions/${session.id}/reviews/${m.review_id}/captions`, { captions: draft });
+      setEditing(false);
+      onChanged();
+    } catch (err) {
+      onError(errorMessage(err, 'Could not save the captions'));
+    }
+  };
+  return (
+    <div className={`msg review-msg ${mine ? 'mine' : ''}`}>
+      <div className="review-bubble">
+        <div className="review-head">
+          <Avatar avatar={m.avatar} name={name} size={26} />
+          <span className="review-name">{mine ? (m.message_type === 'voice' ? 'Your Voice Review' : 'Your Video Review') : name}</span>
+          <span aria-hidden="true">{m.message_type === 'voice' ? '🎙️' : '🎬'}</span>
+          {m.review_id && (
+            <PostActions
+              kind="review" id={m.review_id} authorId={m.user_id} authorName={name} user={user}
+              isLeader={Number(session.is_leader) === 1}
+              onRemove={async () => { await api.delete(`/sessions/${session.id}/reviews/${m.review_id}`); onChanged(); }}
+              onChanged={onChanged}
+              onError={onError}
+            />
+          )}
+        </div>
+        {m.message_type === 'voice' ? (
+          <div className="voice-review">
+            <audio src={mediaUrl(m.video_url)} controls preload="metadata" aria-label={mine ? 'Your voice review' : `${name}'s voice review`} />
+            {m.captions && <p className="voice-words">{captionText(m.captions)}</p>}
+          </div>
+        ) : (
+          <CaptionedVideo src={mediaUrl(m.video_url)} captions={m.captions} label={mine ? 'Your video review' : `${name}'s video review`} />
+        )}
+        {m.captions_status === 'pending' && <div className="subtle review-note">Captions on the way</div>}
+        {mine && m.review_id && !editing && (
+          <button type="button" className="link-btn review-note" onClick={() => { setDraft(captionText(m.captions)); setEditing(true); }}>
+            {m.captions ? 'Edit Captions' : 'Add Captions'}
+          </button>
+        )}
+        {editing && (
+          <div className="stack review-note">
+            <label className="visually-hidden" htmlFor={`cap-${m.review_id}`}>What you say in the video</label>
+            <textarea id={`cap-${m.review_id}`} rows={4} maxLength={4000} value={draft} onChange={e => setDraft(e.target.value)} placeholder="What you say in the video" />
+            <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={save}>Save Captions</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

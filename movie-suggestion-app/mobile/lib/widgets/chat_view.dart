@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:movie_suggestion_app/i18n/i18n.dart';
@@ -14,9 +15,11 @@ import 'night_extras.dart';
 import 'reviews_sheet.dart';
 import '../util/session_logic.dart';
 import 'common.dart';
-import 'review_recorder.dart' show localVideoSeconds;
+import 'review_recorder.dart' show localVideoSeconds, ReviewRecorder;
 import 'video_source.dart';
 import 'video_player_widget.dart';
+import 'avatar.dart';
+import 'voice_player.dart';
 
 /// Reviews plus an iMessage-style group thread, unlocked by your own review
 class ChatView extends StatefulWidget {
@@ -25,9 +28,16 @@ class ChatView extends StatefulWidget {
   final bool canReview;
   final bool needsWatchFirst;
   final VoidCallback onGoReview;
+  final VoidCallback onReviewed;
 
   const ChatView(
-      {super.key, required this.session, required this.unlocked, required this.canReview, this.needsWatchFirst = false, required this.onGoReview});
+      {super.key,
+      required this.session,
+      required this.unlocked,
+      required this.canReview,
+      this.needsWatchFirst = false,
+      required this.onGoReview,
+      required this.onReviewed});
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -149,17 +159,55 @@ class _ChatViewState extends State<ChatView> {
   @override
   Widget build(BuildContext context) {
     if (!widget.unlocked) {
-      return EmptyState(
-        icon: Icons.lock_outline,
-        title: 'Reviews and Chat Are Locked',
-        message: '${_reviewCount > 0 ? '${tr('$_reviewCount review${_reviewCount == 1 ? ' is' : 's are'} waiting.')} ' : ''}'
-            '${tr(widget.needsWatchFirst ? "Once you watch it, mark it as watched and send in your video review. Then you can see everyone else's and join the discussion." : "Send in your video review to see everyone else's and join the discussion.")}',
-        action: widget.canReview
-            ? ElevatedButton(onPressed: widget.onGoReview, child: const Text('Record My Review'))
-            : widget.needsWatchFirst
-                ? OutlinedButton(onPressed: widget.onGoReview, child: const Text('Go to Mark as Watched'))
-                : null,
-      );
+      // The chat stays blurred until you've seen the movie and sent your video review,
+      // which then becomes your first message in it. The server sends no messages
+      // while it's locked, so what's behind the blur is only shapes.
+      final waiting = _reviewCount > 0 ? '${tr('$_reviewCount review${_reviewCount == 1 ? ' is' : 's are'} waiting.')} ' : '';
+      return Stack(children: [
+        const Positioned.fill(child: _BlurredChat()),
+        Positioned.fill(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: Container(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              decoration: BoxDecoration(color: AppColors.surface.withValues(alpha: 0.94), borderRadius: BorderRadius.circular(20)),
+              child: Column(children: [
+                Icon(Icons.lock_outline, size: 36, color: AppColors.accentText),
+                const SizedBox(height: AppSpace.sm),
+                Text(widget.canReview ? 'Your Review Opens the Chat' : 'The Chat Opens After You Watch',
+                    textAlign: TextAlign.center, style: TextStyle(color: AppColors.text, fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  waiting +
+                      tr(widget.canReview
+                          ? "Record a video or voice review. It's your first message in the chat, and then you can hear everyone else's and talk about it."
+                          : widget.needsWatchFirst
+                              ? "Once you've watched it, tap I Watched It and send your video or voice review to open the chat."
+                              : 'The chat opens once the movie is picked and you have watched it.'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.text2),
+                ),
+                const SizedBox(height: AppSpace.lg),
+                if (widget.canReview)
+                  ReviewRecorder(sessionId: widget.session.id, onSubmitted: widget.onReviewed)
+                else if (widget.needsWatchFirst)
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.check),
+                    label: const Text('I Watched It'),
+                    onPressed: () async {
+                      try {
+                        await _api.markWatched(widget.session.id);
+                        widget.onReviewed();
+                      } on ApiException catch (e) {
+                        if (context.mounted) showMessage(context, e.message);
+                      }
+                    },
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ]);
     }
 
     final me = context.read<AuthService>().user?.id;
@@ -171,14 +219,6 @@ class _ChatViewState extends State<ChatView> {
         Padding(
           padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, 0),
           child: Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.video_library_outlined),
-                label: const Text('Video Reviews'),
-                onPressed: () => showReviewsSheet(context, widget.session),
-              ),
-            ),
-            const SizedBox(width: AppSpace.sm),
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.local_fire_department_outlined),
@@ -214,19 +254,14 @@ class _ChatViewState extends State<ChatView> {
                             padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
                             child: Center(child: Text(loc.formatMediumDate(day), style: TextStyle(color: AppColors.text3, fontSize: 12))),
                           ),
-                        if (!mine)
+                        if (!mine && !m.isReview)
                           Padding(
                             padding: const EdgeInsets.only(left: AppSpace.md, bottom: 2),
                             child: Text(m.username, style: TextStyle(color: AppColors.text3, fontSize: 12)),
                           ),
-                        if (m.isReview)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 2),
-                            child: Text('Video Review', style: TextStyle(color: AppColors.accentText, fontSize: 12, fontWeight: FontWeight.w800)),
-                          ),
                         GestureDetector(
                           onLongPress: m.isReview
-                              ? null
+                              ? (m.reviewId == null ? null : () => _reviewActions(m, isLeader))
                               : () => showPostActions(
                                     context,
                                     kind: 'chat',
@@ -247,8 +282,8 @@ class _ChatViewState extends State<ChatView> {
                                     },
                                   ),
                           child: Semantics(
-                            hint: m.isReview ? null : 'Long press for options',
-                            child: _Bubble(message: m, mine: mine),
+                            hint: tr('Long press for options'),
+                            child: m.isReview ? _ReviewBubble(message: m, mine: mine) : _Bubble(message: m, mine: mine),
                           ),
                         ),
                         const SizedBox(height: AppSpace.sm),
@@ -298,6 +333,132 @@ class _ChatViewState extends State<ChatView> {
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _reviewActions(ChatMessage m, bool isLeader) => showPostActions(
+        context,
+        kind: 'review',
+        id: m.reviewId!,
+        authorId: m.userId,
+        authorName: m.username,
+        isLeader: isLeader,
+        ownAction: (
+          (m.captions ?? '').isEmpty ? tr('Add Captions') : tr('Edit Captions'),
+          Icons.closed_caption_outlined,
+          () async {
+            if (await editReviewCaptions(context, widget.session.id, m.reviewId!, m.captions) && mounted) _reloadAll();
+          },
+        ),
+        onRemove: () async {
+          await _api.delete('/sessions/${widget.session.id}/reviews/${m.reviewId}');
+          _reloadAll();
+        },
+        onChanged: _reloadAll,
+      );
+
+  void _reloadAll() {
+    if (!mounted) return;
+    setState(() {
+      _messages.clear();
+      _lastId = 0;
+    });
+    _load();
+  }
+}
+
+/// Bubble shapes behind the blur on a locked chat. No real messages.
+class _BlurredChat extends StatelessWidget {
+  const _BlurredChat();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bubble(double w, double h, bool right, {bool video = false}) => Align(
+          alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: w,
+            height: h,
+            margin: const EdgeInsets.symmetric(vertical: 6, horizontal: AppSpace.lg),
+            decoration: BoxDecoration(
+              color: right ? AppColors.accent : AppColors.surface2,
+              borderRadius: BorderRadius.circular(video ? 22 : 18),
+            ),
+          ),
+        );
+    return ExcludeSemantics(
+      child: ClipRect(
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: ListView(physics: const NeverScrollableScrollPhysics(), children: [
+            bubble(190, 250, false, video: true),
+            bubble(160, 40, false),
+            bubble(210, 60, true),
+            bubble(190, 250, true, video: true),
+            bubble(120, 40, false),
+            bubble(230, 40, true),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A video review, right in the chat like a video message: the person's picture and
+/// name on top, and it plays where it is, with captions.
+class _ReviewBubble extends StatelessWidget {
+  final ChatMessage message;
+  final bool mine;
+  const _ReviewBubble({required this.message, required this.mine});
+
+  @override
+  Widget build(BuildContext context) {
+    final width = (MediaQuery.of(context).size.width * (message.isVoice ? 0.78 : 0.66)).clamp(180.0, message.isVoice ? 320.0 : 260.0);
+    return Container(
+      width: width,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: mine ? AppColors.accent : AppColors.surface2,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
+          child: Row(children: [
+            AvatarView(avatar: message.avatar, name: message.username, size: 26),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(mine ? (message.isVoice ? 'Your Voice Review' : 'Your Video Review') : message.username,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: mine ? AppColors.onAccent : AppColors.text, fontWeight: FontWeight.w800, fontSize: 14)),
+            ),
+            Icon(message.isVoice ? Icons.mic : Icons.videocam, size: 16, color: mine ? AppColors.onAccent : AppColors.accentText),
+          ]),
+        ),
+        if (message.isVoice && message.videoUrl != null)
+          VoicePlayer(
+            url: ApiService.mediaUrl(message.videoUrl!),
+            captions: message.captions,
+            label: mine ? tr('your voice review') : tr("${message.username}'s voice review"),
+          )
+        else
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: message.videoUrl == null
+                ? AspectRatio(aspectRatio: 3 / 4, child: ColoredBox(color: AppColors.surface3))
+                : VideoPlayerWidget(
+                    videoUrl: ApiService.mediaUrl(message.videoUrl!),
+                    aspectRatio: 3 / 4,
+                    captions: message.captions,
+                    label: mine ? 'Your video review' : "${message.username}'s video review",
+                  ),
+          ),
+        if (message.captionsStatus == 'pending')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+            child: Text('Captions on the way', style: TextStyle(color: mine ? AppColors.onAccent : AppColors.text2, fontSize: 12)),
+          ),
+      ]),
     );
   }
 }

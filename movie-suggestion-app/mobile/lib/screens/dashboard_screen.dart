@@ -849,14 +849,16 @@ class _GroupCard extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: AppSpace.md),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                  onPressed: onInvite,
-                  icon: const Icon(Icons.person_add_alt_1, size: 18),
-                  label: const Text('Invite Friends')),
-            ),
-            const SizedBox(height: AppSpace.md),
+            if (group.isLeader) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                    onPressed: onInvite,
+                    icon: const Icon(Icons.person_add_alt_1, size: 18),
+                    label: const Text('Invite Friends')),
+              ),
+              const SizedBox(height: AppSpace.md),
+            ],
             SizedBox(
               width: double.infinity,
               child: onOpen != null

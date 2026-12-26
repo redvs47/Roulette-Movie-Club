@@ -21,6 +21,7 @@ function videoKind(file) {
     const head = readAt(fd, 0, 12);
     if (head.length >= 4 && head.readUInt32BE(0) === 0x1a45dfa3) return 'webm';
     if (head.length >= 8 && QUICKTIME_TOP_BOXES.has(head.toString('latin1', 4, 8))) return 'mp4';
+    if (head.length >= 4 && head.toString('latin1', 0, 4) === 'OggS') return 'ogg';
     return null;
   } finally {
     fs.closeSync(fd);

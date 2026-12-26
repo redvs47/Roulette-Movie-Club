@@ -384,8 +384,17 @@ class ChatMessage {
   final String? videoUrl;
   final bool isReview;
   final DateTime createdAt;
+  // Video reviews only: the review's own id (for captions, reporting, removing) and its captions
+  final int? reviewId;
+  final String? captions;
+  final String? captionsStatus;
+  final Map<String, dynamic>? avatar;
 
   ChatMessage({
+    this.reviewId,
+    this.captions,
+    this.captionsStatus,
+    this.avatar,
     required this.id,
     required this.userId,
     required this.username,
@@ -397,6 +406,7 @@ class ChatMessage {
   });
 
   bool get isVideo => type == 'video';
+  bool get isVoice => type == 'voice';
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         id: _int(j['id']),
@@ -407,6 +417,10 @@ class ChatMessage {
         videoUrl: j['video_url'],
         isReview: _bool(j['is_review']),
         createdAt: parseServerTime(j['created_at']) ?? DateTime.now(),
+        reviewId: j['review_id'] == null ? null : _int(j['review_id']),
+        captions: j['captions'],
+        captionsStatus: j['captions_status'],
+        avatar: j['avatar'] is Map ? Map<String, dynamic>.from(j['avatar'] as Map) : null,
       );
 }
 

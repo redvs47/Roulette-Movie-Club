@@ -5,7 +5,7 @@ import PostActions from './PostActions';
 
 // A video element with captions, when there are any. Captions show by default and
 // can be turned off with the player's own captions button.
-function CaptionedVideo({ src, captions, label }) {
+export function CaptionedVideo({ src, captions, label }) {
   const [track, setTrack] = useState(null);
   useEffect(() => {
     if (!captions) { setTrack(null); return undefined; }

@@ -45,4 +45,17 @@ void main() {
     await a.put('/groups/1/leader', {'userId': 2});
     expect((await a.post('/groups/1/leave') as Map)['left'], isTrue);
   });
+
+  test('video reviews show in the demo chat as each person\'s first message, with captions', () async {
+    final chat = await demo().get('/sessions/101/chat') as Map;
+    final msgs = (chat['messages'] as List).cast<Map>();
+    final reviews = msgs.where((m) => m['is_review'] == 1).toList();
+    expect(reviews.length, 3);
+    expect(reviews.where((r) => r['message_type'] == 'voice').length, 1);
+    for (final r in reviews) {
+      expect(r['message_type'], anyOf('video', 'voice'));
+      expect(r['captions'], startsWith('WEBVTT'));
+      expect(msgs.firstWhere((m) => m['user_id'] == r['user_id'])['id'], r['id']);
+    }
+  });
 }

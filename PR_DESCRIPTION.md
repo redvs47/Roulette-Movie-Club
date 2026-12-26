@@ -108,6 +108,12 @@ inside the windows and a pointer on top, so it also reads as the wheel; it's the
 - **Docker:** `Dockerfile` and `docker-compose.yml` run the API, the website and captions in one container
   on x86_64, with the database and uploads in `./data`, settings from `.env`, a health check and automatic
   restarts. The README has the steps for an Ubuntu server behind Nginx Proxy Manager.
+- **Reviews in the chat:** each member's review is a video or a voice recording, and it is their first message in
+  the movie night's chat, shown as a bubble that plays where it is, with captions. You record it inside the chat. Until
+  you've watched (an I Watched It button) and sent your review, the chat is blurred, and the server sends no messages.
+  Browser voice recordings in WebM or Ogg are turned into M4A when ffmpeg is installed, so iPhones can play them.
+  Recording a voice review on the phone needs a recording package that isn't added yet.
+- **Invites:** only the club leader gets the invite link and QR code to add people. Any member can make a Guest Pass.
 - **History:** the parallel `claude/finish-app-rXfU6` front-end work was merged first. The
   old `backend/.env` and TMDB values were removed from both branches' history
   (force-pushed); `main` was not touched.

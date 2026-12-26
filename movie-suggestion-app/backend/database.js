@@ -396,6 +396,8 @@ const COLUMN_MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN deleted_at TEXT`,
   `ALTER TABLE video_reviews ADD COLUMN captions TEXT`,
   `ALTER TABLE video_reviews ADD COLUMN captions_status TEXT DEFAULT 'none'`,
+  // A review is a video or a voice recording
+  `ALTER TABLE video_reviews ADD COLUMN kind TEXT DEFAULT 'video'`,
 ];
 
 // Data fixes for databases written by the old status logic
